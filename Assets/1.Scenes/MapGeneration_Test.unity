@@ -1415,10 +1415,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1842518608}
     m_Modifications:
-    - target: {fileID: 4201248009181423306, guid: be966d206bef0df4aa8fbb57e6790914, type: 3}
-      propertyPath: steadyLight
-      value: 1
-      objectReference: {fileID: 0}
     - target: {fileID: 1399308291144545753, guid: af19168323765c842ac1935c382bd651, type: 3}
       propertyPath: m_Name
       value: cctv
@@ -1483,6 +1479,10 @@ PrefabInstance:
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: -876546973899608171, guid: 0f461fbb3614cfb4ea3f246bc4ee9a7f, type: 3}
+    - target: {fileID: 4201248009181423306, guid: be966d206bef0df4aa8fbb57e6790914, type: 3}
+      propertyPath: steadyLight
+      value: 1
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -4217,10 +4217,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 742969687}
     m_Modifications:
-    - target: {fileID: 4201248009181423306, guid: be966d206bef0df4aa8fbb57e6790914, type: 3}
-      propertyPath: steadyLight
-      value: 1
-      objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: cc0154cb61aab36469901420cd913861, type: 3}
       propertyPath: m_LocalScale.x
       value: 100.00003
@@ -4279,6 +4275,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: cc0154cb61aab36469901420cd913861, type: 3}
       propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4201248009181423306, guid: be966d206bef0df4aa8fbb57e6790914, type: 3}
+      propertyPath: steadyLight
       value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
