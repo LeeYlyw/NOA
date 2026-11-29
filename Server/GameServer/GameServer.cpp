@@ -2355,12 +2355,21 @@ int main()
     int roles[MaxPlayers + 1] = {-1, -1, -1, -1, -1};
     bool ready[MaxPlayers + 1] = {};
     std::string pending[MaxPlayers + 1];
+    std::string nicknames[MaxPlayers + 1];
     int host = 0;
     bool started = false;
     auto publish = [&]() {
         std::ostringstream out;
         out << "LOBBY|" << host;
         for (int i=1; i<=MaxPlayers; ++i) out << "|" << (slots[i]!=INVALID_SOCKET) << "|" << roles[i] << "|" << ready[i];
+        for (int i=1; i<=MaxPlayers; ++i) if (slots[i]!=INVALID_SOCKET) SendPacket(slots[i],out.str());
+    };
+    // 대기실 참가자 닉네임 방송(간이 로그인). LOBBY 패킷은 바꾸지 않고 별도 패킷으로 보내
+    // 기존 버전 호환·재접속 로직에 영향을 주지 않는다.
+    auto publishNames = [&]() {
+        std::ostringstream out;
+        out << "S_NAMES";
+        for (int i=1; i<=MaxPlayers; ++i) out << "|" << (slots[i]!=INVALID_SOCKET ? nicknames[i] : std::string());
         for (int i=1; i<=MaxPlayers; ++i) if (slots[i]!=INVALID_SOCKET) SendPacket(slots[i],out.str());
     };
     while (!started) {
@@ -2375,20 +2384,20 @@ int main()
                 if(slots[candidate]==INVALID_SOCKET) { id=candidate; break; }
             if(incoming!=INVALID_SOCKET) {
                 if(!id) { SendPacket(incoming,"ERROR|Lobby full"); closesocket(incoming); }
-                else { slots[id]=incoming; if(!host) host=id; SendPacket(incoming,"ID|"+std::to_string(id)); publish(); }
+                else { slots[id]=incoming; if(!host) host=id; nicknames[id].clear(); SendPacket(incoming,"ID|"+std::to_string(id)); publish(); publishNames(); }
             }
         }
         for(int i=1;i<=MaxPlayers;++i) {
             if(slots[i]==INVALID_SOCKET || !FD_ISSET(slots[i],&reads)) continue;
             char data[1024]; int n=recv(slots[i],data,sizeof(data),0);
             if(n<=0) {
-                closesocket(slots[i]); slots[i]=INVALID_SOCKET; pending[i].clear(); roles[i]=-1; ready[i]=false;
+                closesocket(slots[i]); slots[i]=INVALID_SOCKET; pending[i].clear(); roles[i]=-1; ready[i]=false; nicknames[i].clear();
                 if (host == i) {
                     host=0;
                     for(int candidate=1; candidate<=MaxPlayers; ++candidate)
                         if(slots[candidate]!=INVALID_SOCKET) { host=candidate; break; }
                 }
-                publish(); continue;
+                publish(); publishNames(); continue;
             }
             pending[i].append(data,n); size_t end;
             while((end=pending[i].find('\n'))!=std::string::npos) {
@@ -2404,6 +2413,12 @@ int main()
                     else { roles[i]=value; ready[i]=false; publish(); }
                 }
                 else if(parts[0]=="C_READY" && parts.size()==2 && TryParseInt(parts[1],value) && (value==0||value==1) && roles[i]>=0) { ready[i]=value==1; publish(); }
+                else if(parts[0]=="C_NAME" && parts.size()>=2) {
+                    std::string nm;
+                    for(char c : parts[1]) if(c!='\r' && c!='\n') nm.push_back(c);
+                    if(nm.size()>16) nm=nm.substr(0,16);
+                    nicknames[i]=nm; publishNames();
+                }
                 else if(parts[0]=="C_START" && i==host) {
                     int count=0; bool allReady=true;
                     for(int id=1; id<=MaxPlayers; ++id) if(slots[id]!=INVALID_SOCKET) {
