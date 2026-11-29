@@ -2415,8 +2415,19 @@ int main()
                 else if(parts[0]=="C_READY" && parts.size()==2 && TryParseInt(parts[1],value) && (value==0||value==1) && roles[i]>=0) { ready[i]=value==1; publish(); }
                 else if(parts[0]=="C_NAME" && parts.size()>=2) {
                     std::string nm;
-                    for(char c : parts[1]) if(c!='\r' && c!='\n') nm.push_back(c);
-                    if(nm.size()>16) nm=nm.substr(0,16);
+                    const std::string& input = parts[1];
+                    for (size_t pos = 0, count = 0; pos < input.size() && count < 16; ++count) {
+                        unsigned char first = static_cast<unsigned char>(input[pos]);
+                        size_t length = first < 0x80 ? 1 : first >= 0xC2 && first <= 0xDF ? 2 :
+                            first >= 0xE0 && first <= 0xEF ? 3 : first >= 0xF0 && first <= 0xF4 ? 4 : 0;
+                        if (length == 0 || pos + length > input.size()) break;
+                        bool valid = true;
+                        for (size_t offset = 1; offset < length; ++offset)
+                            if ((static_cast<unsigned char>(input[pos + offset]) & 0xC0) != 0x80) valid = false;
+                        if (!valid) break;
+                        if (first != '\r' && first != '\n') nm.append(input, pos, length);
+                        pos += length;
+                    }
                     nicknames[i]=nm; publishNames();
                 }
                 else if(parts[0]=="C_START" && i==host) {

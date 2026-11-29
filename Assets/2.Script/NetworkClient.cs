@@ -78,6 +78,7 @@ public class NetworkClient : MonoBehaviour
     private float sendTimer = 0f;
     private int nextMimicShotId = 100000;
     private string receiveBuffer = "";
+    private readonly Decoder receiveDecoder = Encoding.UTF8.GetDecoder();
     private PlayerController localPlayerController;
 
     private readonly Vector3[] targetRemotePositions = new Vector3[5];
@@ -215,6 +216,7 @@ public class NetworkClient : MonoBehaviour
         stream = null;
         client = null;
         receiveBuffer = "";
+        receiveDecoder.Reset();
         if (!GameStarted)
         {
             playerId = 0;
@@ -667,7 +669,9 @@ public class NetworkClient : MonoBehaviour
                 int length = stream.Read(buffer, 0, buffer.Length);
                 if (length <= 0) break;
                 lastPacketAt = Time.realtimeSinceStartup;
-                receiveBuffer += Encoding.UTF8.GetString(buffer, 0, length);
+                char[] characters = new char[buffer.Length];
+                int characterCount = receiveDecoder.GetChars(buffer, 0, length, characters, 0, false);
+                receiveBuffer += new string(characters, 0, characterCount);
             }
             ProcessReceiveBuffer();
         }
