@@ -260,7 +260,9 @@ public class PlayerController : MonoBehaviour
         }
     }
 
-    public void TakeDamage(int damage)
+    public void TakeDamage(int damage) => TakeDamage(damage, null);
+
+    public void TakeDamage(int damage, Vector3? source)
     {
         if (isDead) return;
 
@@ -271,7 +273,18 @@ public class PlayerController : MonoBehaviour
             currentHp = 0;
 
         if (currentHp < previousHealth && isLocalPlayer)
-            GamePresentation.Ensure().FlashDamage();
+        {
+            Vector2 direction = Vector2.zero;
+            Camera view = GetComponentInChildren<Camera>();
+            if (view == null || !view.isActiveAndEnabled) view = Camera.main;
+            if (source.HasValue && view != null)
+            {
+                Vector3 delta = source.Value - transform.position;
+                Vector3 local = Quaternion.Euler(0f, -view.transform.eulerAngles.y, 0f) * delta;
+                direction = new Vector2(local.x, local.z);
+            }
+            GamePresentation.Ensure().FlashDamage(direction, (previousHealth - currentHp) / (float)Mathf.Max(1, maxHealth));
+        }
 
         if (currentHp < previousHealth)
         {
@@ -281,8 +294,8 @@ public class PlayerController : MonoBehaviour
                 hitSpeaker.PlayOneShot(hitClip, isLocalPlayer ? 0.65f : 0.8f);
             // Alternate short nonverbal grunts so repeated hits sound less identical.
             if (painClips != null && painClips.Length > 0)
-                hitSpeaker.PlayOneShot(painClips[nextPainClip++ % painClips.Length],
-                    isLocalPlayer ? 0.48f : 0.62f);
+                StartCoroutine(PlayPainAfterImpact(painClips[nextPainClip++ % painClips.Length],
+                    isLocalPlayer ? 0.48f : 0.62f));
         }
 
         if (currentHp <= 0)
@@ -298,6 +311,12 @@ public class PlayerController : MonoBehaviour
         }
 
         UpdateUI();
+    }
+
+    System.Collections.IEnumerator PlayPainAfterImpact(AudioClip clip, float volume)
+    {
+        yield return new WaitForSecondsRealtime(0.065f);
+        if (clip != null) hitSpeaker.PlayOneShot(clip, volume);
     }
 
     public void HealToFull()
