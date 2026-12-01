@@ -22,6 +22,8 @@ public class NetworkClient : MonoBehaviour
     [Header("Network")]
     public string serverIP = "127.0.0.1";
     public int serverPort = 7777;
+    // 대기실 간이 로그인에 사용할 닉네임. 접속 후 서버에 C_NAME 으로 전달한다.
+    public string nickname = "";
     // Assigned by the server after connecting; never configured per build.
     public int playerId { get; private set; }
     public bool HasAssignedPlayerId => playerId >= 1 && playerId <= 4;
@@ -76,6 +78,7 @@ public class NetworkClient : MonoBehaviour
     private float sendTimer = 0f;
     private int nextMimicShotId = 100000;
     private string receiveBuffer = "";
+    private readonly Decoder receiveDecoder = Encoding.UTF8.GetDecoder();
     private PlayerController localPlayerController;
 
     private readonly Vector3[] targetRemotePositions = new Vector3[5];
@@ -95,6 +98,7 @@ public class NetworkClient : MonoBehaviour
         if (ClueManager.instance == null && FindObjectOfType<ClueManager>() == null)
             gameObject.AddComponent<ClueManager>();
         serverIP = PlayerPrefs.GetString("NOA.ServerAddress", serverIP);
+        nickname = PlayerPrefs.GetString("NOA.Nickname", nickname);
         string[] args = Environment.GetCommandLineArgs();
         for (int i = 0; i + 1 < args.Length; i++)
         {
@@ -212,6 +216,7 @@ public class NetworkClient : MonoBehaviour
         stream = null;
         client = null;
         receiveBuffer = "";
+        receiveDecoder.Reset();
         if (!GameStarted)
         {
             playerId = 0;
@@ -258,6 +263,17 @@ public class NetworkClient : MonoBehaviour
             ConnectionStatus = "연결 실패: 서버 주소와 실행 상태를 확인한 뒤 다시 접속하세요.";
         }
         finally { IsConnecting = false; connectionRoutine = null; }
+    }
+
+    // 닉네임에서 구분자/개행을 제거하고 16자로 제한한다(서버와 동일 규칙).
+    static string SanitizeName(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        var sb = new System.Text.StringBuilder();
+        foreach (char c in value.Trim())
+            if (c != '|' && c != '\n' && c != '\r') sb.Append(c);
+        string result = sb.ToString();
+        return result.Length > 16 ? result.Substring(0, 16) : result;
     }
 
     public void SelectRole(int role) => SendMessageToServer("C_ROLE|" + role + "\n", "Role failed");
@@ -653,7 +669,9 @@ public class NetworkClient : MonoBehaviour
                 int length = stream.Read(buffer, 0, buffer.Length);
                 if (length <= 0) break;
                 lastPacketAt = Time.realtimeSinceStartup;
-                receiveBuffer += Encoding.UTF8.GetString(buffer, 0, length);
+                char[] characters = new char[buffer.Length];
+                int characterCount = receiveDecoder.GetChars(buffer, 0, length, characters, 0, false);
+                receiveBuffer += new string(characters, 0, characterCount);
             }
             ProcessReceiveBuffer();
         }
@@ -780,6 +798,11 @@ public class NetworkClient : MonoBehaviour
                     playerId = assignedPlayerId;
                     ConnectionStatus = "서버 연결 완료 · 플레이어 " + playerId;
                     Debug.Log("[Network] Server assigned Player " + playerId);
+                    if (!string.IsNullOrEmpty(nickname))
+                    {
+                        PlayerPrefs.SetString("NOA.Nickname", nickname);
+                        SendMessageToServer("C_NAME|" + SanitizeName(nickname) + "\n", "Name failed");
+                    }
                 }
                 break;
             case "START":
@@ -807,6 +830,9 @@ public class NetworkClient : MonoBehaviour
                 ForgetSession();
                 if (LobbyManager.Instance != null && !LobbyManager.Instance.ApplyState(parts))
                     ConnectionStatus = "서버 버전이 맞지 않습니다. 최신 Release 서버로 다시 빌드하세요.";
+                break;
+            case "S_NAMES":
+                if (LobbyManager.Instance != null) LobbyManager.Instance.ApplyNames(parts);
                 break;
             case "ERROR":
                 ConnectionStatus = parts.Length > 1 ? DescribeLobbyError(parts[1]) : "서버 오류가 발생했습니다.";
