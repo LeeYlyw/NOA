@@ -312,7 +312,7 @@ public class MapGenerator : MonoBehaviour
         foreach (DoorInteraction door in spawnedDoors)
         {
             if (door == null || door.doorHinge == null) continue;
-            foreach (Collider leaf in door.doorHinge.GetComponentsInChildren<Collider>(true))
+            foreach (Collider leaf in door.GetLeafColliders())
                 if (leaf.enabled && !leaf.isTrigger)
                 {
                     leaf.enabled = false;
@@ -400,7 +400,7 @@ public class MapGenerator : MonoBehaviour
         foreach (DoorInteraction door in spawnedDoors)
         {
             if (door == null || door.doorHinge == null) continue;
-            foreach (Collider leaf in door.doorHinge.GetComponentsInChildren<Collider>(true))
+            foreach (Collider leaf in door.GetLeafColliders())
                 if (leaf.enabled && !leaf.isTrigger)
                 {
                     leaf.enabled = false;

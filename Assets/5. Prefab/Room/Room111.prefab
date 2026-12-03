@@ -81,8 +81,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   interactionUI: {fileID: 8681157209339189772}
   doorHinge: {fileID: 5813862063421665852}
+  rightLeaf: {fileID: 0}
   openAngle: 90
-  rotateSpeed: 2
+  rotateSpeed: 1.6
+  useSlidingDoor: 1
+  slideDistance: 3.6692948
   openSound: {fileID: 8300000, guid: 2c012195f32b01845a00f1bb73486b94, type: 3}
   closeSound: {fileID: 8300000, guid: 3ab4b2bd627297d4788148f747e872f0, type: 3}
 --- !u!65 &7049861801280150608
@@ -314,7 +317,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 5863650252929523565, guid: 61d33d30d6ac994458b4fe62b27bf302, type: 3}
+  - {fileID: 2100000, guid: 22c5f95d7f8603041bc3113d273bf691, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
