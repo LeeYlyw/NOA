@@ -8,10 +8,13 @@ public class DoorInteraction : MonoBehaviour
     [Header("UI & References")]
     public GameObject interactionUI;
     public Transform doorHinge;
+    public Transform rightLeaf;
 
     [Header("Door Settings")]
     public float openAngle = 90f;
     public float rotateSpeed = 2f;
+    public bool useSlidingDoor;
+    [Min(0.1f)] public float slideDistance = 1.5f;
 
     [Header("Door Sounds")]
     public AudioClip openSound;
@@ -19,7 +22,7 @@ public class DoorInteraction : MonoBehaviour
 
     public int NetworkId { get; private set; }
     public void SetNetworkId(int id) { NetworkId = id; }
-    public Vector3 GetNetworkAnchor() => doorHinge != null ? doorHinge.position : transform.position;
+    public Vector3 GetNetworkAnchor() => rightLeaf != null ? (doorHinge.position + rightLeaf.position) * 0.5f : doorHinge != null ? doorHinge.position : transform.position;
 
     private AudioSource audioSource;
     private bool isNear;
@@ -29,6 +32,9 @@ public class DoorInteraction : MonoBehaviour
     private Transform nearbyPlayer;
     private Vector3 leafCenterOffsetWorld;
     private Vector3 closedUpWorld;
+    private Vector3 leftClosedPosition;
+    private Vector3 rightClosedPosition;
+    private Vector3 slideAxis;
 
     private void Start()
     {
@@ -44,6 +50,29 @@ public class DoorInteraction : MonoBehaviour
 
         closedRotation = doorHinge.localRotation;
         closedUpWorld = doorHinge.up;
+        leftClosedPosition = doorHinge.position;
+        if (useSlidingDoor)
+        {
+            if (rightLeaf != null)
+            {
+                rightClosedPosition = rightLeaf.position;
+                Renderer leftRenderer = doorHinge.GetComponentInChildren<Renderer>();
+                Renderer rightRenderer = rightLeaf.GetComponentInChildren<Renderer>();
+                slideAxis = leftRenderer != null && rightRenderer != null
+                    ? rightRenderer.bounds.center - leftRenderer.bounds.center
+                    : rightLeaf.position - doorHinge.position;
+            }
+            else
+            {
+                Renderer singleLeaf = doorHinge.GetComponentInChildren<Renderer>();
+                Vector3 widthAxis = singleLeaf != null && singleLeaf.bounds.size.x >= singleLeaf.bounds.size.z
+                    ? Vector3.right : Vector3.forward;
+                slideAxis = Vector3.Dot(widthAxis, doorHinge.right) >= 0f ? widthAxis : -widthAxis;
+            }
+            slideAxis.y = 0f;
+            if (slideAxis.sqrMagnitude < 0.001f) slideAxis = transform.right;
+            slideAxis.Normalize();
+        }
 
         Renderer leafRenderer = doorHinge.GetComponentInChildren<Renderer>();
         if (leafRenderer != null)
@@ -69,7 +98,7 @@ public class DoorInteraction : MonoBehaviour
             return;
 
         int direction = 1;
-        if (!isOpen)
+        if (!isOpen && !useSlidingDoor)
         {
             Quaternion positive = closedRotation * Quaternion.Euler(0f, Mathf.Abs(openAngle), 0f);
             direction = Quaternion.Angle(GetAwayRotation(), positive) < 1f ? 1 : -1;
@@ -100,11 +129,25 @@ public class DoorInteraction : MonoBehaviour
         if (doorCoroutine != null) StopCoroutine(doorCoroutine);
         if (isOpen && openSound != null && audioSource != null)
             audioSource.PlayOneShot(openSound);
-        Quaternion targetRotation = isOpen
-            ? closedRotation * Quaternion.Euler(0f, Mathf.Abs(openAngle) * (direction >= 0 ? 1 : -1), 0f)
-            : closedRotation;
-        doorCoroutine = StartCoroutine(RotateDoor(targetRotation, isOpen,
-            animationSpeed > 0f ? animationSpeed : rotateSpeed));
+        float speed = animationSpeed > 0f ? animationSpeed : rotateSpeed;
+        if (useSlidingDoor)
+            doorCoroutine = StartCoroutine(SlideDoor(isOpen, speed));
+        else
+        {
+            Quaternion targetRotation = isOpen
+                ? closedRotation * Quaternion.Euler(0f, Mathf.Abs(openAngle) * (direction >= 0 ? 1 : -1), 0f)
+                : closedRotation;
+            doorCoroutine = StartCoroutine(RotateDoor(targetRotation, isOpen, speed));
+        }
+    }
+
+    public Collider[] GetLeafColliders()
+    {
+        if (doorHinge == null) return System.Array.Empty<Collider>();
+        if (rightLeaf == null) return doorHinge.GetComponentsInChildren<Collider>(true);
+        var leaves = new System.Collections.Generic.List<Collider>(doorHinge.GetComponentsInChildren<Collider>(true));
+        leaves.AddRange(rightLeaf.GetComponentsInChildren<Collider>(true));
+        return leaves.ToArray();
     }
 
     private Quaternion GetAwayRotation()
@@ -188,6 +231,27 @@ public class DoorInteraction : MonoBehaviour
 
         if (!opening && closeSound != null)
             audioSource.PlayOneShot(closeSound);
+    }
+
+    private IEnumerator SlideDoor(bool opening, float speed)
+    {
+        Vector3 leftStart = doorHinge.position;
+        Vector3 rightStart = rightLeaf != null ? rightLeaf.position : Vector3.zero;
+        Vector3 leftTarget = leftClosedPosition - slideAxis * (opening ? slideDistance : 0f);
+        Vector3 rightTarget = rightClosedPosition + slideAxis * (opening ? slideDistance : 0f);
+        float progress = 0f;
+        while (progress < 1f)
+        {
+            progress = Mathf.Min(1f, progress + Time.deltaTime * speed);
+            float t = Mathf.SmoothStep(0f, 1f, progress);
+            doorHinge.position = Vector3.LerpUnclamped(leftStart, leftTarget, t);
+            if (rightLeaf != null) rightLeaf.position = Vector3.LerpUnclamped(rightStart, rightTarget, t);
+            yield return null;
+        }
+        doorHinge.position = leftTarget;
+        if (rightLeaf != null) rightLeaf.position = rightTarget;
+        doorCoroutine = null;
+        if (!opening && closeSound != null) audioSource.PlayOneShot(closeSound);
     }
 
     private void BuildPrompt()

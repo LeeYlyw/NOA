@@ -81,8 +81,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   interactionUI: {fileID: 8681157209339189772}
   doorHinge: {fileID: 5813862063421665852}
+  rightLeaf: {fileID: 0}
   openAngle: 90
-  rotateSpeed: 2
+  rotateSpeed: 1.6
+  useSlidingDoor: 1
+  slideDistance: 7.3385896
   openSound: {fileID: 8300000, guid: 2c012195f32b01845a00f1bb73486b94, type: 3}
   closeSound: {fileID: 8300000, guid: 3ab4b2bd627297d4788148f747e872f0, type: 3}
 --- !u!65 &7049861801280150608
