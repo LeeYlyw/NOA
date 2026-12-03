@@ -1438,6 +1438,7 @@ public class MapGenerator : MonoBehaviour
         }
 
         GameObject puzzle = CoopShapePuzzle.Create(p1Pos, p2Pos, puzzleRoomCenter, tileSize);
+        if (puzzle == null) return false;
         puzzle.transform.SetParent(puzzleRoot, true);
         spawnedEntities.Add(puzzle);
         PotionItem lockedClue = CreateCluePickup(puzzleRoomCenter, clueData, 3);
