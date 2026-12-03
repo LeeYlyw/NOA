@@ -57,11 +57,7 @@ public class CoopShapePuzzle : MonoBehaviour
     {
         GameObject root = new GameObject("Cooperative Shape Puzzle");
         CoopShapePuzzle puzzle = root.AddComponent<CoopShapePuzzle>();
-        if (!puzzle.Configure(player1Spawn, player2Spawn, roomCenter, tileSize))
-        {
-            Destroy(root);
-            return null;
-        }
+        puzzle.Configure(player1Spawn, player2Spawn, roomCenter, tileSize);
         return root;
     }
 
@@ -74,16 +70,11 @@ public class CoopShapePuzzle : MonoBehaviour
         if (panelFont != null) Destroy(panelFont);
     }
 
-    bool Configure(Vector3 p1, Vector3 p2, Vector3 roomCenter, float tileSize)
+    void Configure(Vector3 p1, Vector3 p2, Vector3 roomCenter, float tileSize)
     {
         LockedRoomApproach = roomCenter + Vector3.back * tileSize;
-        firstPad = FindPadPosition(LockedRoomApproach, p1, p2, Vector3.zero);
-        secondPad = FindPadPosition(LockedRoomApproach, p1, p2, firstPad);
-        if (float.IsInfinity(firstPad.x) || float.IsInfinity(secondPad.x))
-        {
-            Debug.LogWarning("[Puzzle] No reachable pad pair near the locked room; retrying map layout.");
-            return false;
-        }
+        firstPad = FindPadPosition(p1, Vector3.zero);
+        secondPad = FindPadPosition(p2, firstPad);
         CreatePad("Blue description pad", firstPad, new Color(0.1f, 0.7f, 1f));
         CreatePad("Orange selection pad", secondPad, new Color(1f, 0.45f, 0.08f));
 
@@ -108,7 +99,6 @@ public class CoopShapePuzzle : MonoBehaviour
         CreatePuzzlePanel();
         configured = true;
         gameObject.AddComponent<PuzzlePresentation>();
-        return true;
     }
 
     public void SetLockedClue(GameObject clue)
@@ -117,31 +107,25 @@ public class CoopShapePuzzle : MonoBehaviour
         if (lockedClue != null) lockedClue.SetActive(solved && (PowerRestoration.Instance == null || PowerRestoration.Instance.IsComplete));
     }
 
-    Vector3 FindPadPosition(Vector3 approach, Vector3 p1Spawn, Vector3 p2Spawn, Vector3 otherPad)
+    Vector3 FindPadPosition(Vector3 spawn, Vector3 otherPad)
     {
-        // Place both pads on the approach to the locked room, away from the
-        // spawn positions, so the puzzle is discovered during exploration.
-        Vector3[] offsets = { Vector3.left * 2.5f, Vector3.right * 2.5f,
-            Vector3.back * 2.5f, Vector3.forward * 2.5f,
-            (Vector3.left + Vector3.back).normalized * 4f,
-            (Vector3.right + Vector3.back).normalized * 4f,
-            Vector3.left * 5f, Vector3.right * 5f,
-            Vector3.back * 5f, Vector3.back * 7.5f };
-        if (!UnityEngine.AI.NavMesh.SamplePosition(p1Spawn, out UnityEngine.AI.NavMeshHit start, 1.5f, UnityEngine.AI.NavMesh.AllAreas))
-            return Vector3.positiveInfinity;
+        // The players start next to the pads, so stepping on them starts the puzzle.
+        Vector3[] offsets = { Vector3.right * 2.5f, Vector3.left * 2.5f, Vector3.forward * 2.5f, Vector3.back * 2.5f,
+            (Vector3.right + Vector3.forward).normalized * 2.5f,
+            (Vector3.left + Vector3.back).normalized * 2.5f };
+        if (!UnityEngine.AI.NavMesh.SamplePosition(spawn, out UnityEngine.AI.NavMeshHit start, 1.5f, UnityEngine.AI.NavMesh.AllAreas))
+            return spawn;
         UnityEngine.AI.NavMeshPath path = new UnityEngine.AI.NavMeshPath();
         foreach (Vector3 offset in offsets)
         {
-            Vector3 point = approach + offset;
+            Vector3 point = spawn + offset;
             if (UnityEngine.AI.NavMesh.SamplePosition(point, out UnityEngine.AI.NavMeshHit hit, 0.8f, UnityEngine.AI.NavMesh.AllAreas) &&
-                Vector3.Distance(hit.position, p1Spawn) >= 4f &&
-                Vector3.Distance(hit.position, p2Spawn) >= 4f &&
                 (otherPad == Vector3.zero || Vector3.Distance(hit.position, otherPad) >= 3f) &&
                 UnityEngine.AI.NavMesh.CalculatePath(start.position, hit.position, UnityEngine.AI.NavMesh.AllAreas, path) &&
                 path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete)
                 return hit.position;
         }
-        return Vector3.positiveInfinity;
+        return spawn;
     }
 
     void CreatePad(string label, Vector3 position, Color color)
