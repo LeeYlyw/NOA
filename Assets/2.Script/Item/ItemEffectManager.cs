@@ -1,59 +1,64 @@
 using UnityEngine;
 
+// Visuals are spawned only after an item use is accepted. They never carry
+// PotionItem, inventory state, or world pickup colliders.
 public class ItemEffectManager : MonoBehaviour
 {
-    // 5개 슬롯 어디서든 마우스 딸깍으로 접근할 수 있게 만드는 싱글톤 변수
-    public static ItemEffectManager Instance;
+    public static ItemEffectManager Instance { get; private set; }
 
-    [Header("아이템 사용 이펙트 프리팹들")]
     public GameObject healEffectPrefab;
     public GameObject stealthEffectPrefab;
     public GameObject teleportEffectPrefab;
     public GameObject resurrectionEffectPrefab;
 
-    void Awake()
+    public static void Ensure()
     {
-        // 씬에 이 매니저가 딱 하나만 존재하도록 고정
-        Instance = this;
+        if (Instance == null)
+            new GameObject("ItemEffectManager").AddComponent<ItemEffectManager>();
+        ItemEffectCatalog catalog = Resources.Load<ItemEffectCatalog>("ItemEffectCatalog");
+        if (catalog == null) return;
+        Instance.healEffectPrefab = catalog.heal;
+        Instance.stealthEffectPrefab = catalog.stealth;
+        Instance.teleportEffectPrefab = catalog.teleport;
+        Instance.resurrectionEffectPrefab = catalog.resurrection;
     }
 
-    // 1. 힐 이펙트 재생
-    public void PlayHealEffect(Vector3 position)
-    {
-        if (healEffectPrefab != null)
-        {
-            GameObject effect = Instantiate(healEffectPrefab, position, Quaternion.identity);
-            Destroy(effect, 0.1f); // 2초 뒤 삭제
-        }
-    }
+    void Awake() { Instance = this; }
+    void OnDestroy() { if (Instance == this) Instance = null; }
 
-    // 2. 은신 이펙트 재생
-    public void PlayStealthEffect(Vector3 position)
-    {
-        if (stealthEffectPrefab != null)
-        {
-            GameObject effect = Instantiate(stealthEffectPrefab, position, Quaternion.identity);
-            Destroy(effect, 0.1f); // 2초 뒤 삭제
-        }
-    }
+    public void PlayHealEffect(Vector3 position) => Play(healEffectPrefab, position);
+    public void PlayStealthEffect(Vector3 position) => Play(stealthEffectPrefab, position);
+    public void PlayTeleportEffect(Vector3 position) => Play(teleportEffectPrefab, position);
+    public void PlayResurrectionEffect(Vector3 position) => Play(resurrectionEffectPrefab, position);
 
-    // 3. 텔레포트 이펙트 재생
-    public void PlayTeleportEffect(Vector3 position)
+    static void Play(GameObject prefab, Vector3 position)
     {
-        if (teleportEffectPrefab != null)
+        if (prefab == null) return;
+        if (prefab.GetComponentInChildren<PotionItem>(true) != null)
         {
-            GameObject effect = Instantiate(teleportEffectPrefab, position, Quaternion.identity);
-            Destroy(effect, 0.1f); // 2초 뒤 삭제
+            Debug.LogError("[Item VFX] A pickup prefab cannot be used as an effect.");
+            return;
         }
-    }
+        if (prefab.GetComponentInChildren<ParticleSystem>(true) == null)
+        {
+            Debug.LogError("[Item VFX] An effect prefab needs a particle system.");
+            return;
+        }
 
-    // 4. 부활 이펙트 재생
-    public void PlayResurrectionEffect(Vector3 position)
-    {
-        if (resurrectionEffectPrefab != null)
+        GameObject effect = Instantiate(prefab, position, Quaternion.identity);
+        foreach (Collider collider in effect.GetComponentsInChildren<Collider>(true))
+            Destroy(collider);
+        foreach (Rigidbody body in effect.GetComponentsInChildren<Rigidbody>(true))
+            Destroy(body);
+
+        float lifetime = 0f;
+        foreach (ParticleSystem particle in effect.GetComponentsInChildren<ParticleSystem>(true))
         {
-            GameObject effect = Instantiate(resurrectionEffectPrefab, position, Quaternion.identity);
-            Destroy(effect, 0.1f); // 2초 뒤 삭제
+            ParticleSystem.MainModule main = particle.main;
+            float emissionEnd = main.loop ? 2f : main.duration;
+            lifetime = Mathf.Max(lifetime, emissionEnd + main.startLifetime.constantMax);
+            if (main.loop) particle.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
+        Destroy(effect, Mathf.Clamp(lifetime + 0.4f, 1f, 6f));
     }
 }

@@ -503,6 +503,7 @@ public class MapGenerator : MonoBehaviour
     void CreateGameplayGroups()
     {
         gameplayRoot = CreateGroup("Gameplay", transform);
+        ItemEffectManager.Ensure();
         playersRoot = CreateGroup("Players", gameplayRoot);
         monstersRoot = CreateGroup("Monsters", gameplayRoot);
         puzzleRoot = CreateGroup("Puzzle", gameplayRoot);
