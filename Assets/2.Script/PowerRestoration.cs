@@ -6,6 +6,7 @@ public class PowerRestoration : MonoBehaviour
 {
     public static PowerRestoration Instance { get; private set; }
     readonly GameObject[] objects = new GameObject[6];
+    readonly Renderer[] stateLights = new Renderer[3];
     readonly int[] owners = new int[3];
     readonly bool[] repaired = new bool[3];
     GUIStyle label;
@@ -76,14 +77,45 @@ public class PowerRestoration : MonoBehaviour
 
     public void CreateObject(int index, Vector3 position)
     {
-        GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        cube.name = index < 3 ? "Fuse " + (index + 1) : "Breaker " + (index - 2);
-        cube.transform.SetParent(transform, false);
-        cube.transform.position = position + Vector3.up * (index < 3 ? 0.35f : 0.7f);
-        cube.transform.localScale = index < 3 ? new Vector3(0.4f, 0.4f, 0.4f) : new Vector3(0.8f, 1.2f, 0.35f);
-        Destroy(cube.GetComponent<Collider>());
-        cube.GetComponent<Renderer>().material.color = index < 3 ? Color.yellow : Color.red;
-        objects[index] = cube;
+        bool isFuse = index < 3;
+        GameObject root = new GameObject(isFuse ? "Fuse " + (index + 1) : "Breaker " + (index - 2));
+        root.transform.SetParent(transform, false);
+        root.transform.position = position + Vector3.up * (isFuse ? 0.35f : 0.7f);
+        GameplayItemVisuals catalog = GameplayItemVisuals.Instance;
+        GameObject prefab = catalog == null ? null : isFuse ? catalog.fuse : catalog.breaker;
+        if (GameplayItemVisualBuilder.Attach(prefab, root.transform, isFuse ? 0.42f : 1.1f) == null)
+        {
+            GameObject fallback = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            fallback.transform.SetParent(root.transform, false);
+            fallback.transform.localScale = isFuse ? new Vector3(0.4f, 0.4f, 0.4f) :
+                new Vector3(0.8f, 1.2f, 0.35f);
+            Destroy(fallback.GetComponent<Collider>());
+            fallback.GetComponent<Renderer>().material.color = isFuse ? Color.yellow : Color.red;
+        }
+        if (!isFuse)
+        {
+            GameObject light = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            light.name = "Repair status light";
+            light.transform.SetParent(root.transform, false);
+            light.transform.localPosition = new Vector3(0f, 0.3f, -0.18f);
+            light.transform.localScale = Vector3.one * 0.12f;
+            Destroy(light.GetComponent<Collider>());
+            stateLights[index - 3] = light.GetComponent<Renderer>();
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader != null) stateLights[index - 3].material = new Material(shader);
+            SetStatusLight(index - 3, false);
+        }
+        objects[index] = root;
+    }
+
+    void SetStatusLight(int breakerIndex, bool isRepaired)
+    {
+        Renderer light = stateLights[breakerIndex];
+        if (light == null) return;
+        Color color = isRepaired ? Color.green : Color.red;
+        Material material = light.material;
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+        else material.color = color;
     }
 
     public Vector3 Position(int index) => objects[index].transform.position;
@@ -99,7 +131,7 @@ public class PowerRestoration : MonoBehaviour
             owners[i] = values[i];
             repaired[i] = values[i + 3] == 1;
             objects[i].SetActive(owners[i] == 0);
-            objects[i + 3].GetComponent<Renderer>().material.color = repaired[i] ? Color.green : Color.red;
+            SetStatusLight(i, repaired[i]);
         }
         if (CoopShapePuzzle.Instance != null) CoopShapePuzzle.Instance.RefreshLockedClue();
     }
@@ -181,7 +213,7 @@ public class PowerRestoration : MonoBehaviour
                 for (int fuse = 0; fuse < 3; fuse++)
                     if (owners[fuse] == network.playerId)
                     { owners[fuse] = -1; repaired[repairObject - 3] = true; break; }
-                objects[repairObject].GetComponent<Renderer>().material.color = Color.green;
+                SetStatusLight(repairObject - 3, true);
                 if (CoopShapePuzzle.Instance != null) CoopShapePuzzle.Instance.RefreshLockedClue();
                 EndRepair("DONE");
             }

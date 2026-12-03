@@ -17,6 +17,22 @@ public class PotionItem : MonoBehaviour
     public ItemData itemData;
     public PlayerController NearbyLocalPlayer => nearbyLocalPlayer;
 
+    private void Awake()
+    {
+        if (itemData == null || itemData.type == ItemData.ItemType.Clue) return;
+        GameplayItemVisuals catalog = GameplayItemVisuals.Instance;
+        GameObject prefab = catalog != null ? catalog.ForItem(itemData.type) : null;
+        if (prefab == null) return;
+        foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+            renderer.enabled = false;
+        GameObject visual = GameplayItemVisualBuilder.Attach(prefab, transform, 0.38f);
+        if (visual != null && itemData.type == ItemData.ItemType.Resurrection)
+            foreach (Renderer renderer in visual.GetComponentsInChildren<Renderer>(true))
+                foreach (Material material in renderer.materials)
+                    if (material.HasProperty("_BaseColor"))
+                        material.SetColor("_BaseColor", new Color(0.35f, 0.85f, 1f));
+    }
+
     private void OnTriggerEnter(Collider other)
     {
         TrackNearbyPlayer(other);

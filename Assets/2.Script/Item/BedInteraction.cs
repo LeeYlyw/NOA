@@ -48,7 +48,7 @@ public class BedInteraction : MonoBehaviour
         if (reward == null) return;
         float bottom = float.PositiveInfinity;
         foreach (Renderer renderer in reward.GetComponentsInChildren<Renderer>(true))
-            bottom = Mathf.Min(bottom, renderer.bounds.min.y);
+            if (renderer.enabled) bottom = Mathf.Min(bottom, renderer.bounds.min.y);
         rewardBottomOffset = float.IsPositiveInfinity(bottom)
             ? 0f : reward.transform.position.y - bottom;
         PositionRewardOnMattress();

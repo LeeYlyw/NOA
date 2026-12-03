@@ -41,7 +41,7 @@ public class BarrelInteraction : MonoBehaviour
         // 아이템의 피벗이 모델 바닥과 다를 수 있으므로 렌더러의 아래쪽을 기록한다.
         float bottom = float.PositiveInfinity;
         foreach (Renderer renderer in reward.GetComponentsInChildren<Renderer>(true))
-            bottom = Mathf.Min(bottom, renderer.bounds.min.y);
+            if (renderer.enabled) bottom = Mathf.Min(bottom, renderer.bounds.min.y);
         rewardBottomOffset = float.IsPositiveInfinity(bottom)
             ? 0f : reward.transform.position.y - bottom;
         PositionRewardOnTop();

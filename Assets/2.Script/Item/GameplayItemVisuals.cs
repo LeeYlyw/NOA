@@ -1,0 +1,83 @@
+using UnityEngine;
+
+[CreateAssetMenu(menuName = "NOA/Gameplay Item Visuals")]
+public class GameplayItemVisuals : ScriptableObject
+{
+    public GameObject heal;
+    public GameObject stealth;
+    public GameObject teleport;
+    public GameObject resurrection;
+    public GameObject flashlight;
+    public GameObject fuse;
+    public GameObject breaker;
+
+    static GameplayItemVisuals instance;
+    public static GameplayItemVisuals Instance => instance != null ? instance :
+        instance = Resources.Load<GameplayItemVisuals>("GameplayItemVisuals");
+
+    public GameObject ForItem(ItemData.ItemType type)
+    {
+        switch (type)
+        {
+            case ItemData.ItemType.Heal: return heal;
+            case ItemData.ItemType.Stealth: return stealth;
+            case ItemData.ItemType.Teleport: return teleport;
+            case ItemData.ItemType.Resurrection: return resurrection;
+            case ItemData.ItemType.Flashlight: return flashlight;
+            default: return null;
+        }
+    }
+}
+
+public static class GameplayItemVisualBuilder
+{
+    public static GameObject Attach(GameObject prefab, Transform parent, float longestSide)
+    {
+        if (prefab == null) return null;
+        GameObject visual = Object.Instantiate(prefab, parent);
+        visual.name = "Item visual";
+        foreach (Collider collider in visual.GetComponentsInChildren<Collider>(true))
+            Object.Destroy(collider);
+        foreach (Rigidbody body in visual.GetComponentsInChildren<Rigidbody>(true))
+            Object.Destroy(body);
+
+        Renderer[] renderers = visual.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0) return visual;
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+        float size = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+        if (size > 0.001f) visual.transform.localScale *= longestSide / size;
+        bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+        visual.transform.position += parent.position - bounds.center;
+
+        // The imported pack uses legacy materials. Give its models URP materials
+        // without modifying the package files or affecting other imported props.
+        Shader urp = Shader.Find("Universal Render Pipeline/Lit");
+        if (urp != null)
+            foreach (Renderer renderer in renderers)
+            {
+                Material[] source = renderer.sharedMaterials;
+                Material[] converted = new Material[source.Length];
+                for (int i = 0; i < source.Length; i++)
+                {
+                    if (source[i] != null && source[i].shader == urp)
+                    {
+                        converted[i] = source[i];
+                        continue;
+                    }
+                    Material material = new Material(urp);
+                    if (source[i] != null)
+                    {
+                        if (source[i].HasProperty("_Color"))
+                            material.SetColor("_BaseColor", source[i].color);
+                        if (source[i].mainTexture != null)
+                            material.SetTexture("_BaseMap", source[i].mainTexture);
+                    }
+                    converted[i] = material;
+                }
+                renderer.materials = converted;
+            }
+        return visual;
+    }
+}
