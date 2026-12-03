@@ -40,6 +40,8 @@ public static class GameplayItemVisualBuilder
             Object.Destroy(collider);
         foreach (Rigidbody body in visual.GetComponentsInChildren<Rigidbody>(true))
             Object.Destroy(body);
+        foreach (MonoBehaviour behaviour in visual.GetComponentsInChildren<MonoBehaviour>(true))
+            behaviour.enabled = false;
 
         Renderer[] renderers = visual.GetComponentsInChildren<Renderer>(true);
         if (renderers.Length == 0) return visual;
