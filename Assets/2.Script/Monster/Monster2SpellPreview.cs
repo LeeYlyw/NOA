@@ -9,8 +9,8 @@ public sealed class Monster2SpellPreview : MonoBehaviour
     public GameObject chargePrefab;
     public GameObject[] impactPrefabs;
 
-    static readonly Color[] Colors = { new Color(0.18f, 0.75f, 1f), new Color(0.75f, 0.3f, 1f), new Color(1f, 0.42f, 0.08f) };
-    static readonly string[] Names = { "1  Blue pulse", "2  Violet orb", "3  Ember shot" };
+    static readonly Color[] Colors = { new Color(0.17f, 0.5f, 0.65f), new Color(0.44f, 0.27f, 0.57f), new Color(0.65f, 0.24f, 0.09f) };
+    static readonly string[] Names = { "1  Cold pulse", "2  Hollow spark", "3  Ember shot" };
     GameObject monster;
     Animator animator;
     Transform hand;
@@ -62,25 +62,39 @@ public sealed class Monster2SpellPreview : MonoBehaviour
         }
         Vector3 origin = hand != null ? hand.position : monster.transform.position + Vector3.up * 1.5f;
         GameObject charge = SpawnParticle(chargePrefab, origin, 0.65f);
-        yield return new WaitForSeconds(0.32f);
-        origin = hand != null ? hand.position : monster.transform.position + Vector3.up * 1.5f;
-        if (charge != null) Destroy(charge);
+        if (charge != null)
+        {
+            charge.transform.localScale *= 0.3f;
+            if (hand != null) charge.transform.SetParent(hand, true);
+        }
         GameObject orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         orb.name = Names[variant] + " projectile";
         Destroy(orb.GetComponent<Collider>());
-        float size = variant == 1 ? 0.35f : variant == 2 ? 0.24f : 0.28f;
-        orb.transform.localScale = Vector3.one * size;
+        float size = variant == 1 ? 0.17f : variant == 2 ? 0.13f : 0.15f;
+        orb.transform.localScale = Vector3.zero;
         orb.transform.position = origin;
+        if (hand != null) orb.transform.SetParent(hand, true);
         var renderer = orb.GetComponent<Renderer>();
         var shader = Shader.Find("Universal Render Pipeline/Lit");
         Material projectileMaterial = new Material(shader != null ? shader : Shader.Find("Standard"));
         projectileMaterial.color = Colors[variant];
         projectileMaterial.EnableKeyword("_EMISSION");
-        projectileMaterial.SetColor("_EmissionColor", Colors[variant] * 3f);
+        projectileMaterial.SetColor("_EmissionColor", Colors[variant] * 1.3f);
         renderer.material = projectileMaterial;
+        float chargeTime = 0f;
+        while (chargeTime < 0.32f)
+        {
+            chargeTime += Time.deltaTime;
+            orb.transform.localScale = Vector3.one * (size * Mathf.Clamp01(chargeTime / 0.32f));
+            if (hand == null) orb.transform.position = monster.transform.position + Vector3.up * 1.5f;
+            yield return null;
+        }
+        if (charge != null) Destroy(charge);
+        origin = orb.transform.position;
+        orb.transform.SetParent(null, true);
         TrailRenderer trail = orb.AddComponent<TrailRenderer>();
-        trail.time = variant == 1 ? 0.15f : 0.27f;
-        trail.startWidth = size;
+        trail.time = variant == 1 ? 0.12f : 0.18f;
+        trail.startWidth = size * 0.7f;
         trail.endWidth = 0;
         trail.material = projectileMaterial;
         trail.startColor = Colors[variant];
