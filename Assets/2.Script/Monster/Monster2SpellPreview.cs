@@ -17,6 +17,7 @@ public sealed class Monster2SpellPreview : MonoBehaviour
     Transform target;
     int selected;
     float nextShot;
+    bool firing;
 
     void Start()
     {
@@ -41,17 +42,21 @@ public sealed class Monster2SpellPreview : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Alpha1)) selected = 0;
         if (Input.GetKeyDown(KeyCode.Alpha2)) selected = 1;
         if (Input.GetKeyDown(KeyCode.Alpha3)) selected = 2;
-        if (Input.GetKeyDown(KeyCode.Space)) nextShot = Time.time;
-        if (Time.time < nextShot || monster == null) return;
+        if (Input.GetKeyDown(KeyCode.Space) && !firing) nextShot = Time.time;
+        if (firing || Time.time < nextShot || monster == null) return;
         nextShot = Time.time + 3f;
         StartCoroutine(Fire(selected));
     }
 
     IEnumerator Fire(int variant)
     {
+        firing = true;
+        float startedAt = Time.time;
         if (animator != null)
         {
             animator.speed = 1.75f; // Same speed as online monster 2.
+            animator.SetBool("isWalk", false);
+            animator.SetBool("isAttack", true);
             int state = Animator.StringToHash("Base Layer.MonsterAttack");
             if (animator.HasState(0, state)) animator.Play(state, 0, 0f);
         }
@@ -94,6 +99,15 @@ public sealed class Monster2SpellPreview : MonoBehaviour
             SpawnParticle(impactPrefabs[variant], destination, 3f);
         yield return new WaitForSeconds(0.5f);
         if (projectileMaterial != null) Destroy(projectileMaterial);
+        // The controller exits MonsterAttack as soon as isAttack is false.
+        // Keep it true until the full 2.3 s clip has played at 1.75x speed.
+        yield return new WaitForSeconds(Mathf.Max(0f, 2.3f / 1.75f - (Time.time - startedAt) + 0.05f));
+        if (animator != null)
+        {
+            animator.SetBool("isAttack", false);
+            animator.speed = 1f;
+        }
+        firing = false;
     }
 
     static GameObject SpawnParticle(GameObject prefab, Vector3 position, float lifetime)
