@@ -443,8 +443,9 @@ public class NetworkClient : MonoBehaviour
                 if (door == null) continue;
                 Vector3 anchor = door.GetNetworkAnchor();
                 string doorPacket = string.Format(CultureInfo.InvariantCulture,
-                    "C_NAV_DOOR|{0}|{1}|{2:F2}|{3:F2}|{4:F2}\n",
-                    playerId, door.NetworkId, anchor.x, anchor.y, anchor.z);
+                    "C_NAV_DOOR|{0}|{1}|{2:F2}|{3:F2}|{4:F2}|{5}\n",
+                    playerId, door.NetworkId, anchor.x, anchor.y, anchor.z,
+                    door.RequiredBreakerIndex == 2 ? 1 : 0);
                 SendMessageToServer(doorPacket, "Navigation door upload failed");
             }
 

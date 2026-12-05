@@ -29,6 +29,8 @@ def upload_with_power(peer, player_id, seed):
             edges[24] = 2
             parts[3] = "".join(format(edge, "X") for edge in edges)
             packet = "|".join(parts)
+        elif packet.startswith("C_NAV_DOOR|"):
+            packet += "|1"
         if packet.startswith("C_NAV_END|"):
             for index in range(6):
                 kind = "PowerFuse" if index < 3 else "PowerBreaker"

@@ -9,6 +9,7 @@ public class PowerRestoration : MonoBehaviour
     readonly Renderer[] stateLights = new Renderer[3];
     readonly int[] owners = new int[3];
     readonly bool[] repaired = new bool[3];
+    GameObject lockedClue;
     GUIStyle label;
 
     int repairObject = -1, repairSequence, repairProgress, inputFrame = -1;
@@ -69,6 +70,9 @@ public class PowerRestoration : MonoBehaviour
     }
 
     public bool IsComplete => repaired[0] && repaired[1] && repaired[2];
+    public bool IsBreakerRepaired(int index) => index >= 0 && index < repaired.Length && repaired[index];
+    public void SetLockedClue(GameObject clue) { lockedClue = clue; RefreshLockedClue(); }
+    void RefreshLockedClue() { if (lockedClue != null) lockedClue.SetActive(repaired[2]); }
     public int RepairedCount => (repaired[0] ? 1 : 0) + (repaired[1] ? 1 : 0) + (repaired[2] ? 1 : 0);
     public int LocalHeldFuses => NetworkClient.Instance != null ? HeldFuses(NetworkClient.Instance.playerId) : 0;
 
@@ -134,6 +138,7 @@ public class PowerRestoration : MonoBehaviour
             SetStatusLight(i, repaired[i]);
         }
         if (CoopShapePuzzle.Instance != null) CoopShapePuzzle.Instance.RefreshLockedClue();
+        RefreshLockedClue();
     }
 
     int FindNearbyObject(Vector3 position)
@@ -215,6 +220,7 @@ public class PowerRestoration : MonoBehaviour
                     { owners[fuse] = -1; repaired[repairObject - 3] = true; break; }
                 SetStatusLight(repairObject - 3, true);
                 if (CoopShapePuzzle.Instance != null) CoopShapePuzzle.Instance.RefreshLockedClue();
+                RefreshLockedClue();
                 EndRepair("DONE");
             }
             else NextOfflineChallenge();
