@@ -226,6 +226,7 @@ struct PlayerState
     int hp = 100;
     int maxHp = 100;
     bool hasState = false;
+    double lastMoveAt = 0.0;
 
     // [추가] 은신 상태 및 지속 시간
     bool isStealth = false;
@@ -905,7 +906,9 @@ void BroadcastMonsterState(SOCKET clientSocket1, SOCKET clientSocket2, const Mon
         << monster.attackSequence << "|"
         << monster.pendingAttackTargetPosition.x << "|"
         << monster.pendingAttackTargetPosition.y << "|"
-        << monster.pendingAttackTargetPosition.z;
+        << monster.pendingAttackTargetPosition.z << "|"
+        << (monster.attackPending && !monster.attackImpactApplied
+            ? std::max(0.0, monster.attackImpactTime - GetTimeSeconds()) : 0.0);
 
     BroadcastPacket(clientSocket1, clientSocket2, oss.str());
 }
@@ -941,6 +944,16 @@ bool ProcessMovePacket(const std::vector<std::string>& parts, int senderPlayerId
         (grounded != 0 && grounded != 1) || jumpSequence < 0)
         return false;
 
+    double now = GetTimeSeconds();
+    if (player.hasState && player.lastMoveAt > 0.0)
+    {
+        double elapsed = std::max(0.0, now - player.lastMoveAt);
+        float allowed = 1.5f + 12.0f * static_cast<float>(std::min(elapsed, 2.0));
+        if (Distance2D(position, player.position) > allowed ||
+            std::fabs(position.y - player.position.y) > allowed)
+            return false;
+    }
+    player.lastMoveAt = now;
     player.playerId = playerId;
     player.position = position;
     player.rotY = rotY;

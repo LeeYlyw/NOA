@@ -104,11 +104,30 @@ try {
     $attack1 = Wait-Packet $peers[0] '^S_MONSTER_STATE\|6\|Vision\|Attack\|'
     $attack2 = Wait-Packet $peers[1] '^S_MONSTER_STATE\|6\|Vision\|Attack\|'
     if ($attack1 -ne $attack2) { throw 'Monster 6 attack state differs between peers' }
+    $attackFields = $attack1.Split('|')
+    if ($attackFields.Count -ne 16) { throw "Monster attack packet has $($attackFields.Count) fields, expected 16" }
+    if ($attackFields[14] -ne '7.00') { throw "Attack target Z was not synchronized: $attack1" }
     $damage1 = Wait-Packet $peers[0] '^S_PLAYER_DAMAGE\|1\|10\|6$'
     $damage2 = Wait-Packet $peers[1] '^S_PLAYER_DAMAGE\|1\|10\|6$'
     if ($damage1 -ne $damage2) { throw 'Monster 6 damage differs between peers' }
     $null = Wait-Packet $peers[0] '^S_PLAYER_HP\|1\|90$'
     $null = Wait-Packet $peers[1] '^S_PLAYER_HP\|1\|90$'
+
+    Start-Sleep -Milliseconds 900
+    Send-Packet $peers[0] 'MOVE|1|3|0|0|0|0|0|0|1|0'
+    $spell1 = Wait-Packet $peers[0] '^S_MONSTER_STATE\|2\|Sound\|Attack\|'
+    $spell2 = Wait-Packet $peers[1] '^S_MONSTER_STATE\|2\|Sound\|Attack\|'
+    if ($spell1 -ne $spell2) { throw 'Monster 2 ranged attack state differs between peers' }
+    $spellFields = $spell1.Split('|')
+    if ($spellFields.Count -ne 16 -or $spellFields[12] -ne '3.00' -or $spellFields[14] -ne '0.00') {
+        throw "Monster 2 ranged target was not synchronized: $spell1"
+    }
+    $spellDamage1 = Wait-Packet $peers[0] '^S_PLAYER_DAMAGE\|1\|10\|2$'
+    $spellDamage2 = Wait-Packet $peers[1] '^S_PLAYER_DAMAGE\|1\|10\|2$'
+    if ($spellDamage1 -ne $spellDamage2) { throw 'Monster 2 ranged damage differs between peers' }
+
+    Send-Packet $peers[0] 'MOVE|1|100|0|100|0|0|0|0|1|0'
+    Start-Sleep -Milliseconds 150
 
     $peers[1].Client.Close()
     $null = Wait-Packet $peers[0] '^S_CONNECTION\|2\|0$'
@@ -120,10 +139,13 @@ try {
     Send-Packet $peers[1] 'C_RESUME_READY'
     $null = Wait-Packet $peers[1] '^S_SNAPSHOT_BEGIN$'
     $restored = Check-Monsters $peers[1]
+    if (-not ($peers[1].Seen | Where-Object { $_ -match '^S_SNAPSHOT_PLAYER\|1\|3(\.0+)?\|0(\.0+)?\|0(\.0+)?\|' })) {
+        throw 'Server accepted an implausible 100 m movement jump'
+    }
     $null = Wait-Packet $peers[1] '^S_SNAPSHOT_END$'
     Send-Packet $peers[1] 'C_RESUME_ACK'
     $null = Wait-Packet $peers[1] '^S_RESUME_COMPLETE$'
-    Write-Output 'PASS: two peers received matching IDs 1-6, monster 6 attack/damage/HP, and reconnect restored all six states'
+    Write-Output 'PASS: two peers share 5 m monster 2 spell and damage, target/timing fields; implausible movement rejected; reconnect restored state'
 } finally {
     foreach ($peer in $peers) { if ($peer -and $peer.Client) { $peer.Client.Close() } }
     if (!$server.HasExited) { Stop-Process -Id $server.Id }

@@ -15,13 +15,13 @@ public sealed class MonsterSpellVisual : MonoBehaviour
             { hand = bone; break; }
     }
 
-    public void Fire(Vector3 target)
+    public void Fire(Vector3 target, float elapsed)
     {
-        if (activeShot != null || target == Vector3.zero) return;
-        activeShot = StartCoroutine(ShowSpell(target));
+        if (activeShot != null) return;
+        activeShot = StartCoroutine(ShowSpell(target, Mathf.Clamp(elapsed, 0f, 0.55f)));
     }
 
-    IEnumerator ShowSpell(Vector3 target)
+    IEnumerator ShowSpell(Vector3 target, float elapsed)
     {
         GameObject orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         orb.name = "Monster spell visual";
@@ -33,9 +33,9 @@ public sealed class MonsterSpellVisual : MonoBehaviour
         material.EnableKeyword("_EMISSION");
         material.SetColor("_EmissionColor", SpellColor * 1.3f);
         orb.GetComponent<Renderer>().material = material;
+        orb.transform.localScale = Vector3.one * (0.17f * Mathf.Clamp01(elapsed / 0.32f));
         orb.transform.position = hand != null ? hand.position : transform.position + Vector3.up * 1.5f;
         if (hand != null) orb.transform.SetParent(hand, true);
-        float elapsed = 0f;
         while (elapsed < 0.32f)
         {
             elapsed += Time.deltaTime;
@@ -53,7 +53,7 @@ public sealed class MonsterSpellVisual : MonoBehaviour
         trail.startColor = SpellColor;
         trail.endColor = new Color(SpellColor.r, SpellColor.g, SpellColor.b, 0f);
         Vector3 end = target + Vector3.up * 1.15f;
-        elapsed = 0f;
+        elapsed = Mathf.Max(0f, elapsed - 0.32f);
         while (elapsed < 0.23f)
         {
             elapsed += Time.deltaTime;
