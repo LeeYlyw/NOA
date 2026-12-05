@@ -1084,11 +1084,13 @@ public class MapGenerator : MonoBehaviour
             if (!node.name.StartsWith("Modern_Closet3", System.StringComparison.OrdinalIgnoreCase) ||
                 node.GetComponent<CabinetInteraction>() != null) continue;
 
-            // The .004 pair belongs to the second, pre-open cabinet in this FBX.
-            // Mixing it with the closed .003 pair makes both doors orbit between cabinets.
+            // Each half of this model needs its own pair of hinges.
             Transform[] left = FindWardrobeParts(node, "DoorL.003");
             Transform[] right = FindWardrobeParts(node, "DoorR.003");
-            if (left.Length == 0 || right.Length == 0) continue;
+            Transform[] secondLeft = FindWardrobeParts(node, "DoorL.004");
+            Transform[] secondRight = FindWardrobeParts(node, "DoorR.004");
+            if (left.Length == 0 || right.Length == 0 ||
+                secondLeft.Length == 0 || secondRight.Length == 0) continue;
 
             foreach (MeshFilter mesh in node.GetComponentsInChildren<MeshFilter>(true))
             {
@@ -1100,7 +1102,7 @@ public class MapGenerator : MonoBehaviour
                 collider.size = mesh.sharedMesh.bounds.size;
             }
             CabinetInteraction interaction = node.gameObject.AddComponent<CabinetInteraction>();
-            interaction.ConfigureWardrobe(left, right);
+            interaction.ConfigureWardrobe(left, right, secondLeft, secondRight);
         }
     }
 
@@ -1689,6 +1691,22 @@ public class MapGenerator : MonoBehaviour
                     rewardRoomIndex++;
                     selected.SetReward(reward);
                     // 맵 재생성과 아이템 획득 처리를 위해 일반 아이템 목록에도 보관한다.
+                    spawnedEntities.Add(reward);
+                    spawnedPotions.Add(pickup);
+                }
+                // Each Modern_Closet3 set has a separate reward in its left compartment.
+                // Use a separate seed so existing cabinet rewards remain unchanged.
+                System.Random wardrobeRandom = new System.Random(generationSeed ^ 0x5C10E7);
+                foreach (CabinetInteraction[] roomCabinets in cabinetRooms)
+                foreach (CabinetInteraction wardrobe in roomCabinets)
+                {
+                    if (!wardrobe.IsWardrobe) continue;
+                    GameObject reward = Instantiate(cabinetItems[wardrobeRandom.Next(cabinetItems.Count)],
+                        wardrobe.RewardPosition, Quaternion.identity, itemsRoot);
+                    PotionItem pickup = reward.GetComponent<PotionItem>();
+                    if (pickup == null) { DisposeGeneratedObject(reward); continue; }
+                    pickup.itemId = 5000 + rewardRoomIndex++;
+                    wardrobe.SetReward(reward);
                     spawnedEntities.Add(reward);
                     spawnedPotions.Add(pickup);
                 }

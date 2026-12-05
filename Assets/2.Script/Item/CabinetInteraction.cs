@@ -27,6 +27,10 @@ public class CabinetInteraction : MonoBehaviour
     private Coroutine doorMotion;
     private Quaternion leftClosedRotation = Quaternion.identity;
     private Quaternion rightClosedRotation = Quaternion.identity;
+    private Transform secondLeftHinge;
+    private Transform secondRightHinge;
+    private Quaternion secondLeftClosedRotation = Quaternion.identity;
+    private Quaternion secondRightClosedRotation = Quaternion.identity;
     private bool isOpen;
     private bool openedOnce;
     private string feedback;
@@ -49,19 +53,35 @@ public class CabinetInteraction : MonoBehaviour
         doorMotion = null;
     }
 
-    public void ConfigureWardrobe(Transform[] leftDoors, Transform[] rightDoors)
+    public void ConfigureWardrobe(Transform[] leftDoors, Transform[] rightDoors,
+        Transform[] secondLeftDoors, Transform[] secondRightDoors)
     {
-        // In Modern_Closet3, DoorL is the panel on the right and DoorR is on the left.
+        // The FBX contains one closed cabinet (.003) and one open cabinet (.004).
+        // DoorL is on the physical right of each cabinet; DoorR is on the left.
         leftHinge = CreateHinge(leftDoors, false);
         rightHinge = CreateHinge(rightDoors, true);
-        if (leftHinge == null || rightHinge == null) return;
+        secondLeftHinge = CreateHinge(secondLeftDoors, false, true);
+        secondRightHinge = CreateHinge(secondRightDoors, true, true);
+        if (leftHinge == null || rightHinge == null ||
+            secondLeftHinge == null || secondRightHinge == null) return;
         IsWardrobe = true;
         leftClosedRotation = leftHinge.localRotation;
         rightClosedRotation = rightHinge.localRotation;
+        // The second pair starts at 90 degrees in the imported model. Close it
+        // before play so both cabinets share the same initial closed state.
+        secondLeftClosedRotation = Quaternion.Euler(0f, -90f, 0f);
+        secondRightClosedRotation = Quaternion.Euler(0f, 90f, 0f);
+        secondLeftHinge.localRotation = secondLeftClosedRotation;
+        secondRightHinge.localRotation = secondRightClosedRotation;
+        rewardPoint = new GameObject("Left wardrobe reward point").transform;
+        rewardPoint.SetParent(transform, false);
+        rewardPoint.localPosition = new Vector3(
+            (secondLeftHinge.localPosition.x + secondRightHinge.localPosition.x) * 0.5f,
+            1.05f, secondLeftHinge.localPosition.z - 0.2f);
         openAngle = 95f;
     }
 
-    private Transform CreateHinge(Transform[] doors, bool left)
+    private Transform CreateHinge(Transform[] doors, bool left, bool startsOpen = false)
     {
         if (doors == null || doors.Length == 0) return null;
         Vector3 min = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
@@ -86,7 +106,7 @@ public class CabinetInteraction : MonoBehaviour
         GameObject pivot = new GameObject(left ? "Left wardrobe hinge" : "Right wardrobe hinge");
         pivot.transform.SetParent(transform, false);
         pivot.transform.localPosition = new Vector3(left ? min.x : max.x,
-            (min.y + max.y) * 0.5f, (min.z + max.z) * 0.5f);
+            (min.y + max.y) * 0.5f, startsOpen ? min.z : (min.z + max.z) * 0.5f);
         foreach (Transform door in doors) door.SetParent(pivot.transform, true);
         return pivot.transform;
     }
@@ -101,8 +121,10 @@ public class CabinetInteraction : MonoBehaviour
         // Keep the item on the inner shelf, but allow pickup from in front of the doors.
         SphereCollider reach = reward.AddComponent<SphereCollider>();
         reach.isTrigger = true;
-        reach.center = reward.transform.InverseTransformPoint(
-            transform.TransformPoint(new Vector3(0f, 1.05f, 0.75f)));
+        Vector3 front = IsWardrobe && rewardPoint != null
+            ? rewardPoint.localPosition + new Vector3(0f, 0f, 0.7f)
+            : new Vector3(0f, 1.05f, 0.75f);
+        reach.center = reward.transform.InverseTransformPoint(transform.TransformPoint(front));
         Vector3 scale = reward.transform.lossyScale;
         float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
         reach.radius = 0.8f / Mathf.Max(0.01f, maxScale);
@@ -137,10 +159,14 @@ public class CabinetInteraction : MonoBehaviour
     {
         Quaternion leftStart = leftHinge != null ? leftHinge.localRotation : Quaternion.identity;
         Quaternion rightStart = rightHinge != null ? rightHinge.localRotation : Quaternion.identity;
+        Quaternion secondLeftStart = secondLeftHinge != null ? secondLeftHinge.localRotation : Quaternion.identity;
+        Quaternion secondRightStart = secondRightHinge != null ? secondRightHinge.localRotation : Quaternion.identity;
         Quaternion leftTarget = leftClosedRotation * Quaternion.Euler(0f,
             opening ? (IsWardrobe ? openAngle : -openAngle) : 0f, 0f);
         Quaternion rightTarget = rightClosedRotation * Quaternion.Euler(0f,
             opening ? (IsWardrobe ? -openAngle : openAngle) : 0f, 0f);
+        Quaternion secondLeftTarget = opening ? Quaternion.identity : secondLeftClosedRotation;
+        Quaternion secondRightTarget = opening ? Quaternion.identity : secondRightClosedRotation;
         float elapsed = 0f;
         while (elapsed < openDuration)
         {
@@ -148,10 +174,16 @@ public class CabinetInteraction : MonoBehaviour
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / openDuration));
             if (leftHinge != null) leftHinge.localRotation = Quaternion.Slerp(leftStart, leftTarget, t);
             if (rightHinge != null) rightHinge.localRotation = Quaternion.Slerp(rightStart, rightTarget, t);
+            if (secondLeftHinge != null) secondLeftHinge.localRotation =
+                Quaternion.Slerp(secondLeftStart, secondLeftTarget, t);
+            if (secondRightHinge != null) secondRightHinge.localRotation =
+                Quaternion.Slerp(secondRightStart, secondRightTarget, t);
             yield return null;
         }
         if (leftHinge != null) leftHinge.localRotation = leftTarget;
         if (rightHinge != null) rightHinge.localRotation = rightTarget;
+        if (secondLeftHinge != null) secondLeftHinge.localRotation = secondLeftTarget;
+        if (secondRightHinge != null) secondRightHinge.localRotation = secondRightTarget;
         doorMotion = null;
         if (!opening) yield break;
 
