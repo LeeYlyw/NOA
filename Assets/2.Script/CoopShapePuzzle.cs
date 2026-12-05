@@ -106,7 +106,7 @@ public class CoopShapePuzzle : MonoBehaviour
     public void SetLockedClue(GameObject clue)
     {
         lockedClue = clue;
-        if (lockedClue != null) lockedClue.SetActive(solved);
+        RefreshLockedClue();
     }
 
     Vector3 FindPadPosition(Vector3 spawn, Vector3 otherPad)
@@ -312,12 +312,14 @@ public class CoopShapePuzzle : MonoBehaviour
     public void SetSolved()
     {
         solved = true;
-        if (lockedClue != null) lockedClue.SetActive(true);
+        RefreshLockedClue();
     }
 
     public void RefreshLockedClue()
     {
-        if (lockedClue != null) lockedClue.SetActive(solved);
+        if (lockedClue == null) return;
+        PotionItem pickup = lockedClue.GetComponent<PotionItem>();
+        lockedClue.SetActive(solved && (pickup == null || !pickup.IsPicked));
     }
 
     void CreatePuzzlePanel()

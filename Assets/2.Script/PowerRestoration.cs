@@ -80,7 +80,12 @@ public class PowerRestoration : MonoBehaviour
     void RefreshLockedClues()
     {
         for (int i = 0; i < lockedClues.Length; i++)
-            if (lockedClues[i] != null) lockedClues[i].SetActive(repaired[i]);
+        {
+            GameObject clue = lockedClues[i];
+            if (clue == null) continue;
+            PotionItem pickup = clue.GetComponent<PotionItem>();
+            clue.SetActive(repaired[i] && (pickup == null || !pickup.IsPicked));
+        }
     }
     public int RepairedCount => (repaired[0] ? 1 : 0) + (repaired[1] ? 1 : 0) + (repaired[2] ? 1 : 0);
     public int LocalHeldFuses => NetworkClient.Instance != null ? HeldFuses(NetworkClient.Instance.playerId) : 0;
