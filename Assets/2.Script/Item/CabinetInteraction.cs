@@ -17,12 +17,16 @@ public class CabinetInteraction : MonoBehaviour
     public Transform leftHinge;
     public Transform rightHinge;
     public Transform rewardPoint;
+    public bool IsWardrobe { get; private set; }
+    public bool CanReceiveReward => !IsWardrobe;
     public int NetworkId { get; set; }
     public int RewardId => rewardItem != null ? rewardItem.itemId : 0;
 
     private GameObject reward;
     private PotionItem rewardItem;
     private Coroutine doorMotion;
+    private Quaternion leftClosedRotation = Quaternion.identity;
+    private Quaternion rightClosedRotation = Quaternion.identity;
     private bool isOpen;
     private bool openedOnce;
     private string feedback;
@@ -43,6 +47,47 @@ public class CabinetInteraction : MonoBehaviour
         closestFrame = -1;
         if (doorMotion != null) StopCoroutine(doorMotion);
         doorMotion = null;
+    }
+
+    public void ConfigureWardrobe(Transform[] leftDoors, Transform[] rightDoors)
+    {
+        leftHinge = CreateHinge(leftDoors, true);
+        rightHinge = CreateHinge(rightDoors, false);
+        if (leftHinge == null || rightHinge == null) return;
+        IsWardrobe = true;
+        leftClosedRotation = leftHinge.localRotation;
+        rightClosedRotation = rightHinge.localRotation;
+        openAngle = 95f;
+    }
+
+    private Transform CreateHinge(Transform[] doors, bool left)
+    {
+        if (doors == null || doors.Length == 0) return null;
+        Vector3 min = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+        Vector3 max = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+        foreach (Transform door in doors)
+        {
+            MeshFilter mesh = door != null ? door.GetComponent<MeshFilter>() : null;
+            if (mesh == null || mesh.sharedMesh == null) return null;
+            Bounds local = mesh.sharedMesh.bounds;
+            for (int x = 0; x < 2; x++)
+            for (int y = 0; y < 2; y++)
+            for (int z = 0; z < 2; z++)
+            {
+                Vector3 corner = transform.InverseTransformPoint(door.TransformPoint(new Vector3(
+                    x == 0 ? local.min.x : local.max.x,
+                    y == 0 ? local.min.y : local.max.y,
+                    z == 0 ? local.min.z : local.max.z)));
+                min = Vector3.Min(min, corner);
+                max = Vector3.Max(max, corner);
+            }
+        }
+        GameObject pivot = new GameObject(left ? "Left wardrobe hinge" : "Right wardrobe hinge");
+        pivot.transform.SetParent(transform, false);
+        pivot.transform.localPosition = new Vector3(left ? min.x : max.x,
+            (min.y + max.y) * 0.5f, (min.z + max.z) * 0.5f);
+        foreach (Transform door in doors) door.SetParent(pivot.transform, true);
+        return pivot.transform;
     }
 
     public void SetReward(GameObject item)
@@ -91,8 +136,8 @@ public class CabinetInteraction : MonoBehaviour
     {
         Quaternion leftStart = leftHinge != null ? leftHinge.localRotation : Quaternion.identity;
         Quaternion rightStart = rightHinge != null ? rightHinge.localRotation : Quaternion.identity;
-        Quaternion leftTarget = Quaternion.Euler(0f, opening ? -openAngle : 0f, 0f);
-        Quaternion rightTarget = Quaternion.Euler(0f, opening ? openAngle : 0f, 0f);
+        Quaternion leftTarget = leftClosedRotation * Quaternion.Euler(0f, opening ? -openAngle : 0f, 0f);
+        Quaternion rightTarget = rightClosedRotation * Quaternion.Euler(0f, opening ? openAngle : 0f, 0f);
         float elapsed = 0f;
         while (elapsed < openDuration)
         {
@@ -121,7 +166,8 @@ public class CabinetInteraction : MonoBehaviour
     {
         if (ItemPickupInteraction.BlocksDoorInteraction) return;
         if (ClosestCabinet() == this)
-            InteractionPrompt.Draw("F", isOpen ? "캐비닛 닫기" : "캐비닛 열기");
+            InteractionPrompt.Draw("F", IsWardrobe ? (isOpen ? "옷장 닫기" : "옷장 열기") :
+                (isOpen ? "캐비닛 닫기" : "캐비닛 열기"));
         else if (Time.time < feedbackUntil)
             InteractionPrompt.Draw(feedback);
     }

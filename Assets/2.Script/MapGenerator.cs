@@ -568,6 +568,7 @@ public class MapGenerator : MonoBehaviour
                     }
                     GameObject roomInstance = Instantiate(room.prefab, new Vector3(posX, 0, posZ),
                                                           Quaternion.identity, roomsRoot);
+                    PrepareWardrobes(roomInstance);
                     BedInteraction[] roomBeds = CollectBedVisualBounds(roomInstance);
                     if (roomBeds.Length > 0) bedRooms.Add(roomBeds);
                     EnsureBarrelCollision(roomInstance);
@@ -1073,6 +1074,45 @@ public class MapGenerator : MonoBehaviour
             body.center = mesh.sharedMesh.bounds.center;
             body.size = mesh.sharedMesh.bounds.size;
         }
+    }
+
+    // The Modern_Closet3 import has separate door meshes but no colliders or hinges.
+    private static void PrepareWardrobes(GameObject room)
+    {
+        foreach (Transform node in room.GetComponentsInChildren<Transform>(true))
+        {
+            if (!node.name.StartsWith("Modern_Closet3", System.StringComparison.OrdinalIgnoreCase) ||
+                node.GetComponent<CabinetInteraction>() != null) continue;
+
+            Transform[] left = FindWardrobeParts(node, "DoorL");
+            Transform[] right = FindWardrobeParts(node, "DoorR");
+            if (left.Length == 0 || right.Length == 0) continue;
+
+            foreach (MeshFilter mesh in node.GetComponentsInChildren<MeshFilter>(true))
+            {
+                Renderer renderer = mesh.GetComponent<Renderer>();
+                if (mesh.sharedMesh == null || renderer == null || !renderer.enabled ||
+                    !renderer.gameObject.activeInHierarchy || mesh.GetComponent<Collider>() != null) continue;
+                BoxCollider collider = mesh.gameObject.AddComponent<BoxCollider>();
+                collider.center = mesh.sharedMesh.bounds.center;
+                collider.size = mesh.sharedMesh.bounds.size;
+            }
+            CabinetInteraction interaction = node.gameObject.AddComponent<CabinetInteraction>();
+            interaction.ConfigureWardrobe(left, right);
+        }
+    }
+
+    private static Transform[] FindWardrobeParts(Transform wardrobe, string prefix)
+    {
+        List<Transform> parts = new List<Transform>();
+        foreach (Renderer renderer in wardrobe.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!renderer.enabled || !renderer.gameObject.activeInHierarchy ||
+                !renderer.name.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase) ||
+                renderer.GetComponent<MeshFilter>() == null) continue;
+            parts.Add(renderer.transform);
+        }
+        return parts.ToArray();
     }
 
     private static BarrelInteraction[] CollectRoomBarrels(GameObject room)
@@ -1630,17 +1670,21 @@ public class MapGenerator : MonoBehaviour
                     cabinetItems[i] = cabinetItems[swap];
                     cabinetItems[swap] = other;
                 }
+                int rewardRoomIndex = 0;
                 for (int i = 0; i < cabinetRooms.Count; i++)
                 {
                     // 캐비닛이 여러 개여도 이 방에서는 하나만 보상을 갖는다.
-                    CabinetInteraction[] cabinets = cabinetRooms[i];
+                    CabinetInteraction[] cabinets = System.Array.FindAll(cabinetRooms[i],
+                        cabinet => cabinet.CanReceiveReward);
+                    if (cabinets.Length == 0) continue;
                     CabinetInteraction selected = cabinets[cabinetRandom.Next(cabinets.Length)];
-                    GameObject reward = Instantiate(cabinetItems[i % cabinetItems.Count],
+                    GameObject reward = Instantiate(cabinetItems[rewardRoomIndex % cabinetItems.Count],
                         selected.RewardPosition, Quaternion.identity, itemsRoot);
                     PotionItem pickup = reward.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(reward); continue; }
                     // 다른 아이템과 겹치지 않는 ID를 붙이고 닫힌 캐비닛 안에 숨긴다.
-                    pickup.itemId = 5000 + i;
+                    pickup.itemId = 5000 + rewardRoomIndex;
+                    rewardRoomIndex++;
                     selected.SetReward(reward);
                     // 맵 재생성과 아이템 획득 처리를 위해 일반 아이템 목록에도 보관한다.
                     spawnedEntities.Add(reward);
