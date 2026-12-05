@@ -18,8 +18,7 @@ public class ObjectiveHUD : MonoBehaviour
     Text orangePad;
     Text teammateStatus;
     Text roleHint;
-    Text timer;
-    int displayedSeconds = -1;
+    GUIStyle timerStyle;
     Font font;
     bool visibilityLogged;
     InventoryUI inventoryUI;
@@ -60,16 +59,8 @@ public class ObjectiveHUD : MonoBehaviour
         clueMarks = Marks(panel, "Clue", 320, 4);
         teammateStatus = Label(panel, "", 20, 338, 310, 70, 14, Color.white);
         roleHint = Label(panel, "", 20, 414, 310, 36, 14, muted);
-        RectTransform timerPanel = Rect(root.transform, "Time limit", 0, 28, 174, 54);
-        timerPanel.anchorMin = timerPanel.anchorMax = timerPanel.pivot = new Vector2(0.5f, 1f);
-        timerPanel.anchoredPosition = new Vector2(0, -28);
-        Image timerBackground = timerPanel.gameObject.AddComponent<Image>();
-        timerBackground.color = new Color(0.025f, 0.045f, 0.065f, 0.9f);
-        timerBackground.raycastTarget = false;
-        timer = Label(timerPanel, "남은 시간  10:00", 10, 10, 154, 34, 20, Color.white);
-        timer.alignment = TextAnchor.MiddleCenter;
         canvas.enabled = false;
-        Debug.Log("[ObjectiveHUD] Created mission panel and top-center timer.");
+        Debug.Log("[ObjectiveHUD] Created mission panel; timer renders independently.");
     }
 
     void Update()
@@ -88,18 +79,6 @@ public class ObjectiveHUD : MonoBehaviour
         }
         if (inventoryUI == null) inventoryUI = FindFirstObjectByType<InventoryUI>();
         RefreshInventoryVisibility(inventoryUI != null && inventoryUI.IsOpen);
-
-        int secondsLeft = network.offlineMode ? manager.OfflineSecondsLeft :
-            network.SecondsLeft < 0 ? 600 : network.DisplaySecondsLeft;
-        if (secondsLeft != displayedSeconds)
-        {
-            displayedSeconds = secondsLeft;
-            timer.text = "남은 시간  " + (secondsLeft / 60).ToString("00") + ":" +
-                (secondsLeft % 60).ToString("00");
-            timer.color = secondsLeft <= 60 ? new Color(1f, 0.45f, 0.38f) : Color.white;
-            timer.SetAllDirty();
-            RedrawCanvas();
-        }
 
         CoopShapePuzzle lockPuzzle = CoopShapePuzzle.Instance;
         int count = Mathf.Clamp(manager.clueCount, 0, manager.needClueCount);
@@ -183,6 +162,37 @@ public class ObjectiveHUD : MonoBehaviour
             instruction.text = heldFuses > 0 ? "문 앞 차단기를 수리해 방의 단서를 찾으세요.\n동료와 발판 퀴즈도 완료하세요." :
                 "퓨즈를 찾아 문 앞 차단기를 수리하세요.\n동료와 발판 퀴즈도 완료하세요.";
         }
+    }
+
+    void OnGUI()
+    {
+        NetworkClient network = NetworkClient.Instance;
+        ClueManager manager = GetComponent<ClueManager>();
+        if (network == null || manager == null || manager.IsEnding ||
+            (!network.offlineMode && !network.GameStarted)) return;
+
+        int secondsLeft = network.offlineMode ? manager.OfflineSecondsLeft :
+            network.SecondsLeft < 0 ? 600 : network.DisplaySecondsLeft;
+        if (timerStyle == null)
+        {
+            timerStyle = new GUIStyle(GUI.skin.label)
+            {
+                font = font,
+                fontSize = 20,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+        }
+        timerStyle.normal.textColor = secondsLeft <= 60 ?
+            new Color(1f, 0.45f, 0.38f) : Color.white;
+        Rect timerRect = new Rect((Screen.width - 174f) * 0.5f, 28f, 174f, 54f);
+        Color previousColor = GUI.color;
+        GUI.color = new Color(0.025f, 0.045f, 0.065f, 0.9f);
+        GUI.DrawTexture(timerRect, Texture2D.whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(timerRect, "남은 시간  " + (secondsLeft / 60).ToString("00") + ":" +
+            (secondsLeft % 60).ToString("00"), timerStyle);
+        GUI.color = previousColor;
     }
 
     public void RefreshInventoryVisibility(bool isOpen)

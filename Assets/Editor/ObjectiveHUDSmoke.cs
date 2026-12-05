@@ -60,13 +60,13 @@ public static class ObjectiveHUDSmoke
                 };
                 refresh();
                 if (!missionPanel.gameObject.activeSelf) throw new Exception("Mission panel did not open with Tab");
-                expect("0 / 3"); expect("단서를 찾고");
-                manager.SetClueCount(2, 3); refresh(); expect("협동 장치로 방을 여세요");
+                expect("0 / 4"); expect("전력실과 협동 퀴즈를 진행하세요");
+                manager.SetClueCount(2, 4); refresh(); expect("전력실과 협동 퀴즈를 진행하세요");
                 puzzle.SetPads(new[] { "S_PUZZLE_PADS", "1", "1" });
                 puzzle.SetProgress(new[] { "S_PUZZLE_PROGRESS", "2", "3" });
                 refresh(); expect("동료와 도형"); expect("1 / 3");
-                puzzle.SetSolved(); refresh(); expect("남은 단서"); expect("해제 완료");
-                manager.SetClueCount(2, 3); manager.AddClue(); refresh(); expect("탈출문으로 가서");
+                puzzle.SetSolved(); refresh(); expect("남은 전력실 단서"); expect("협동 퀴즈    완료");
+                manager.SetClueCount(3, 4); manager.AddClue(); refresh(); expect("탈출문으로 가서");
                 if (manager.IsEnding) throw new Exception("Offline clues ended the game before the exit door opened");
                 manager.ShowEnding(); refresh(); expect("임무 완료");
                 Time.timeScale = 1f;
@@ -77,7 +77,7 @@ public static class ObjectiveHUDSmoke
                 // Capture the active puzzle state after the state-transition assertions.
                 typeof(ClueManager).GetField("isEnding", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(manager, false);
                 typeof(CoopShapePuzzle).GetField("solved", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(puzzle, false);
-                manager.SetClueCount(2, 3);
+                manager.SetClueCount(2, 4);
                 refresh();
                 Canvas canvas = UnityEngine.Object.FindFirstObjectByType<Canvas>();
                 canvas.renderMode = RenderMode.ScreenSpaceCamera;
