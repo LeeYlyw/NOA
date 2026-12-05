@@ -12,6 +12,7 @@ public class RemoteMonster : MonoBehaviour
 
     private Animator animator;
     private bool isSoundMonster;
+    private MonsterSpellVisual spellVisual;
 
     private float targetSpeed;
     private bool targetIsWalk;
@@ -28,7 +29,9 @@ public class RemoteMonster : MonoBehaviour
         animator = GetComponent<Animator>();
         if (animator == null) animator = GetComponentInChildren<Animator>();
         MonsterNetworkSetup setup = GetComponent<MonsterNetworkSetup>();
-        isSoundMonster = setup != null && (setup.monsterId == 2 || setup.monsterId == 5);
+        isSoundMonster = setup != null && setup.monsterId % 3 == 2;
+        if (setup != null && (setup.monsterId - 2) % 3 == 0)
+            spellVisual = gameObject.AddComponent<MonsterSpellVisual>();
 
         targetPosition = transform.position;
         targetRotation = transform.rotation;
@@ -91,23 +94,27 @@ public class RemoteMonster : MonoBehaviour
         }
     }
 
-    public void SetAnimationState(float speed, bool isWalk, bool isAttack, int attackSequence)
+    public void SetAnimationState(float speed, bool isWalk, bool isAttack, int attackSequence,
+                                  Vector3 spellTarget, float attackElapsed, bool hasSpellTarget, bool snapshot)
     {
         targetSpeed = speed;
         targetIsWalk = isWalk;
         targetIsAttack = isAttack;
-        if (attackSequence > lastAttackSequence && animator != null)
+        if (!snapshot && attackSequence > lastAttackSequence && animator != null)
         {
+            if (spellVisual != null && hasSpellTarget)
+                spellVisual.Fire(spellTarget, attackElapsed);
             // The server can start another swing while the Animator is still in
             // MonsterAttack. A trigger alone does not restart that same state.
             animator.SetBool("isAttack", true);
-            attackVisualUntil = Time.time + 1.5f;
+            attackVisualUntil = Time.time + Mathf.Max(0.1f, 1.5f - attackElapsed);
+            float normalizedStart = isSoundMonster ? attackElapsed * 1.75f / 2.3f : 0f;
             if (animator.HasState(0, AttackState))
             {
                 if (animator.GetCurrentAnimatorStateInfo(0).fullPathHash == AttackState)
-                    animator.CrossFadeInFixedTime(AttackState, 0.08f, 0, 0f);
+                    animator.CrossFadeInFixedTime(AttackState, 0.08f, 0, normalizedStart);
                 else
-                    animator.Play(AttackState, 0, 0f);
+                    animator.Play(AttackState, 0, normalizedStart);
             }
             else
                 animator.SetTrigger("Attack");

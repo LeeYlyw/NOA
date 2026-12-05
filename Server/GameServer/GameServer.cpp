@@ -226,6 +226,7 @@ struct PlayerState
     int hp = 100;
     int maxHp = 100;
     bool hasState = false;
+    double lastMoveAt = 0.0;
 
     // [추가] 은신 상태 및 지속 시간
     bool isStealth = false;
@@ -271,6 +272,7 @@ struct MonsterState
     bool isAttack = false;
     int attackSequence = 0;
     int pendingAttackTargetId = 0;
+    Vec3 pendingAttackTargetPosition{};
     double attackImpactTime = 0.0;
     double attackRecoveryTime = 0.0;
     bool attackPending = false;
@@ -641,8 +643,9 @@ void SendPlayerDamageIfPossible(
     monster.state = MonsterAIState::Attack;
     monster.attackPending = true;
     monster.pendingAttackTargetId = target.playerId;
-    // MonsterAttack lasts 2.633 s and plays at 2x during a swing. Keep the
-    // original 1.5 s attack rhythm while the visible strike and recovery finish.
+    monster.pendingAttackTargetPosition = target.position;
+    // The sound monster launches its visual spell after 0.32 s; the server
+    // resolves the hit at 0.55 s. Other monsters keep the same windup.
     monster.attackImpactTime = now + 0.55;
     monster.attackRecoveryTime = now + 1.35;
     monster.attackImpactApplied = false;
@@ -900,7 +903,12 @@ void BroadcastMonsterState(SOCKET clientSocket1, SOCKET clientSocket2, const Mon
         << monster.currentSpeed << "|"
         << (monster.isWalk ? 1 : 0) << "|"
         << (monster.isAttack ? 1 : 0) << "|"
-        << monster.attackSequence;
+        << monster.attackSequence << "|"
+        << monster.pendingAttackTargetPosition.x << "|"
+        << monster.pendingAttackTargetPosition.y << "|"
+        << monster.pendingAttackTargetPosition.z << "|"
+        << (monster.attackPending && !monster.attackImpactApplied
+            ? std::max(0.0, monster.attackImpactTime - GetTimeSeconds()) : 0.0);
 
     BroadcastPacket(clientSocket1, clientSocket2, oss.str());
 }
@@ -936,6 +944,16 @@ bool ProcessMovePacket(const std::vector<std::string>& parts, int senderPlayerId
         (grounded != 0 && grounded != 1) || jumpSequence < 0)
         return false;
 
+    double now = GetTimeSeconds();
+    if (player.hasState && player.lastMoveAt > 0.0)
+    {
+        double elapsed = std::max(0.0, now - player.lastMoveAt);
+        float allowed = 1.5f + 12.0f * static_cast<float>(std::min(elapsed, 2.0));
+        if (Distance2D(position, player.position) > allowed ||
+            std::fabs(position.y - player.position.y) > allowed)
+            return false;
+    }
+    player.lastMoveAt = now;
     player.playerId = playerId;
     player.position = position;
     player.rotY = rotY;
@@ -2162,12 +2180,11 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[1].patrolRadius = 12.0f;
     monsters[1].searchDuration = 6.0;
     monsters[1].loseSightDelay = 3.0;
-    monsters[1].sightRange = 3.5f;
-    monsters[1].sightAngle = 60.0f;
+    monsters[1].sightRange = 8.0f;
+    monsters[1].sightAngle = 90.0f;
     monsters[1].hearingRange = 0.0f;
-    // Monster 2's body radius is 1.6 m; a 2 m center distance can be
-    // unreachable when it contacts the player's controller or a corridor.
-    monsters[1].attackRange = 2.7f;
+    // Monster 2/5/8/11 cast only at visible players within this range.
+    monsters[1].attackRange = 7.0f;
     monsters[1].closeAwarenessRange = 2.7f;
     monsters[1].attackCooldown = 1.5;
     monsters[1].damage = 10;

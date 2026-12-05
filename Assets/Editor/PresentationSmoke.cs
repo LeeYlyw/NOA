@@ -68,7 +68,7 @@ public static class PresentationSmoke
             network.offlineMode = false;
             typeof(NetworkClient).GetProperty("GameStarted").SetValue(network, true);
             remote.PresentationState = "Chase";
-            remote.SetAnimationState(3, true, false, 1);
+            remote.SetAnimationState(3, true, false, 1, Vector3.zero, 0f, false, false);
             Invoke(monsterFx, "LateUpdate");
             Check((string)typeof(MonsterPresentation).GetField("lastState", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(monsterFx) == "Chase", "Server state not presented");
             Check((float)typeof(MonsterPresentation).GetField("lastAttack", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(monsterFx) == 1f, "Attack sequence not consumed");

@@ -1026,7 +1026,20 @@ public class NetworkClient : MonoBehaviour
         {
             bool isWalk = parts[9] == "1";
             bool isAttack = parts[10] == "1";
-            ApplyRemoteMonsterTransform(monsterId, new Vector3(x, y, z), Quaternion.Euler(0f, rotY, 0f), speed, isWalk, isAttack, attackSequence, parts[3]);
+            Vector3 spellTarget = Vector3.zero;
+            float tx = 0f, ty = 0f, tz = 0f;
+            bool hasSpellTarget = parts.Length >= 15 &&
+                float.TryParse(parts[12], NumberStyles.Float, CultureInfo.InvariantCulture, out tx) &&
+                float.TryParse(parts[13], NumberStyles.Float, CultureInfo.InvariantCulture, out ty) &&
+                float.TryParse(parts[14], NumberStyles.Float, CultureInfo.InvariantCulture, out tz);
+            if (hasSpellTarget)
+                spellTarget = new Vector3(tx, ty, tz);
+            float remainingWindup = 0f;
+            if (parts.Length >= 16)
+                float.TryParse(parts[15], NumberStyles.Float, CultureInfo.InvariantCulture, out remainingWindup);
+            ApplyRemoteMonsterTransform(monsterId, new Vector3(x, y, z), Quaternion.Euler(0f, rotY, 0f),
+                speed, isWalk, isAttack, attackSequence, parts[3], spellTarget,
+                Mathf.Clamp(0.55f - remainingWindup, 0f, 0.55f), hasSpellTarget, receivingSnapshot);
         }
     }
 
@@ -1096,6 +1109,15 @@ public class NetworkClient : MonoBehaviour
                 if (attacker == null && mimic != null) source = mimic.transform.position;
             }
             ApplyPlayerDamage(targetPlayerId, damage, source);
+            if (parts.Length >= 4 && int.TryParse(parts[3], out int spellMonsterId) &&
+                spellMonsterId % 3 == 2 &&
+                FindMimic(spellMonsterId) == null &&
+                monsterSetups != null &&
+                Array.Exists(monsterSetups, monster => monster != null && monster.monsterId == spellMonsterId))
+            {
+                GameObject targetObject = GetPlayerObject(targetPlayerId);
+                if (targetObject != null) MonsterSpellVisual.ShowConfirmedHit(targetObject.transform.position);
+            }
         }
     }
 
@@ -1341,7 +1363,8 @@ public class NetworkClient : MonoBehaviour
     }
 
     void ApplyRemoteMonsterTransform(int monsterId, Vector3 pos, Quaternion rot, float speed,
-                                     bool isWalk, bool isAttack, int attackSequence, string aiState)
+                                     bool isWalk, bool isAttack, int attackSequence, string aiState, Vector3 spellTarget,
+                                     float attackElapsed, bool hasSpellTarget, bool snapshot)
     {
         if (monsterSetups == null || monsterSetups.Length == 0)
             monsterSetups = FindObjectsOfType<MonsterNetworkSetup>();
@@ -1358,7 +1381,8 @@ public class NetworkClient : MonoBehaviour
                 {
                     remoteMonster.PresentationState = aiState;
                     remoteMonster.SetState(pos, rot);
-                    remoteMonster.SetAnimationState(speed, isWalk, isAttack, attackSequence);
+                    remoteMonster.SetAnimationState(speed, isWalk, isAttack, attackSequence, spellTarget,
+                        attackElapsed, hasSpellTarget, snapshot);
                 }
                 return;
             }
@@ -1374,7 +1398,8 @@ public class NetworkClient : MonoBehaviour
         {
             remote.PresentationState = aiState;
             remote.SetState(pos, rot);
-            remote.SetAnimationState(speed, isWalk, isAttack, attackSequence);
+            remote.SetAnimationState(speed, isWalk, isAttack, attackSequence, spellTarget,
+                attackElapsed, hasSpellTarget, snapshot);
         }
     }
 
