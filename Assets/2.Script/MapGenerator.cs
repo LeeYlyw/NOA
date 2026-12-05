@@ -460,13 +460,19 @@ public class MapGenerator : MonoBehaviour
     bool ValidatePuzzleRoomAccess()
     {
         if (!hasPuzzleRoom) return false;
+        Vector3 approach = puzzleRoomCenter + Vector3.back * (tileSize * 0.75f);
         if (walkableCenters.Count == 0 ||
             !NavMesh.SamplePosition(walkableCenters[0], out NavMeshHit outside, 1.5f, NavMesh.AllAreas) ||
-            !NavMesh.SamplePosition(puzzleRoomCenter, out NavMeshHit inside, 1.5f, NavMesh.AllAreas))
+            !NavMesh.SamplePosition(puzzleRoomCenter, out NavMeshHit inside, 1.5f, NavMesh.AllAreas) ||
+            !NavMesh.SamplePosition(approach + Vector3.left * 2f, out NavMeshHit bluePad, 1.5f, NavMesh.AllAreas) ||
+            !NavMesh.SamplePosition(approach + Vector3.right * 2f, out NavMeshHit orangePad, 1.5f, NavMesh.AllAreas) ||
+            Vector3.Distance(bluePad.position, orangePad.position) < 3f)
             return false;
         NavMeshPath path = new NavMeshPath();
-        return NavMesh.CalculatePath(outside.position, inside.position, NavMesh.AllAreas, path) &&
-               path.status == NavMeshPathStatus.PathComplete;
+        foreach (Vector3 target in new[] { inside.position, bluePad.position, orangePad.position })
+            if (!NavMesh.CalculatePath(outside.position, target, NavMesh.AllAreas, path) ||
+                path.status != NavMeshPathStatus.PathComplete) return false;
+        return true;
     }
 
     void DisposeGeneratedObject(GameObject obj)
@@ -561,13 +567,15 @@ public class MapGenerator : MonoBehaviour
 
                     float posX = startOffset + (rx * tileSize) + ((room.sizeX - 1) * tileSize / 2f);
                     float posZ = startOffset + (rz * tileSize) + ((room.sizeZ - 1) * tileSize / 2f);
-                    if (!hasPuzzleRoom && room.sizeX == 1 && room.sizeZ == 1)
+                    if (!hasPuzzleRoom && room.prefab.name == "Room111")
                     {
                         puzzleRoomCenter = new Vector3(posX, 0f, posZ);
                         hasPuzzleRoom = true;
                     }
                     GameObject roomInstance = Instantiate(room.prefab, new Vector3(posX, 0, posZ),
                                                           Quaternion.identity, roomsRoot);
+                    if (room.prefab.name == "Room111")
+                        MissionRoom111.Dress(roomInstance, tileSize);
                     PrepareWardrobes(roomInstance);
                     BedInteraction[] roomBeds = CollectBedVisualBounds(roomInstance);
                     if (roomBeds.Length > 0) bedRooms.Add(roomBeds);
@@ -1454,7 +1462,7 @@ public class MapGenerator : MonoBehaviour
             }
         if (clueData == null || !hasPuzzleRoom || validSpawnPoints.Count < 2)
         {
-            Debug.LogError("[MapGenerator] Three fixed clues require a clue item prefab, a 1x1 room, and two free spawn points.");
+            Debug.LogError("[MapGenerator] Three fixed clues require a clue item prefab, Room111, and two free spawn points.");
             return false;
         }
 
