@@ -73,11 +73,12 @@ public class CabinetInteraction : MonoBehaviour
         secondRightClosedRotation = Quaternion.Euler(0f, 90f, 0f);
         secondLeftHinge.localRotation = secondLeftClosedRotation;
         secondRightHinge.localRotation = secondRightClosedRotation;
+        // In the 312 room placement, the .003 body is the player's left cabinet.
         rewardPoint = new GameObject("Left wardrobe reward point").transform;
         rewardPoint.SetParent(transform, false);
         rewardPoint.localPosition = new Vector3(
-            (secondLeftHinge.localPosition.x + secondRightHinge.localPosition.x) * 0.5f,
-            1.05f, secondLeftHinge.localPosition.z - 0.2f);
+            (leftHinge.localPosition.x + rightHinge.localPosition.x) * 0.5f,
+            1.15f, leftHinge.localPosition.z - 0.29f);
         openAngle = 95f;
     }
 
@@ -117,6 +118,17 @@ public class CabinetInteraction : MonoBehaviour
         rewardItem = item != null ? item.GetComponent<PotionItem>() : null;
         if (reward == null) return;
         reward.transform.position = RewardPosition;
+        if (IsWardrobe)
+        {
+            // Item prefabs have different pivots and visual offsets. Rest the
+            // lowest visible point on the shelf instead of placing the pivot there.
+            float visualBottom = float.PositiveInfinity;
+            foreach (Renderer renderer in reward.GetComponentsInChildren<Renderer>(true))
+                if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                    visualBottom = Mathf.Min(visualBottom, renderer.bounds.min.y);
+            if (!float.IsPositiveInfinity(visualBottom))
+                reward.transform.position += Vector3.up * (RewardPosition.y + 0.01f - visualBottom);
+        }
 
         // Keep the item on the inner shelf, but allow pickup from in front of the doors.
         SphereCollider reach = reward.AddComponent<SphereCollider>();
