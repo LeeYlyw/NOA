@@ -12,6 +12,7 @@ public class RemoteMonster : MonoBehaviour
 
     private Animator animator;
     private bool isSoundMonster;
+    private MonsterSpellVisual spellVisual;
 
     private float targetSpeed;
     private bool targetIsWalk;
@@ -28,7 +29,9 @@ public class RemoteMonster : MonoBehaviour
         animator = GetComponent<Animator>();
         if (animator == null) animator = GetComponentInChildren<Animator>();
         MonsterNetworkSetup setup = GetComponent<MonsterNetworkSetup>();
-        isSoundMonster = setup != null && (setup.monsterId == 2 || setup.monsterId == 5);
+        isSoundMonster = setup != null && setup.monsterId % 3 == 2;
+        if (setup != null && (setup.monsterId - 2) % 3 == 0)
+            spellVisual = gameObject.AddComponent<MonsterSpellVisual>();
 
         targetPosition = transform.position;
         targetRotation = transform.rotation;
@@ -91,13 +94,15 @@ public class RemoteMonster : MonoBehaviour
         }
     }
 
-    public void SetAnimationState(float speed, bool isWalk, bool isAttack, int attackSequence)
+    public void SetAnimationState(float speed, bool isWalk, bool isAttack, int attackSequence, Vector3 spellTarget)
     {
         targetSpeed = speed;
         targetIsWalk = isWalk;
         targetIsAttack = isAttack;
         if (attackSequence > lastAttackSequence && animator != null)
         {
+            if (spellVisual != null)
+                spellVisual.Fire(spellTarget);
             // The server can start another swing while the Animator is still in
             // MonsterAttack. A trigger alone does not restart that same state.
             animator.SetBool("isAttack", true);
