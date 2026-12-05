@@ -25,7 +25,7 @@ public class PotionItem : MonoBehaviour
         if (prefab == null) return;
         foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
             renderer.enabled = false;
-        GameObject visual = GameplayItemVisualBuilder.Attach(prefab, transform, 0.38f);
+        GameObject visual = GameplayItemVisualBuilder.Attach(prefab, transform, 0.64f);
         if (visual != null && itemData.type == ItemData.ItemType.Resurrection)
             foreach (Renderer renderer in visual.GetComponentsInChildren<Renderer>(true))
                 foreach (Material material in renderer.materials)

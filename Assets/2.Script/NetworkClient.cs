@@ -1221,7 +1221,7 @@ public class NetworkClient : MonoBehaviour
         else if (parts[1] == "Cabinet")
         {
             foreach (CabinetInteraction prop in FindObjectsOfType<CabinetInteraction>())
-                if (prop.NetworkId == id) { prop.ApplyServerState(active != 0); break; }
+                if (prop.NetworkId == id) { prop.ApplyServerState(active != 0, receivingSnapshot); break; }
         }
         else if (parts[1] == "Bed" && active != 0)
         {

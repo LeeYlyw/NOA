@@ -33,6 +33,9 @@ public class CabinetInteraction : MonoBehaviour
     private Quaternion secondRightClosedRotation = Quaternion.identity;
     private bool isOpen;
     private bool openedOnce;
+    private AudioSource wardrobeAudio;
+    private AudioClip wardrobeOpenSound;
+    private AudioClip wardrobeCloseSound;
     private string feedback;
     private float feedbackUntil;
 
@@ -73,12 +76,22 @@ public class CabinetInteraction : MonoBehaviour
         secondRightClosedRotation = Quaternion.Euler(0f, 90f, 0f);
         secondLeftHinge.localRotation = secondLeftClosedRotation;
         secondRightHinge.localRotation = secondRightClosedRotation;
+        // In the 312 room placement, the .003 body is the player's left cabinet.
         rewardPoint = new GameObject("Left wardrobe reward point").transform;
         rewardPoint.SetParent(transform, false);
         rewardPoint.localPosition = new Vector3(
-            (secondLeftHinge.localPosition.x + secondRightHinge.localPosition.x) * 0.5f,
-            1.05f, secondLeftHinge.localPosition.z - 0.2f);
+            (leftHinge.localPosition.x + rightHinge.localPosition.x) * 0.5f - 0.10f,
+            1.15f, leftHinge.localPosition.z - 0.29f);
         openAngle = 95f;
+        wardrobeOpenSound = Resources.Load<AudioClip>("Audio/Props/WardrobeOpen");
+        wardrobeCloseSound = Resources.Load<AudioClip>("Audio/Props/WardrobeClose");
+        wardrobeAudio = GetComponent<AudioSource>();
+        if (wardrobeAudio == null) wardrobeAudio = gameObject.AddComponent<AudioSource>();
+        wardrobeAudio.playOnAwake = false;
+        wardrobeAudio.spatialBlend = 1f;
+        wardrobeAudio.minDistance = 2f;
+        wardrobeAudio.maxDistance = 12f;
+        wardrobeAudio.dopplerLevel = 0f;
     }
 
     private Transform CreateHinge(Transform[] doors, bool left, bool startsOpen = false)
@@ -117,6 +130,17 @@ public class CabinetInteraction : MonoBehaviour
         rewardItem = item != null ? item.GetComponent<PotionItem>() : null;
         if (reward == null) return;
         reward.transform.position = RewardPosition;
+        if (IsWardrobe)
+        {
+            // Item prefabs have different pivots and visual offsets. Rest the
+            // lowest visible point on the shelf instead of placing the pivot there.
+            float visualBottom = float.PositiveInfinity;
+            foreach (Renderer renderer in reward.GetComponentsInChildren<Renderer>(true))
+                if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                    visualBottom = Mathf.Min(visualBottom, renderer.bounds.min.y);
+            if (!float.IsPositiveInfinity(visualBottom))
+                reward.transform.position += Vector3.up * (RewardPosition.y + 0.01f - visualBottom);
+        }
 
         // Keep the item on the inner shelf, but allow pickup from in front of the doors.
         SphereCollider reach = reward.AddComponent<SphereCollider>();
@@ -145,17 +169,21 @@ public class CabinetInteraction : MonoBehaviour
         ApplyServerState(!isOpen);
     }
 
-    public void ApplyServerState(bool opening)
+    public void ApplyServerState(bool opening, bool restoring = false)
     {
+        bool changed = isOpen != opening;
         isOpen = opening;
         closestFrame = -1;
         if (doorMotion != null) StopCoroutine(doorMotion);
         if (!isOpen && reward != null && (rewardItem == null || !rewardItem.IsPicked))
             reward.SetActive(false);
-        doorMotion = StartCoroutine(AnimateDoors(isOpen));
+        bool playSound = IsWardrobe && changed && !restoring;
+        if (playSound && opening && wardrobeOpenSound != null)
+            wardrobeAudio.PlayOneShot(wardrobeOpenSound, 0.65f);
+        doorMotion = StartCoroutine(AnimateDoors(isOpen, playSound));
     }
 
-    private IEnumerator AnimateDoors(bool opening)
+    private IEnumerator AnimateDoors(bool opening, bool playSound)
     {
         Quaternion leftStart = leftHinge != null ? leftHinge.localRotation : Quaternion.identity;
         Quaternion rightStart = rightHinge != null ? rightHinge.localRotation : Quaternion.identity;
@@ -185,7 +213,12 @@ public class CabinetInteraction : MonoBehaviour
         if (secondLeftHinge != null) secondLeftHinge.localRotation = secondLeftTarget;
         if (secondRightHinge != null) secondRightHinge.localRotation = secondRightTarget;
         doorMotion = null;
-        if (!opening) yield break;
+        if (!opening)
+        {
+            if (playSound && wardrobeCloseSound != null)
+                wardrobeAudio.PlayOneShot(wardrobeCloseSound, 0.65f);
+            yield break;
+        }
 
         if (reward != null && (rewardItem == null || !rewardItem.IsPicked))
             reward.SetActive(true);

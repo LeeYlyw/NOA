@@ -71,6 +71,11 @@ public class MapGenerator : MonoBehaviour
     private readonly List<BedInteraction[]> bedRooms = new List<BedInteraction[]>();
     // 방별 캐비닛을 묶어 두고, 보상은 각 방에서 하나에만 넣는다.
     private readonly List<CabinetInteraction[]> cabinetRooms = new List<CabinetInteraction[]>();
+    private readonly List<Vector3> room212ItemSpawns = new List<Vector3>();
+    private readonly HashSet<int> room212BoxSpawnIndices = new HashSet<int>();
+    private readonly List<Transform> room312LowerShelves = new List<Transform>();
+    private readonly List<MeshCollider> room312Capsules = new List<MeshCollider>();
+    private readonly List<MeshCollider> room313Bookshelves = new List<MeshCollider>();
     private Transform roomsRoot;
     private Transform wallsRoot;
     private Transform gameplayRoot;
@@ -158,6 +163,11 @@ public class MapGenerator : MonoBehaviour
             bedRooms.Clear();
             // 맵 생성에 실패해 재시도할 때 이전 방의 캐비닛 참조가 남지 않게 한다.
             cabinetRooms.Clear();
+            room212ItemSpawns.Clear();
+            room212BoxSpawnIndices.Clear();
+            room312LowerShelves.Clear();
+            room312Capsules.Clear();
+            room313Bookshelves.Clear();
             hasPuzzleRoom = false;
             powerRoomCount = 0;
 
@@ -624,6 +634,37 @@ public class MapGenerator : MonoBehaviour
                     }
                     GameObject roomInstance = Instantiate(room.prefab, new Vector3(posX, 0, posZ),
                                                           Quaternion.identity, roomsRoot);
+                    Transform room212ItemSpawn = roomInstance.transform.Find("Random Item Spawn - Broken Grower");
+                    if (room212ItemSpawn != null)
+                    {
+                        room212ItemSpawns.Add(room212ItemSpawn.position);
+                        Transform openBox = roomInstance.transform.Find("SM_Box_2_Open (1)");
+                        if (openBox != null)
+                        {
+                            room212BoxSpawnIndices.Add(room212ItemSpawns.Count);
+                            room212ItemSpawns.Add(openBox.TransformPoint(new Vector3(0f, 0.003f, 0f)));
+                        }
+                    }
+                    if (room.prefab.name == "Room312 1")
+                    {
+                        Transform lowerShelf = roomInstance.transform.Find("SM_LabBarrels01_4");
+                        if (lowerShelf != null) room312LowerShelves.Add(lowerShelf);
+                        Transform capsule = roomInstance.transform.Find("SM_LabCapsule11_1_Capsule");
+                        if (capsule != null)
+                        {
+                            MeshCollider body = PrepareRoom312CapsuleCollision(capsule);
+                            if (body != null) room312Capsules.Add(body);
+                        }
+                    }
+                    if (room.prefab.name == "Room313 1")
+                    {
+                        Transform bookshelf = roomInstance.transform.Find("SM_Bookshelf");
+                        if (bookshelf != null)
+                        {
+                            MeshCollider body = bookshelf.GetComponentInChildren<MeshCollider>();
+                            if (body != null) room313Bookshelves.Add(body);
+                        }
+                    }
                     if (room.prefab.name == "Room111" && powerRoomCount == 0)
                         MissionRoom111.Dress(roomInstance, tileSize);
                     PrepareWardrobes(roomInstance);
@@ -1165,6 +1206,28 @@ public class MapGenerator : MonoBehaviour
         }
     }
 
+    private static MeshCollider PrepareRoom312CapsuleCollision(Transform capsule)
+    {
+        MeshCollider visibleBody = null;
+        foreach (MeshFilter mesh in capsule.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (mesh.name.StartsWith("UCX_", System.StringComparison.OrdinalIgnoreCase))
+            {
+                // The imported collision proxy fills the hollow capsule like a solid box.
+                foreach (Collider proxy in mesh.GetComponents<Collider>()) proxy.enabled = false;
+                continue;
+            }
+            Renderer renderer = mesh.GetComponent<Renderer>();
+            if (mesh.sharedMesh == null || renderer == null || !renderer.enabled) continue;
+            MeshCollider body = mesh.GetComponent<MeshCollider>();
+            if (body == null) body = mesh.gameObject.AddComponent<MeshCollider>();
+            body.sharedMesh = mesh.sharedMesh;
+            body.convex = false;
+            visibleBody = body;
+        }
+        return visibleBody;
+    }
+
     // The Modern_Closet3 import has separate door meshes but no colliders or hinges.
     private static void PrepareWardrobes(GameObject room)
     {
@@ -1213,9 +1276,11 @@ public class MapGenerator : MonoBehaviour
         List<BarrelInteraction> barrels = new List<BarrelInteraction>();
         foreach (Transform node in room.GetComponentsInChildren<Transform>(true))
         {
-            if (node.name.IndexOf("barrel", System.StringComparison.OrdinalIgnoreCase) < 0 ||
+            // LabBarrels01 is a static shelf/canister set, not a searchable drum.
+            if (!node.name.StartsWith("rusted_red_barrel", System.StringComparison.OrdinalIgnoreCase) ||
                 (node.parent != null &&
                  node.parent.name.IndexOf("barrel", System.StringComparison.OrdinalIgnoreCase) >= 0) ||
+                !node.gameObject.activeInHierarchy ||
                 node.GetComponentInChildren<MeshFilter>(true) == null) continue;
 
             BarrelInteraction interaction = node.GetComponent<BarrelInteraction>();
@@ -1579,7 +1644,203 @@ public class MapGenerator : MonoBehaviour
         for (int i = 0; i < 6; i++)
             power.CreateObject(i, i >= 3 ? powerRoomBreakerPositions[i - 3] : GetRandomSpawnPoint(removePoint: true));
 
-        // 일반 아이템은 아래의 가구 조사 보상으로만 배치한다.
+        // Room 212 has visible pickups beside the broken grower and inside the open box.
+        if (room212ItemSpawns.Count > 0)
+        {
+            List<GameObject> floorItemPrefabs = ordinaryItemPrefabs.FindAll(prefab =>
+            {
+                PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
+                return item != null && item.itemData != null &&
+                    item.itemData.type != ItemData.ItemType.Resurrection &&
+                    item.itemData.type != ItemData.ItemType.Clue;
+            });
+            if (floorItemPrefabs.Count > 0)
+            {
+                System.Random floorRandom = new System.Random(generationSeed ^ 0x212200);
+                for (int i = 0; i < room212ItemSpawns.Count; i++)
+                {
+                    Vector3 floor = room212ItemSpawns[i];
+                    GameObject itemObject = Instantiate(floorItemPrefabs[floorRandom.Next(floorItemPrefabs.Count)],
+                        floor, Quaternion.identity, itemsRoot);
+                    PotionItem pickup = itemObject.GetComponent<PotionItem>();
+                    if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
+                    pickup.itemId = 100 + i; // Field IDs are separate from hidden rewards and power parts.
+                    float visualBottom = float.PositiveInfinity;
+                    foreach (Renderer renderer in itemObject.GetComponentsInChildren<Renderer>(true))
+                        if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                            visualBottom = Mathf.Min(visualBottom, renderer.bounds.min.y);
+                    if (!float.IsPositiveInfinity(visualBottom))
+                        itemObject.transform.position += Vector3.up * (floor.y + 0.02f - visualBottom);
+                    if (room212BoxSpawnIndices.Contains(i))
+                    {
+                        // The box walls block the player from touching the item's small prefab trigger.
+                        SphereCollider reach = itemObject.AddComponent<SphereCollider>();
+                        reach.isTrigger = true;
+                        reach.center = itemObject.transform.InverseTransformPoint(floor + Vector3.up * 0.75f);
+                        Vector3 scale = itemObject.transform.lossyScale;
+                        float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+                        reach.radius = 1.45f / Mathf.Max(0.01f, maxScale);
+                    }
+                    spawnedEntities.Add(itemObject);
+                    spawnedPotions.Add(pickup);
+                }
+            }
+            else Debug.LogWarning("[MapGenerator] No eligible item prefab for Room 212 floor pickup.");
+        }
+
+        // A separate seed preserves the existing Room 212 item choices.
+        if (room312LowerShelves.Count > 0)
+        {
+            List<GameObject> shelfItemPrefabs = ordinaryItemPrefabs.FindAll(prefab =>
+            {
+                PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
+                return item != null && item.itemData != null &&
+                    item.itemData.type != ItemData.ItemType.Resurrection &&
+                    item.itemData.type != ItemData.ItemType.Clue;
+            });
+            if (shelfItemPrefabs.Count > 0)
+            {
+                System.Random shelfRandom = new System.Random(generationSeed ^ 0x312101);
+                for (int i = 0; i < room312LowerShelves.Count; i++)
+                {
+                    Transform shelf = room312LowerShelves[i];
+                    float surfaceY = float.NegativeInfinity;
+                    foreach (Renderer renderer in shelf.GetComponentsInChildren<Renderer>(true))
+                        if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                            surfaceY = Mathf.Max(surfaceY, renderer.bounds.max.y);
+                    if (float.IsNegativeInfinity(surfaceY)) continue;
+
+                    Vector3 surface = new Vector3(shelf.position.x, surfaceY, shelf.position.z);
+                    GameObject itemObject = Instantiate(shelfItemPrefabs[shelfRandom.Next(shelfItemPrefabs.Count)],
+                        surface, Quaternion.identity, itemsRoot);
+                    PotionItem pickup = itemObject.GetComponent<PotionItem>();
+                    if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
+                    pickup.itemId = 120 + i;
+                    float visualBottom = float.PositiveInfinity;
+                    foreach (Renderer renderer in itemObject.GetComponentsInChildren<Renderer>(true))
+                        if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                            visualBottom = Mathf.Min(visualBottom, renderer.bounds.min.y);
+                    if (!float.IsPositiveInfinity(visualBottom))
+                        itemObject.transform.position += Vector3.up * (surfaceY + 0.01f - visualBottom);
+
+                    SphereCollider reach = itemObject.AddComponent<SphereCollider>();
+                    reach.isTrigger = true;
+                    reach.center = itemObject.transform.InverseTransformPoint(
+                        surface + Vector3.up * 0.45f + Vector3.back * 0.35f);
+                    Vector3 scale = itemObject.transform.lossyScale;
+                    float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+                    reach.radius = 1.2f / Mathf.Max(0.01f, maxScale);
+                    spawnedEntities.Add(itemObject);
+                    spawnedPotions.Add(pickup);
+                }
+            }
+            else Debug.LogWarning("[MapGenerator] No eligible item prefab for Room 312 lower shelf.");
+        }
+
+        if (room312Capsules.Count > 0)
+        {
+            List<GameObject> capsuleItems = ordinaryItemPrefabs.FindAll(prefab =>
+            {
+                PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
+                return item != null && item.itemData != null &&
+                    item.itemData.type != ItemData.ItemType.Resurrection &&
+                    item.itemData.type != ItemData.ItemType.Clue;
+            });
+            if (capsuleItems.Count > 0)
+            {
+                System.Random capsuleRandom = new System.Random(generationSeed ^ 0x312C11);
+                for (int i = 0; i < room312Capsules.Count; i++)
+                {
+                    MeshCollider body = room312Capsules[i];
+                    Renderer shell = body.GetComponent<Renderer>();
+                    Bounds bounds = shell.bounds;
+                    Vector3 towardRoom = body.transform.parent.TransformDirection(Vector3.left);
+                    Vector3 inside = bounds.center + towardRoom * (bounds.extents.x * 0.64f);
+                    Ray floorRay = new Ray(new Vector3(inside.x, bounds.min.y + 2f, inside.z),
+                        Vector3.down);
+                    if (!body.Raycast(floorRay, out RaycastHit floorHit, 3f))
+                    {
+                        Debug.LogWarning("[MapGenerator] Room 312 capsule has no reachable inner floor.");
+                        continue;
+                    }
+                    Vector3 floor = floorHit.point;
+                    GameObject itemObject = Instantiate(capsuleItems[capsuleRandom.Next(capsuleItems.Count)],
+                        floor, Quaternion.identity, itemsRoot);
+                    PotionItem pickup = itemObject.GetComponent<PotionItem>();
+                    if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
+                    pickup.itemId = 121 + i;
+                    float visualBottom = float.PositiveInfinity;
+                    foreach (Renderer renderer in itemObject.GetComponentsInChildren<Renderer>(true))
+                        if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                            visualBottom = Mathf.Min(visualBottom, renderer.bounds.min.y);
+                    if (!float.IsPositiveInfinity(visualBottom))
+                        itemObject.transform.position += Vector3.up * (floor.y + 0.02f - visualBottom);
+
+                    SphereCollider reach = itemObject.AddComponent<SphereCollider>();
+                    reach.isTrigger = true;
+                    reach.center = itemObject.transform.InverseTransformPoint(
+                        floor + towardRoom * 0.6f + Vector3.up * 0.8f);
+                    Vector3 scale = itemObject.transform.lossyScale;
+                    float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+                    reach.radius = 1.15f / Mathf.Max(0.01f, maxScale);
+                    spawnedEntities.Add(itemObject);
+                    spawnedPotions.Add(pickup);
+                }
+            }
+            else Debug.LogWarning("[MapGenerator] No eligible item prefab for Room 312 capsule.");
+        }
+
+        // The center opening of the Room 313 bookshelf has its own lower shelf.
+        if (room313Bookshelves.Count > 0)
+        {
+            List<GameObject> bookshelfItems = ordinaryItemPrefabs.FindAll(prefab =>
+            {
+                PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
+                return item != null && item.itemData != null &&
+                    item.itemData.type != ItemData.ItemType.Resurrection &&
+                    item.itemData.type != ItemData.ItemType.Clue;
+            });
+            if (bookshelfItems.Count > 0)
+            {
+                System.Random bookshelfRandom = new System.Random(generationSeed ^ 0x313101);
+                for (int i = 0; i < room313Bookshelves.Count; i++)
+                {
+                    MeshCollider body = room313Bookshelves[i];
+                    Transform bookshelf = body.transform;
+                    Vector3 inside = bookshelf.TransformPoint(new Vector3(0.53f, 0.9f, 0f));
+                    if (!body.Raycast(new Ray(inside, Vector3.down), out RaycastHit shelfHit, 1.5f))
+                    {
+                        Debug.LogWarning("[MapGenerator] Room 313 bookshelf shelf surface was not found.");
+                        continue;
+                    }
+                    Vector3 surface = shelfHit.point;
+                    GameObject itemObject = Instantiate(bookshelfItems[bookshelfRandom.Next(bookshelfItems.Count)],
+                        surface, Quaternion.identity, itemsRoot);
+                    PotionItem pickup = itemObject.GetComponent<PotionItem>();
+                    if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
+                    pickup.itemId = 122 + i;
+                    float visualBottom = float.PositiveInfinity;
+                    foreach (Renderer renderer in itemObject.GetComponentsInChildren<Renderer>(true))
+                        if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                            visualBottom = Mathf.Min(visualBottom, renderer.bounds.min.y);
+                    if (!float.IsPositiveInfinity(visualBottom))
+                        itemObject.transform.position += Vector3.up * (surface.y + 0.01f - visualBottom);
+
+                    SphereCollider reach = itemObject.AddComponent<SphereCollider>();
+                    reach.isTrigger = true;
+                    reach.center = itemObject.transform.InverseTransformPoint(
+                        surface - bookshelf.forward * 0.5f + Vector3.up * 0.45f);
+                    Vector3 scale = itemObject.transform.lossyScale;
+                    float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+                    reach.radius = 1.2f / Mathf.Max(0.01f, maxScale);
+                    spawnedEntities.Add(itemObject);
+                    spawnedPotions.Add(pickup);
+                }
+            }
+            else Debug.LogWarning("[MapGenerator] No eligible item prefab for Room 313 bookshelf.");
+        }
+
+        // Other ordinary items remain in the searchable furniture below.
 
         for (int i = 0; i < spawnedChairs.Count; i++) spawnedChairs[i].NetworkId = i + 1;
         for (int i = 0; i < spawnedCassettes.Count; i++) spawnedCassettes[i].NetworkId = i + 1;
