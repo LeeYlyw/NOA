@@ -9,6 +9,7 @@ public class PowerRestoration : MonoBehaviour
     readonly Renderer[] stateLights = new Renderer[3];
     readonly int[] owners = new int[3];
     readonly bool[] repaired = new bool[3];
+    readonly GameObject[] lockedClues = new GameObject[3];
     GUIStyle label;
 
     int repairObject = -1, repairSequence, repairProgress, inputFrame = -1;
@@ -69,6 +70,23 @@ public class PowerRestoration : MonoBehaviour
     }
 
     public bool IsComplete => repaired[0] && repaired[1] && repaired[2];
+    public bool IsBreakerRepaired(int index) => index >= 0 && index < repaired.Length && repaired[index];
+    public void SetLockedClue(int index, GameObject clue)
+    {
+        if (index < 0 || index >= lockedClues.Length) return;
+        lockedClues[index] = clue;
+        RefreshLockedClues();
+    }
+    void RefreshLockedClues()
+    {
+        for (int i = 0; i < lockedClues.Length; i++)
+        {
+            GameObject clue = lockedClues[i];
+            if (clue == null) continue;
+            PotionItem pickup = clue.GetComponent<PotionItem>();
+            clue.SetActive(repaired[i] && (pickup == null || !pickup.IsPicked));
+        }
+    }
     public int RepairedCount => (repaired[0] ? 1 : 0) + (repaired[1] ? 1 : 0) + (repaired[2] ? 1 : 0);
     public int LocalHeldFuses => NetworkClient.Instance != null ? HeldFuses(NetworkClient.Instance.playerId) : 0;
 
@@ -80,7 +98,8 @@ public class PowerRestoration : MonoBehaviour
         bool isFuse = index < 3;
         GameObject root = new GameObject(isFuse ? "Fuse " + (index + 1) : "Breaker " + (index - 2));
         root.transform.SetParent(transform, false);
-        root.transform.position = position + Vector3.up * (isFuse ? 0.35f : 0.7f);
+        root.transform.position = position + Vector3.up * (isFuse ? 0.35f : 1.5f);
+        if (!isFuse) root.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
         GameplayItemVisuals catalog = GameplayItemVisuals.Instance;
         GameObject prefab = catalog == null ? null : isFuse ? catalog.fuse : catalog.breaker;
         if (GameplayItemVisualBuilder.Attach(prefab, root.transform, isFuse ? 0.42f : 1.1f) == null)
@@ -97,7 +116,7 @@ public class PowerRestoration : MonoBehaviour
             GameObject light = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             light.name = "Repair status light";
             light.transform.SetParent(root.transform, false);
-            light.transform.localPosition = new Vector3(0f, 0.3f, -0.18f);
+            light.transform.localPosition = new Vector3(0f, 0.3f, 0.18f);
             light.transform.localScale = Vector3.one * 0.12f;
             Destroy(light.GetComponent<Collider>());
             stateLights[index - 3] = light.GetComponent<Renderer>();
@@ -134,6 +153,7 @@ public class PowerRestoration : MonoBehaviour
             SetStatusLight(i, repaired[i]);
         }
         if (CoopShapePuzzle.Instance != null) CoopShapePuzzle.Instance.RefreshLockedClue();
+        RefreshLockedClues();
     }
 
     int FindNearbyObject(Vector3 position)
@@ -143,8 +163,11 @@ public class PowerRestoration : MonoBehaviour
         for (int i = 0; i < objects.Length; i++)
         {
             if ((i < 3 && owners[i] != 0) || (i >= 3 && repaired[i - 3])) continue;
-            float distance = Vector3.Distance(position, objects[i].transform.position);
-            if (distance <= nearestDistance) { nearest = i; nearestDistance = distance; }
+            Vector3 target = objects[i].transform.position;
+            float distance = Vector2.Distance(new Vector2(position.x, position.z),
+                new Vector2(target.x, target.z));
+            if (Mathf.Abs(position.y - target.y) <= 2.5f && distance <= nearestDistance)
+            { nearest = i; nearestDistance = distance; }
         }
         return nearest;
     }
@@ -215,6 +238,7 @@ public class PowerRestoration : MonoBehaviour
                     { owners[fuse] = -1; repaired[repairObject - 3] = true; break; }
                 SetStatusLight(repairObject - 3, true);
                 if (CoopShapePuzzle.Instance != null) CoopShapePuzzle.Instance.RefreshLockedClue();
+                RefreshLockedClues();
                 EndRepair("DONE");
             }
             else NextOfflineChallenge();
@@ -336,7 +360,7 @@ public class PowerRestoration : MonoBehaviour
         float distance = float.PositiveInfinity;
         foreach (PotionItem item in clueItems)
         {
-            if (item == null || item.itemId < 1 || item.itemId > 3 ||
+            if (item == null || item.itemId < 1 || item.itemId > 4 ||
                 item.IsPicked || !item.gameObject.activeInHierarchy) continue;
             float candidate = Vector3.Distance(position, item.transform.position);
             if (candidate >= distance) continue;

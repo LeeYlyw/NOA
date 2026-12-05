@@ -86,6 +86,11 @@ public class MapGenerator : MonoBehaviour
     private Transform itemsRoot;
     private Vector3 puzzleRoomCenter;
     private bool hasPuzzleRoom;
+    private readonly Vector3[] powerRoomCenters = new Vector3[3];
+    private readonly Vector3[] powerRoomBreakerPositions = new Vector3[3];
+    private readonly float[] powerRoomDoorOuterX = new float[3];
+    private readonly Bounds[] powerRoomDoorBounds = new Bounds[3];
+    private int powerRoomCount;
     private AudioSource mapAmbience;
 
     void Start()
@@ -164,6 +169,7 @@ public class MapGenerator : MonoBehaviour
             room312Capsules.Clear();
             room313Bookshelves.Clear();
             hasPuzzleRoom = false;
+            powerRoomCount = 0;
 
             if (!PlaceRooms()) { roomFailures++; continue; }
             Physics.SyncTransforms();
@@ -179,7 +185,8 @@ public class MapGenerator : MonoBehaviour
             if (!CollectReachableSpawnPoints() || validSpawnPoints.Count < 12)
             { spawnFailures++; continue; }
             RebuildNavMesh();
-            if (!ValidateNavMeshConnectivity() || !ValidatePuzzleRoomAccess()) { navigationFailures++; continue; }
+            if (!ValidateNavMeshConnectivity() || !ValidatePuzzleRoomAccess() ||
+                !ValidatePowerBreakerAccess()) { navigationFailures++; continue; }
             // Reserve two player locations and two genuinely clear monster
             // locations before accepting a layout. Never fall back into a wall.
             int clearMonster1Points = 0;
@@ -470,13 +477,52 @@ public class MapGenerator : MonoBehaviour
     bool ValidatePuzzleRoomAccess()
     {
         if (!hasPuzzleRoom) return false;
+        Vector3 approach = puzzleRoomCenter + Vector3.back * (tileSize * 0.75f);
         if (walkableCenters.Count == 0 ||
             !NavMesh.SamplePosition(walkableCenters[0], out NavMeshHit outside, 1.5f, NavMesh.AllAreas) ||
-            !NavMesh.SamplePosition(puzzleRoomCenter, out NavMeshHit inside, 1.5f, NavMesh.AllAreas))
+            !NavMesh.SamplePosition(puzzleRoomCenter, out NavMeshHit inside, 1.5f, NavMesh.AllAreas) ||
+            !NavMesh.SamplePosition(approach + Vector3.left * 2f, out NavMeshHit bluePad, 1.5f, NavMesh.AllAreas) ||
+            !NavMesh.SamplePosition(approach + Vector3.right * 2f, out NavMeshHit orangePad, 1.5f, NavMesh.AllAreas) ||
+            Vector3.Distance(bluePad.position, orangePad.position) < 3f)
             return false;
         NavMeshPath path = new NavMeshPath();
-        return NavMesh.CalculatePath(outside.position, inside.position, NavMesh.AllAreas, path) &&
-               path.status == NavMeshPathStatus.PathComplete;
+        foreach (Vector3 target in new[] { inside.position, bluePad.position, orangePad.position })
+            if (!NavMesh.CalculatePath(outside.position, target, NavMesh.AllAreas, path) ||
+                path.status != NavMeshPathStatus.PathComplete) return false;
+        return true;
+    }
+
+    bool ValidatePowerBreakerAccess()
+    {
+        if (powerRoomCount != 3 || walkableCenters.Count == 0 ||
+            !NavMesh.SamplePosition(walkableCenters[0], out NavMeshHit origin, 1.5f, NavMesh.AllAreas))
+            return false;
+        NavMeshPath path = new NavMeshPath();
+        for (int i = 0; i < powerRoomCount; i++)
+        {
+            Vector3 left = powerRoomBreakerPositions[i];
+            Vector3 right = new Vector3(powerRoomDoorOuterX[i] + 0.17f, 0f,
+                powerRoomDoorBounds[i].max.z + 0.55f);
+            if (BreakerPositionReachable(left, powerRoomDoorOuterX[i], origin.position, path)) continue;
+            if (powerRoomDoorBounds[i].size != Vector3.zero &&
+                BreakerPositionReachable(right, powerRoomDoorOuterX[i], origin.position, path))
+            {
+                powerRoomBreakerPositions[i] = right;
+                continue;
+            }
+            Debug.LogWarning($"[MapGenerator] Breaker {i + 1} is not reachable beside Room111 door at {left}.");
+            return false;
+        }
+        return true;
+    }
+
+    static bool BreakerPositionReachable(Vector3 position, float doorOuterX, Vector3 origin, NavMeshPath path)
+    {
+        return NavMesh.SamplePosition(position, out NavMeshHit access, 1.2f, NavMesh.AllAreas) &&
+            Vector3.Distance(position, access.position) <= 1.2f &&
+            access.position.x > doorOuterX &&
+            NavMesh.CalculatePath(origin, access.position, NavMesh.AllAreas, path) &&
+            path.status == NavMeshPathStatus.PathComplete;
     }
 
     void DisposeGeneratedObject(GameObject obj)
@@ -527,9 +573,14 @@ public class MapGenerator : MonoBehaviour
         int nextMimicId = 1;
         int nextDoorId = 1;
 
-        for (int i = 0; i < roomsToSpawn.Count; i++)
+        List<RoomData> layoutRooms = new List<RoomData>(roomsToSpawn);
+        RoomData room111 = roomsToSpawn.Find(room => room != null && room.prefab != null && room.prefab.name == "Room111");
+        if (room111 != null)
+            for (int count = roomsToSpawn.FindAll(room => room != null && room.prefab != null && room.prefab.name == "Room111").Count;
+                count < 4; count++) layoutRooms.Add(room111);
+        for (int i = 0; i < layoutRooms.Count; i++)
         {
-            var room = roomsToSpawn[i];
+            var room = layoutRooms[i];
             if (room.sizeX < 1 || room.sizeZ < 1 ||
                 mapSize - room.sizeX - 1 <= 1 || mapSize - room.sizeZ - 1 <= 2)
             {
@@ -571,10 +622,15 @@ public class MapGenerator : MonoBehaviour
 
                     float posX = startOffset + (rx * tileSize) + ((room.sizeX - 1) * tileSize / 2f);
                     float posZ = startOffset + (rz * tileSize) + ((room.sizeZ - 1) * tileSize / 2f);
-                    if (!hasPuzzleRoom && room.sizeX == 1 && room.sizeZ == 1)
+                    if (!hasPuzzleRoom && room.prefab.name == "Room111")
                     {
                         puzzleRoomCenter = new Vector3(posX, 0f, posZ);
                         hasPuzzleRoom = true;
+                    }
+                    else if (powerRoomCount < 3 && room.prefab.name == "Room111")
+                    {
+                        powerRoomCenters[powerRoomCount] = new Vector3(posX, 0f, posZ);
+                        powerRoomCount++;
                     }
                     GameObject roomInstance = Instantiate(room.prefab, new Vector3(posX, 0, posZ),
                                                           Quaternion.identity, roomsRoot);
@@ -609,6 +665,8 @@ public class MapGenerator : MonoBehaviour
                             if (body != null) room313Bookshelves.Add(body);
                         }
                     }
+                    if (room.prefab.name == "Room111" && powerRoomCount == 0)
+                        MissionRoom111.Dress(roomInstance, tileSize);
                     PrepareWardrobes(roomInstance);
                     BedInteraction[] roomBeds = CollectBedVisualBounds(roomInstance);
                     if (roomBeds.Length > 0) bedRooms.Add(roomBeds);
@@ -623,6 +681,18 @@ public class MapGenerator : MonoBehaviour
                     foreach (DoorInteraction door in roomInstance.GetComponentsInChildren<DoorInteraction>(true))
                     {
                         door.SetNetworkId(nextDoorId++);
+                        for (int powerIndex = 0; powerIndex < powerRoomCount; powerIndex++)
+                            if (room.prefab.name == "Room111" &&
+                                Vector3.Distance(roomInstance.transform.position, powerRoomCenters[powerIndex]) < 0.1f)
+                            {
+                                door.RequiredBreakerIndex = powerIndex;
+                                powerRoomBreakerPositions[powerIndex] = BreakerBesideRoom111Door(door);
+                                Renderer leaf = door.doorHinge != null ?
+                                    door.doorHinge.GetComponentInChildren<Renderer>(true) : null;
+                                powerRoomDoorOuterX[powerIndex] = leaf != null ?
+                                    leaf.bounds.max.x : door.GetNetworkAnchor().x;
+                                powerRoomDoorBounds[powerIndex] = leaf != null ? leaf.bounds : new Bounds();
+                            }
                         spawnedDoors.Add(door);
                     }
                     // 공용 의자 프리팹에 붙은 상호작용 컴포넌트를 방마다 수집한다.
@@ -641,6 +711,17 @@ public class MapGenerator : MonoBehaviour
             }
         }
         return roomDoors.Count > 0;
+    }
+
+    static Vector3 BreakerBesideRoom111Door(DoorInteraction door)
+    {
+        // Room111's door is on its +X wall. Mount the cabinet against that wall
+        // on the corridor side, just beyond the sliding leaf's Z edge.
+        Renderer leaf = door.doorHinge != null ? door.doorHinge.GetComponentInChildren<Renderer>(true) : null;
+        Vector3 anchor = door.GetNetworkAnchor();
+        return leaf != null
+            ? new Vector3(leaf.bounds.max.x + 0.17f, 0f, leaf.bounds.min.z - 0.55f)
+            : new Vector3(anchor.x + 0.17f, 0f, anchor.z - 3.5f);
     }
 
     bool IsAreaClear(int startX, int startZ, int sizeX, int sizeZ)
@@ -1360,6 +1441,13 @@ public class MapGenerator : MonoBehaviour
             validSpawnPoints.RemoveAll(point =>
                 new Vector2(point.x - puzzleRoomCenter.x, point.z - puzzleRoomCenter.z).sqrMagnitude <
                 tileSize * tileSize * 0.16f);
+        for (int powerIndex = 0; powerIndex < powerRoomCount; powerIndex++)
+        {
+            Vector3 center = powerRoomCenters[powerIndex];
+            validSpawnPoints.RemoveAll(point =>
+                new Vector2(point.x - center.x, point.z - center.z).sqrMagnitude <
+                tileSize * tileSize * 0.16f);
+        }
         if (corridorAreas != 1)
             Debug.LogWarning($"[MapGenerator] Found {corridorAreas} separate corridor areas; retrying this layout.");
         return corridorAreas == 1;
@@ -1517,25 +1605,25 @@ public class MapGenerator : MonoBehaviour
                 else
                     ordinaryItemPrefabs.Add(itemPrefab);
             }
-        if (clueData == null || !hasPuzzleRoom || validSpawnPoints.Count < 2)
+        if (clueData == null || !hasPuzzleRoom || powerRoomCount != 3 || validSpawnPoints.Count < 2)
         {
-            Debug.LogError("[MapGenerator] Three fixed clues require a clue item prefab, a 1x1 room, and two free spawn points.");
+            Debug.LogError("[MapGenerator] Four clues require a clue prefab, four Room111 missions, and free spawn points.");
             return false;
         }
 
         List<PotionItem> spawnedPotions = new List<PotionItem>();
-        for (int clueId = 1; clueId <= 2; clueId++)
+        PotionItem[] powerClues = new PotionItem[3];
+        for (int powerIndex = 0; powerIndex < 3; powerIndex++)
         {
-            Vector3 position = GetFieldClueSpawnPoint(clueId, p1Pos, p2Pos);
-            PotionItem clue = CreateCluePickup(position, clueData, clueId);
-            spawnedEntities.Add(clue.gameObject);
-            spawnedPotions.Add(clue);
+            powerClues[powerIndex] = CreateCluePickup(powerRoomCenters[powerIndex], clueData, powerIndex + 1);
+            spawnedEntities.Add(powerClues[powerIndex].gameObject);
+            spawnedPotions.Add(powerClues[powerIndex]);
         }
 
         GameObject puzzle = CoopShapePuzzle.Create(p1Pos, p2Pos, puzzleRoomCenter, tileSize);
         puzzle.transform.SetParent(puzzleRoot, true);
         spawnedEntities.Add(puzzle);
-        PotionItem lockedClue = CreateCluePickup(puzzleRoomCenter, clueData, 3);
+        PotionItem lockedClue = CreateCluePickup(puzzleRoomCenter, clueData, 4);
         spawnedEntities.Add(lockedClue.gameObject);
         spawnedPotions.Add(lockedClue);
         puzzle.GetComponent<CoopShapePuzzle>().SetLockedClue(lockedClue.gameObject);
@@ -1543,8 +1631,10 @@ public class MapGenerator : MonoBehaviour
         GameObject powerRoot = new GameObject("Power restoration quest");
         powerRoot.transform.SetParent(gameplayRoot, false);
         PowerRestoration power = powerRoot.AddComponent<PowerRestoration>();
+        for (int powerIndex = 0; powerIndex < 3; powerIndex++)
+            power.SetLockedClue(powerIndex, powerClues[powerIndex].gameObject);
         for (int i = 0; i < 6; i++)
-            power.CreateObject(i, GetRandomSpawnPoint(removePoint: true));
+            power.CreateObject(i, i >= 3 ? powerRoomBreakerPositions[i - 3] : GetRandomSpawnPoint(removePoint: true));
 
         // Room 212 has visible pickups beside the broken grower and inside the open box.
         if (room212ItemSpawns.Count > 0)
@@ -1759,7 +1849,7 @@ public class MapGenerator : MonoBehaviour
         NetworkClient currentNetwork = NetworkClient.Instance;
         if (currentNetwork != null && spawnedChairs.Count > 0)
         {
-            // 부활 아이템은 제외하고, 단서 3개는 고정 퀘스트 아이템으로 유지한다.
+            // 부활 아이템은 제외하고, 단서 4개는 고정 퀘스트 아이템으로 유지한다.
             List<GameObject> hiddenItemPrefabs = ordinaryItemPrefabs.FindAll(prefab =>
             {
                 PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
@@ -2046,7 +2136,7 @@ public class MapGenerator : MonoBehaviour
     PotionItem CreateCluePickup(Vector3 floorPosition, ItemData clueData, int id)
     {
         GameObject clue = new GameObject();
-        clue.name = id == 3 ? "Locked room clue" : "Field clue " + id;
+        clue.name = id == 4 ? "Puzzle room clue" : "Power room clue " + id;
         clue.tag = "Clue";
         clue.transform.SetParent(cluesRoot, false);
         clue.transform.position = floorPosition + Vector3.up * 0.85f;

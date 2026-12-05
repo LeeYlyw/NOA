@@ -29,7 +29,13 @@ def upload_with_power(peer, player_id, seed):
             edges[24] = 2
             parts[3] = "".join(format(edge, "X") for edge in edges)
             packet = "|".join(parts)
+        elif packet.startswith("C_NAV_DOOR|"):
+            packet = f"C_NAV_DOOR|{player_id}|1|4|0|1|1"
+        elif packet.startswith(f"C_NAV_ITEM|{player_id}|4|Stealth|"):
+            packet = f"C_NAV_ITEM|{player_id}|4|Clue|1|0.85|1"
         if packet.startswith("C_NAV_END|"):
+            original_send(f"C_NAV_DOOR|{player_id}|2|5|0|1|2")
+            original_send(f"C_NAV_DOOR|{player_id}|3|6|0|1|3")
             for index in range(6):
                 kind = "PowerFuse" if index < 3 else "PowerBreaker"
                 original_send(f"C_NAV_ITEM|{player_id}|{240 + index}|{kind}|{index + 1}|0.5|1")
@@ -100,8 +106,14 @@ def run():
         options = group[1].wait(f"S_PUZZLE_CHOICES|{round_number}").split("|")[2:]
         group[1].send(f"C_PUZZLE_CHOOSE|2|{options.index(answer)}")
     group[0].wait("S_PUZZLE_SOLVED")
+    group[0].send("C_ITEM_PICKUP|1|4|Clue")
+    group[0].wait("S_ITEM_PICKUP|4|1|Clue")
+    group[0].wait("S_CLUE_COUNT|1|4")
     group[0].send("C_ITEM_PICKUP|1|3|Clue")
     group[0].wait("S_ITEM_PICKUP_DENIED|3")
+    group[0].send("C_DOOR_TOGGLE|1|1|1")
+    pump(0.1)
+    assert not any(m.startswith("S_DOOR_STATE|1|") for m in group[0].messages)
     group[1].send("MOVE|2|6|0|1|0|0|0|0|1|0")
     group[1].send("C_POWER|2|240")
     pump(0.2)
@@ -116,6 +128,9 @@ def run():
     group[1].wait("S_CONNECTION|1|0")
     group[0] = resume(tokens[0])
     restore(group[0])
+    group[0].wait("S_SNAPSHOT_ITEM|4|1|Clue")
+    group[0].wait("S_CLUE_COUNT|1|4")
+    group[0].wait("S_PUZZLE_SOLVED")
     group[0].wait("S_POWER|1|0|0|0|0|0")
     group[0].send("MOVE|1|4|0|1|0|0|0|0|1|0")
     group[0].send("C_POWER|1|243")
@@ -128,25 +143,44 @@ def run():
     finish_repair(group[0], exercise_failure=True)
     for peer in group:
         peer.wait("S_POWER|-1|0|0|1|0|0")
+    group[0].send("C_DOOR_TOGGLE|1|1|1")
+    for peer in group:
+        peer.wait("S_DOOR_STATE|1|1")
+    group[0].send("C_DOOR_TOGGLE|1|2|1")
+    pump(0.1)
+    assert not any(m.startswith("S_DOOR_STATE|2|1") for m in group[0].messages)
     group[1].send("MOVE|2|2|0|1|0|0|0|0|1|0")
     group[1].send("C_POWER|2|241")
     group[1].wait("S_POWER|-1|2|0|1|0|0")
+    pump(0.2)
     group[1].send("MOVE|2|5|0|1|0|0|0|0|1|0")
     group[1].send("C_POWER|2|244")
     finish_repair(group[1])
     group[1].wait("S_POWER|-1|-1|0|1|1|0")
+    group[1].send("C_DOOR_TOGGLE|2|2|1")
+    for peer in group:
+        peer.wait("S_DOOR_STATE|2|1")
+    pump(0.2)
     group[1].send("MOVE|2|3|0|1|0|0|0|0|1|0")
     group[1].send("C_POWER|2|242")
     group[1].wait("S_POWER|-1|-1|2|1|1|0")
+    pump(0.2)
     group[1].send("MOVE|2|6|0|1|0|0|0|0|1|0")
     group[1].send("C_POWER|2|245")
     finish_repair(group[1])
     for peer in group:
         peer.wait("S_POWER|-1|-1|-1|1|1|1")
+    group[1].send("C_DOOR_TOGGLE|2|3|1")
+    for peer in group:
+        peer.wait("S_DOOR_STATE|3|1")
     group[0].send("MOVE|1|1|0|1|0|0|0|0|1|0")
-    group[0].send("C_ITEM_PICKUP|1|3|Clue")
-    group[0].wait("S_ITEM_PICKUP|3|1|Clue")
-    print("PASS power quest range, ownership, reconnect, three repairs and clue gate", flush=True)
+    for clue_id in range(1, 4):
+        group[0].send(f"C_ITEM_PICKUP|1|{clue_id}|Clue")
+        group[0].wait(f"S_ITEM_PICKUP|{clue_id}|1|Clue")
+    for peer in group:
+        peer.wait("S_CLUE_COUNT|4|4")
+        peer.wait("S_GAME_CLEAR")
+    print("PASS two clients, three locked doors, four clues, reconnect and clear", flush=True)
 
 
 def run_cancel():

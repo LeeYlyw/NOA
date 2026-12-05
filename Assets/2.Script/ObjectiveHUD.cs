@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.AI;
 using UnityEngine.UI;
 
 // Reads the same server-confirmed state used by gameplay. It never awards progress.
@@ -19,19 +18,15 @@ public class ObjectiveHUD : MonoBehaviour
     Text orangePad;
     Text teammateStatus;
     Text roleHint;
-    Text timer;
-    int displayedSeconds = -1;
+    GUIStyle timerStyle;
     Font font;
-    NavMeshPath roomPath;
-    float nextRoomRouteUpdate;
     bool visibilityLogged;
-    string roomRouteHint = "잠긴 방 위치를 확인하세요.";
+    InventoryUI inventoryUI;
     readonly Color accent = new Color(0.32f, 0.88f, 0.81f);
     readonly Color muted = new Color(0.53f, 0.59f, 0.65f);
 
     void Awake()
     {
-        roomPath = new NavMeshPath();
         font = Font.CreateDynamicFontFromOSFont(
             new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Arial" }, 20);
         GameObject root = new GameObject("Mission HUD", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
@@ -51,7 +46,7 @@ public class ObjectiveHUD : MonoBehaviour
         panel.gameObject.AddComponent<Image>().color = new Color(0.025f, 0.045f, 0.065f, 0.9f);
         panel.GetComponent<Image>().raycastTarget = false;
         Bar(panel, "Accent", 0, 0, 3, 454, accent);
-        Label(panel, "현재 목표  ·  [J] 수집 기록", 20, 16, 310, 23, 14, accent);
+        Label(panel, "임무 목록  ·  [J] 수집 기록", 20, 16, 310, 23, 14, accent);
         objective = Label(panel, "", 20, 43, 310, 54, 21, Color.white);
         instruction = Label(panel, "", 20, 99, 310, 54, 15, muted);
         power = Label(panel, "", 20, 166, 310, 25, 17, Color.white);
@@ -61,19 +56,11 @@ public class ObjectiveHUD : MonoBehaviour
         bluePad = Label(panel, "", 20, 254, 150, 24, 14, muted);
         orangePad = Label(panel, "", 175, 254, 155, 24, 14, muted);
         clues = Label(panel, "", 20, 289, 310, 25, 17, Color.white);
-        clueMarks = Marks(panel, "Clue", 320);
+        clueMarks = Marks(panel, "Clue", 320, 4);
         teammateStatus = Label(panel, "", 20, 338, 310, 70, 14, Color.white);
         roleHint = Label(panel, "", 20, 414, 310, 36, 14, muted);
-        RectTransform timerPanel = Rect(root.transform, "Time limit", 0, 28, 174, 54);
-        timerPanel.anchorMin = timerPanel.anchorMax = timerPanel.pivot = new Vector2(0.5f, 1f);
-        timerPanel.anchoredPosition = new Vector2(0, -28);
-        Image timerBackground = timerPanel.gameObject.AddComponent<Image>();
-        timerBackground.color = new Color(0.025f, 0.045f, 0.065f, 0.9f);
-        timerBackground.raycastTarget = false;
-        timer = Label(timerPanel, "남은 시간  10:00", 10, 10, 154, 34, 20, Color.white);
-        timer.alignment = TextAnchor.MiddleCenter;
         canvas.enabled = false;
-        Debug.Log("[ObjectiveHUD] Created mission panel and top-center timer.");
+        Debug.Log("[ObjectiveHUD] Created mission panel; timer renders independently.");
     }
 
     void Update()
@@ -90,42 +77,32 @@ public class ObjectiveHUD : MonoBehaviour
             Debug.Log("[ObjectiveHUD] Visible; offline=" + network.offlineMode +
                 ", gameStarted=" + network.GameStarted + ", initialSeconds=" + network.SecondsLeft);
         }
-        objectivePanel.gameObject.SetActive(!manager.JournalOpen);
-
-        int secondsLeft = network.offlineMode ? manager.OfflineSecondsLeft :
-            network.SecondsLeft < 0 ? 600 : network.DisplaySecondsLeft;
-        if (secondsLeft != displayedSeconds)
-        {
-            displayedSeconds = secondsLeft;
-            timer.text = "남은 시간  " + (secondsLeft / 60).ToString("00") + ":" +
-                (secondsLeft % 60).ToString("00");
-            timer.color = secondsLeft <= 60 ? new Color(1f, 0.45f, 0.38f) : Color.white;
-            timer.SetAllDirty();
-            Canvas.ForceUpdateCanvases();
-        }
+        if (inventoryUI == null) inventoryUI = FindFirstObjectByType<InventoryUI>();
+        RefreshInventoryVisibility(inventoryUI != null && inventoryUI.IsOpen);
 
         CoopShapePuzzle lockPuzzle = CoopShapePuzzle.Instance;
-        int count = Mathf.Clamp(manager.clueCount, 0, 3);
+        int count = Mathf.Clamp(manager.clueCount, 0, manager.needClueCount);
         bool solved = lockPuzzle != null && lockPuzzle.IsSolved;
         PowerRestoration restoration = PowerRestoration.Instance;
         bool powered = restoration == null || restoration.IsComplete;
         int powerCount = restoration != null ? restoration.RepairedCount : 3;
         int heldFuses = restoration != null ? restoration.LocalHeldFuses : 0;
-        power.text = restoration == null ? "전원 복구    해당 없음" : powered ? "전원 복구    완료" :
-            $"전원 복구   {powerCount}/3   ·   퓨즈 {heldFuses}";
+        power.text = restoration == null ? "1 · 전력실 차단기    확인 중" :
+            $"1 · 전력실 차단기 수리   {powerCount}/3";
         int completed = lockPuzzle == null ? 0 : lockPuzzle.CompletedRounds;
         int rounds = lockPuzzle == null ? 3 : lockPuzzle.TotalRounds;
-        clues.text = "공유 단서    " + count + " / 3";
-        puzzle.text = solved ? "협동 잠금 장치    해제 완료" : "협동 잠금 장치    " + completed + " / " + rounds;
+        clues.text = "3 · 단서 모으기    " + count + " / " + manager.needClueCount;
+        puzzle.text = solved ? "2 · 협동 퀴즈    완료" : "2 · 협동 퀴즈    " + completed + " / " + rounds;
         for (int i = 0; i < 3; i++)
         {
-            clueMarks[i].color = i < count ? accent : new Color(0.17f, 0.22f, 0.27f);
             roundMarks[i].color = i < completed ? accent : new Color(0.17f, 0.22f, 0.27f);
             powerMarks[i].color = i < powerCount ? accent : new Color(0.17f, 0.22f, 0.27f);
         }
+        for (int i = 0; i < clueMarks.Length; i++)
+            clueMarks[i].color = i < count ? accent : new Color(0.17f, 0.22f, 0.27f);
         bool blue = lockPuzzle != null && lockPuzzle.BluePadOccupied;
         bool orange = lockPuzzle != null && lockPuzzle.OrangePadOccupied;
-        bluePad.text = solved ? (powered ? "기록실 개방 조건 충족" : "전원 복구 필요") : "파란 발판 · " + (blue ? "준비" : "대기");
+        bluePad.text = solved ? "퀴즈방 단서 확인" : "파란 발판 · " + (blue ? "준비" : "대기");
         orangePad.text = solved ? "" : "주황 발판 · " + (orange ? "준비" : "대기");
         bluePad.color = blue || solved ? new Color(0.3f, 0.75f, 1f) : muted;
         orangePad.color = orange ? new Color(1f, 0.66f, 0.3f) : muted;
@@ -135,29 +112,18 @@ public class ObjectiveHUD : MonoBehaviour
             objective.text = "임무 완료";
             instruction.text = "모든 단서를 모았습니다.";
         }
-        else if (count >= 3)
+        else if (count >= manager.needClueCount)
         {
-            objective.text = "모든 단서 확보";
+            objective.text = "4 · 단서 완료, 탈출문으로";
             instruction.text = network.offlineMode || FindObjectOfType<SlidingDoorInteraction>() != null ? "탈출문으로 가서 문을 여세요." :
                 "임무 완료를 확인하고 있습니다.";
         }
-        else if (solved && !powered)
-        {
-            objective.text = "기록실 전원을 복구하세요";
-            instruction.text = heldFuses > 0 ? "차단기에 퓨즈를 사용해 수리하세요.\n전원이 복구되면 기록실이 열립니다." :
-                "퓨즈를 찾아 차단기를 수리하세요.\n잠금 장치는 이미 해제했습니다.";
-        }
         else if (solved)
         {
-            objective.text = "남은 단서를 찾으세요";
-            if (lockPuzzle != null && network.localPlayerTransform != null &&
-                Time.unscaledTime >= nextRoomRouteUpdate)
-            {
-                nextRoomRouteUpdate = Time.unscaledTime + 0.75f;
-                roomRouteHint = GetLockedRoomRoute(network.localPlayerTransform.position,
-                    lockPuzzle.LockedRoomApproach);
-            }
-            instruction.text = roomRouteHint + "\n남은 단서를 모두 찾으세요.";
+            objective.text = "남은 전력실 단서를 찾으세요";
+            instruction.text = powered ? "열린 방의 단서를 확인하세요." :
+                heldFuses > 0 ? "퓨즈로 문 앞 차단기를 수리하세요.\n방 안 단서를 챙기세요." :
+                "퓨즈를 찾아 문 앞 차단기를 수리하세요.";
         }
         else if (blue && orange)
         {
@@ -173,7 +139,7 @@ public class ObjectiveHUD : MonoBehaviour
         }
         else
         {
-            objective.text = count >= 2 ? "협동 장치로 방을 여세요" : "단서를 찾고 잠금을 해제하세요";
+            objective.text = "전력실과 협동 퀴즈를 진행하세요";
             if (network.offlineMode)
                 instruction.text = "파란 발판에서 문양을 확인한 뒤\n주황 발판에서 숫자 1~4로 선택하세요.";
             else if (lockPuzzle != null && network.localPlayerTransform != null)
@@ -186,41 +152,64 @@ public class ObjectiveHUD : MonoBehaviour
                 instruction.text = (targetPad == 1 ? "파란" : "주황") + " 발판까지 " + distance.ToString("F0") +
                     "m\n둘이 올라 잠긴 방을 여세요.";
             }
-            else instruction.text = "단서 1개는 잠긴 방 안에 있습니다.";
+            else instruction.text = "전력실 3곳의 단서와 퀴즈방 단서를 찾으세요.";
         }
 
         UpdateTeamStatus(network);
         if (!solved && !powered && !(blue && orange))
         {
-            objective.text = "기록실을 개방하세요";
-            instruction.text = "전원 복구와 협동 잠금 해제가 필요합니다.\n" +
-                (heldFuses > 0 ? "보유한 퓨즈로 차단기를 수리할 수 있습니다." : "퓨즈를 찾고, 동료와 발판을 확인하세요.");
+            objective.text = "전력실 3곳과 퀴즈방 조사";
+            instruction.text = heldFuses > 0 ? "문 앞 차단기를 수리해 방의 단서를 찾으세요.\n동료와 발판 퀴즈도 완료하세요." :
+                "퓨즈를 찾아 문 앞 차단기를 수리하세요.\n동료와 발판 퀴즈도 완료하세요.";
         }
     }
 
-    string GetLockedRoomRoute(Vector3 player, Vector3 entrance)
+    void OnGUI()
     {
-        Vector3 direction = entrance - player;
-        float distance = new Vector2(direction.x, direction.z).magnitude;
-        if (NavMesh.SamplePosition(player, out NavMeshHit start, 1.5f, NavMesh.AllAreas) &&
-            NavMesh.SamplePosition(entrance, out NavMeshHit end, 1.5f, NavMesh.AllAreas) &&
-            NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, roomPath) &&
-            roomPath.status == NavMeshPathStatus.PathComplete)
+        NetworkClient network = NetworkClient.Instance;
+        ClueManager manager = GetComponent<ClueManager>();
+        if (network == null || manager == null || manager.IsEnding ||
+            (!network.offlineMode && !network.GameStarted)) return;
+
+        int secondsLeft = network.offlineMode ? manager.OfflineSecondsLeft :
+            network.SecondsLeft < 0 ? 600 : network.DisplaySecondsLeft;
+        if (timerStyle == null)
         {
-            distance = 0f;
-            Vector3[] corners = roomPath.corners;
-            for (int i = 1; i < corners.Length; i++)
+            timerStyle = new GUIStyle(GUI.skin.label)
             {
-                Vector3 step = corners[i] - corners[i - 1];
-                distance += new Vector2(step.x, step.z).magnitude;
-                if ((corners[i - 1] - player).sqrMagnitude <= 1f)
-                    direction = corners[i] - player;
-            }
+                font = font,
+                fontSize = 20,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
         }
-        string heading = Mathf.Abs(direction.x) > Mathf.Abs(direction.z)
-            ? (direction.x >= 0f ? "동쪽" : "서쪽")
-            : (direction.z >= 0f ? "북쪽" : "남쪽");
-        return "잠긴 방 " + heading + " · 약 " + Mathf.CeilToInt(distance) + "m";
+        timerStyle.normal.textColor = secondsLeft <= 60 ?
+            new Color(1f, 0.45f, 0.38f) : Color.white;
+        Rect timerRect = new Rect((Screen.width - 174f) * 0.5f, 28f, 174f, 54f);
+        Color previousColor = GUI.color;
+        GUI.color = new Color(0.025f, 0.045f, 0.065f, 0.9f);
+        GUI.DrawTexture(timerRect, Texture2D.whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(timerRect, "남은 시간  " + (secondsLeft / 60).ToString("00") + ":" +
+            (secondsLeft % 60).ToString("00"), timerStyle);
+        GUI.color = previousColor;
+    }
+
+    public void RefreshInventoryVisibility(bool isOpen)
+    {
+        if (objectivePanel == null || canvas == null) return;
+        bool show = isOpen && (ClueManager.instance == null || !ClueManager.instance.JournalOpen);
+        if (objectivePanel.gameObject.activeSelf == show) return;
+        objectivePanel.gameObject.SetActive(show);
+        RedrawCanvas();
+    }
+
+    void RedrawCanvas()
+    {
+        if (canvas == null || !canvas.enabled) return;
+        canvas.enabled = false;
+        canvas.enabled = true;
+        Canvas.ForceUpdateCanvases();
     }
 
     void UpdateTeamStatus(NetworkClient network)
@@ -261,10 +250,10 @@ public class ObjectiveHUD : MonoBehaviour
         }
     }
 
-    Image[] Marks(Transform parent, string name, float y)
+    Image[] Marks(Transform parent, string name, float y, int count = 3)
     {
-        Image[] result = new Image[3];
-        for (int i = 0; i < 3; i++) result[i] = Bar(parent, name + i, 20 + i * 105, y, 98, 5, muted);
+        Image[] result = new Image[count];
+        for (int i = 0; i < count; i++) result[i] = Bar(parent, name + i, 20 + i * (310f / count), y, 310f / count - 7f, 5, muted);
         return result;
     }
 

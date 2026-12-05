@@ -21,6 +21,9 @@ public class DoorInteraction : MonoBehaviour
     public AudioClip closeSound;
 
     public int NetworkId { get; private set; }
+    public int RequiredBreakerIndex { get; set; } = -1;
+    private bool IsPowerLocked => RequiredBreakerIndex >= 0 &&
+        (PowerRestoration.Instance == null || !PowerRestoration.Instance.IsBreakerRepaired(RequiredBreakerIndex));
     public void SetNetworkId(int id) { NetworkId = id; }
     public Vector3 GetNetworkAnchor() => rightLeaf != null ? (doorHinge.position + rightLeaf.position) * 0.5f : doorHinge != null ? doorHinge.position : transform.position;
 
@@ -96,6 +99,7 @@ public class DoorInteraction : MonoBehaviour
         // Item pickup and chair movement take priority over the door on the F key.
         if (!isNear || !Input.GetKeyDown(KeyCode.F) || ItemPickupInteraction.BlocksDoorInteraction || CassetteInteraction.BlocksOtherInteraction || BarrelInteraction.BlocksOtherInteraction || BedInteraction.BlocksOtherInteraction || ChairInteraction.BlocksDoorInteraction || CabinetInteraction.BlocksOtherInteraction)
             return;
+        if (IsPowerLocked) return;
 
         int direction = 1;
         if (!isOpen && !useSlidingDoor)
@@ -181,7 +185,7 @@ public class DoorInteraction : MonoBehaviour
         if (!isNear || ItemPickupInteraction.BlocksDoorInteraction ||
             CassetteInteraction.BlocksOtherInteraction || BarrelInteraction.BlocksOtherInteraction ||
             BedInteraction.BlocksOtherInteraction || ChairInteraction.BlocksDoorInteraction || CabinetInteraction.BlocksOtherInteraction) return;
-        InteractionPrompt.Draw("F", isOpen ? "\uBB38 \uB2EB\uAE30" : "\uBB38 \uC5F4\uAE30");
+        InteractionPrompt.Draw("F", IsPowerLocked ? "\uD4E8\uC988\uB85C \uCC28\uB2E8\uAE30 \uBCF5\uAD6C \uD544\uC694" : isOpen ? "\uBB38 \uB2EB\uAE30" : "\uBB38 \uC5F4\uAE30");
     }
     private void OnTriggerEnter(Collider other)
     {

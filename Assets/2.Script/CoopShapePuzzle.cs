@@ -73,12 +73,14 @@ public class CoopShapePuzzle : MonoBehaviour
     void Configure(Vector3 p1, Vector3 p2, Vector3 roomCenter, float tileSize)
     {
         LockedRoomApproach = roomCenter + Vector3.back * tileSize;
-        firstPad = FindPadPosition(p1, Vector3.zero);
-        secondPad = FindPadPosition(p2, firstPad);
+        // Put both quiz roles at Room 111 instead of the player spawn.
+        Vector3 approach = roomCenter + Vector3.back * (tileSize * 0.75f);
+        firstPad = FindPadPosition(approach + Vector3.left * 2f, Vector3.zero);
+        secondPad = FindPadPosition(approach + Vector3.right * 2f, firstPad);
         CreatePad("Blue description pad", firstPad, new Color(0.1f, 0.7f, 1f));
         CreatePad("Orange selection pad", secondPad, new Color(1f, 0.45f, 0.08f));
 
-        // The 1x1 room has an open south side. Seal it until the server solves the puzzle.
+        // Room111 has an open south side. Seal it until the server solves the puzzle.
         GameObject gate = CreatePrimitive("Sigil locked room gate", PrimitiveType.Cube,
             roomCenter + Vector3.back * (tileSize * 0.5f) + Vector3.up * 2f,
             new Vector3(tileSize - 0.4f, 4f, 0.35f), new Color(0.8f, 0.13f, 0.17f));
@@ -104,17 +106,19 @@ public class CoopShapePuzzle : MonoBehaviour
     public void SetLockedClue(GameObject clue)
     {
         lockedClue = clue;
-        if (lockedClue != null) lockedClue.SetActive(solved && (PowerRestoration.Instance == null || PowerRestoration.Instance.IsComplete));
+        RefreshLockedClue();
     }
 
     Vector3 FindPadPosition(Vector3 spawn, Vector3 otherPad)
     {
-        // The players start next to the pads, so stepping on them starts the puzzle.
+        // The mission pads must be reachable outside Room 111's locked entrance.
         Vector3[] offsets = { Vector3.right * 2.5f, Vector3.left * 2.5f, Vector3.forward * 2.5f, Vector3.back * 2.5f,
             (Vector3.right + Vector3.forward).normalized * 2.5f,
             (Vector3.left + Vector3.back).normalized * 2.5f };
         if (!UnityEngine.AI.NavMesh.SamplePosition(spawn, out UnityEngine.AI.NavMeshHit start, 1.5f, UnityEngine.AI.NavMesh.AllAreas))
             return spawn;
+        if (otherPad == Vector3.zero || Vector3.Distance(start.position, otherPad) >= 3f)
+            return start.position;
         UnityEngine.AI.NavMeshPath path = new UnityEngine.AI.NavMeshPath();
         foreach (Vector3 offset in offsets)
         {
@@ -161,7 +165,7 @@ public class CoopShapePuzzle : MonoBehaviour
         if (!configured || network == null || (!network.offlineMode && (!network.IsConnected || !network.GameStarted)) ||
             !network.HasAssignedPlayerId || network.localPlayerTransform == null) return;
 
-        if (solved && (PowerRestoration.Instance == null || PowerRestoration.Instance.IsComplete))
+        if (solved)
         {
             if (roomGate != null)
             {
@@ -308,12 +312,14 @@ public class CoopShapePuzzle : MonoBehaviour
     public void SetSolved()
     {
         solved = true;
-        if (lockedClue != null) lockedClue.SetActive(PowerRestoration.Instance == null || PowerRestoration.Instance.IsComplete);
+        RefreshLockedClue();
     }
 
     public void RefreshLockedClue()
     {
-        if (lockedClue != null) lockedClue.SetActive(solved && (PowerRestoration.Instance == null || PowerRestoration.Instance.IsComplete));
+        if (lockedClue == null) return;
+        PotionItem pickup = lockedClue.GetComponent<PotionItem>();
+        lockedClue.SetActive(solved && (pickup == null || !pickup.IsPicked));
     }
 
     void CreatePuzzlePanel()

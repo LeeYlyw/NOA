@@ -9,7 +9,7 @@ public class ClueManager : MonoBehaviour
 
     [Header("Clue")]
     public int clueCount = 0;
-    public int needClueCount = 3;
+    public int needClueCount = 4;
 
     [Header("UI")]
     public Image clueIcon;
@@ -27,7 +27,7 @@ public class ClueManager : MonoBehaviour
     private GUIStyle resultButtonStyle;
     private string cluePickupNotice;
     private float cluePickupNoticeUntil;
-    private readonly bool[] recordedClues = new bool[4];
+    private readonly bool[] recordedClues = new bool[5];
     private readonly List<int> clueOrder = new List<int>();
     private Canvas evidenceCanvas;
     private Font evidenceFont;
@@ -47,7 +47,7 @@ public class ClueManager : MonoBehaviour
     private Text resultHeadingText;
     private Text resultDescriptionText;
     private Text resultClueHeadingText;
-    private readonly Text[] resultEvidenceLines = new Text[3];
+    private readonly Text[] resultEvidenceLines = new Text[4];
     private Image resultAccent;
     private bool journalOpen;
     public bool IsEnding => isEnding;
@@ -57,6 +57,7 @@ public class ClueManager : MonoBehaviour
     void Awake()
     {
         instance = this;
+        needClueCount = 4;
         GamePresentation.Ensure();
 
         if (clueIcon != null)
@@ -102,7 +103,7 @@ public class ClueManager : MonoBehaviour
 
     public void RecordClue(int itemId)
     {
-        if (itemId < 1 || itemId > 3 || recordedClues[itemId]) return;
+        if (itemId < 1 || itemId > 4 || recordedClues[itemId]) return;
         recordedClues[itemId] = true;
         clueOrder.Add(itemId);
         RefreshEvidenceJournal();
@@ -110,7 +111,7 @@ public class ClueManager : MonoBehaviour
 
     public void ShowCluePickupNotice(int itemId, int pickedPlayerId, int sharedCount)
     {
-        if (itemId < 1 || itemId > 3) return;
+        if (itemId < 1 || itemId > 4) return;
         NetworkClient network = NetworkClient.Instance;
         string who = network != null && pickedPlayerId == network.playerId ? "단서 획득" : "동료가 단서 획득";
         cluePickupNotice = who + " · " + EvidenceNames[itemId] + "  (" + sharedCount + " / " + needClueCount + ")";
@@ -118,13 +119,14 @@ public class ClueManager : MonoBehaviour
     }
 
     static readonly string[] EvidenceNames = {
-        "", "현장 문서", "녹음 기록", "봉인된 증거"
+        "", "1번 전력실 문서", "2번 전력실 녹음 기록", "3번 전력실 증거", "협동 퀴즈 기록"
     };
     static readonly string[] EvidenceDetails = {
         "",
-        "잠긴 방의 장치는 두 발판에 한 명씩 서야 작동한다.",
-        "문양은 외곽 모양, 색, 중앙 표시의 순서로 복잡해진다.",
-        "마지막 기록은 협동 장치로 연 방 안에서 발견됐다."
+        "첫 번째 차단기를 복구한 방에서 발견됐다.",
+        "두 번째 차단기를 복구한 방에서 발견됐다.",
+        "세 번째 차단기를 복구한 방에서 발견됐다.",
+        "두 사람이 협동 퀴즈를 풀어 확보했다."
     };
 
     void CreateEvidenceJournal()
@@ -173,7 +175,7 @@ public class ClueManager : MonoBehaviour
     {
         if (evidenceText == null) return;
         System.Text.StringBuilder text = new System.Text.StringBuilder("공유 수집 기록  [J]\n");
-        text.Append("확보한 단서: ").Append(clueOrder.Count).Append(" / 3\n\n");
+        text.Append("확보한 단서: ").Append(clueOrder.Count).Append(" / ").Append(needClueCount).Append("\n\n");
         if (clueOrder.Count == 0) text.Append("아직 확보한 단서가 없습니다.\n");
         foreach (int id in clueOrder)
             text.Append(clueOrder.IndexOf(id) + 1).Append(". ").Append(EvidenceNames[id])
@@ -374,18 +376,18 @@ public class ClueManager : MonoBehaviour
         AddText(card, "NOA  /  조사 기록", 21, new Color(0.40f, 0.88f, 0.81f),
             46f, 38f, 720f, 35f);
         resultHeadingText = AddText(card, "탈출한 건가?", 48, Color.white, 46f, 83f, 720f, 75f);
-        resultDescriptionText = AddText(card, "단서 세 개를 확보했습니다. 그러나 이곳의 모든 진실이 밝혀진 것은 아닙니다.",
+        resultDescriptionText = AddText(card, "단서 네 개를 확보했습니다. 그러나 이곳의 모든 진실이 밝혀진 것은 아닙니다.",
             22, new Color(0.78f, 0.84f, 0.85f), 48f, 173f, 720f, 58f);
         AddBar(card, 46f, 247f, 728f, 2f, new Color(0.22f, 0.42f, 0.44f));
         resultClueHeadingText = AddText(card, "확보한 단서    " + clueCount + " / " + needClueCount,
             24, Color.white, 46f, 264f, 720f, 40f);
 
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
         {
             int id = i < clueOrder.Count ? clueOrder[i] : i + 1;
             resultEvidenceLines[i] = AddText(card, (i + 1).ToString("00") + "   " + EvidenceNames[id] +
                 "\n       " + EvidenceDetails[id], 20, new Color(0.78f, 0.91f, 0.89f),
-                48f, 309f + i * 65f, 718f, 60f);
+                48f, 309f + i * 52f, 718f, 50f);
         }
 
         victoryStatus = AddText(card, "두 플레이어가 함께 재시작하거나 로비로 돌아갈 수 있습니다.",
