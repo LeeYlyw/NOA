@@ -77,7 +77,7 @@ public class CabinetInteraction : MonoBehaviour
         rewardPoint = new GameObject("Left wardrobe reward point").transform;
         rewardPoint.SetParent(transform, false);
         rewardPoint.localPosition = new Vector3(
-            (leftHinge.localPosition.x + rightHinge.localPosition.x) * 0.5f,
+            (leftHinge.localPosition.x + rightHinge.localPosition.x) * 0.5f - 0.10f,
             1.15f, leftHinge.localPosition.z - 0.29f);
         openAngle = 95f;
     }
