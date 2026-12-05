@@ -114,7 +114,6 @@ public class MapGenerator : MonoBehaviour
     public void GenerateMap(int seed)
     {
         if (mapAmbience != null) mapAmbience.Stop();
-        EnsureDemoCeilingCollision();
         if (mapSize < 5 || tileSize <= 0f || roomsToSpawn == null || roomsToSpawn.Count == 0)
         {
             Debug.LogError("[MapGenerator] Map size, tile size, and room prefabs must be configured.");
@@ -241,28 +240,6 @@ public class MapGenerator : MonoBehaviour
                 player.gameObject.AddComponent<PlayerFootsteps>();
         SendServerNavigationMap(selectedSeed, navigationMask);
         StartMapAmbience();
-    }
-
-    // Unity's one-sided Plane MeshCollider can support a player from above while
-    // letting the CharacterController pass through the same ceiling from below.
-    private static void EnsureDemoCeilingCollision()
-    {
-        GameObject ceilingRoot = GameObject.Find("Ceiling");
-        if (ceilingRoot == null) return;
-
-        foreach (MeshCollider mesh in ceilingRoot.GetComponentsInChildren<MeshCollider>(true))
-        {
-            if (!mesh.name.StartsWith("Demo Ceiling") || mesh.sharedMesh == null) continue;
-
-            BoxCollider solid = mesh.GetComponent<BoxCollider>();
-            if (solid == null) solid = mesh.gameObject.AddComponent<BoxCollider>();
-            Bounds local = mesh.sharedMesh.bounds;
-            float verticalScale = Mathf.Max(Mathf.Abs(mesh.transform.lossyScale.y), 0.001f);
-            solid.center = local.center;
-            solid.size = new Vector3(local.size.x,
-                Mathf.Max(local.size.y, 0.2f / verticalScale), local.size.z);
-            mesh.enabled = false;
-        }
     }
 
     void StartMapAmbience()
