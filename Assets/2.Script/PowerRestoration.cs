@@ -98,7 +98,8 @@ public class PowerRestoration : MonoBehaviour
         bool isFuse = index < 3;
         GameObject root = new GameObject(isFuse ? "Fuse " + (index + 1) : "Breaker " + (index - 2));
         root.transform.SetParent(transform, false);
-        root.transform.position = position + Vector3.up * (isFuse ? 0.35f : 0.7f);
+        root.transform.position = position + Vector3.up * (isFuse ? 0.35f : 1.5f);
+        if (!isFuse) root.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
         GameplayItemVisuals catalog = GameplayItemVisuals.Instance;
         GameObject prefab = catalog == null ? null : isFuse ? catalog.fuse : catalog.breaker;
         if (GameplayItemVisualBuilder.Attach(prefab, root.transform, isFuse ? 0.42f : 1.1f) == null)
@@ -115,7 +116,7 @@ public class PowerRestoration : MonoBehaviour
             GameObject light = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             light.name = "Repair status light";
             light.transform.SetParent(root.transform, false);
-            light.transform.localPosition = new Vector3(0f, 0.3f, -0.18f);
+            light.transform.localPosition = new Vector3(0f, 0.3f, 0.18f);
             light.transform.localScale = Vector3.one * 0.12f;
             Destroy(light.GetComponent<Collider>());
             stateLights[index - 3] = light.GetComponent<Renderer>();
@@ -162,8 +163,11 @@ public class PowerRestoration : MonoBehaviour
         for (int i = 0; i < objects.Length; i++)
         {
             if ((i < 3 && owners[i] != 0) || (i >= 3 && repaired[i - 3])) continue;
-            float distance = Vector3.Distance(position, objects[i].transform.position);
-            if (distance <= nearestDistance) { nearest = i; nearestDistance = distance; }
+            Vector3 target = objects[i].transform.position;
+            float distance = Vector2.Distance(new Vector2(position.x, position.z),
+                new Vector2(target.x, target.z));
+            if (Mathf.Abs(position.y - target.y) <= 2.5f && distance <= nearestDistance)
+            { nearest = i; nearestDistance = distance; }
         }
         return nearest;
     }

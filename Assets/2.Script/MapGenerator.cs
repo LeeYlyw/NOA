@@ -491,7 +491,7 @@ public class MapGenerator : MonoBehaviour
         for (int i = 0; i < powerRoomCount; i++)
         {
             Vector3 left = powerRoomBreakerPositions[i];
-            Vector3 right = new Vector3(powerRoomDoorOuterX[i] + 0.8f, 0f,
+            Vector3 right = new Vector3(powerRoomDoorOuterX[i] + 0.17f, 0f,
                 powerRoomDoorBounds[i].max.z + 0.55f);
             if (BreakerPositionReachable(left, powerRoomDoorOuterX[i], origin.position, path)) continue;
             if (powerRoomDoorBounds[i].size != Vector3.zero &&
@@ -674,13 +674,13 @@ public class MapGenerator : MonoBehaviour
 
     static Vector3 BreakerBesideRoom111Door(DoorInteraction door)
     {
-        // Room111's door is on its +X wall and its leaf runs along Z. Put the
-        // cabinet on the corridor side beside the leaf, not inside the room.
+        // Room111's door is on its +X wall. Mount the cabinet against that wall
+        // on the corridor side, just beyond the sliding leaf's Z edge.
         Renderer leaf = door.doorHinge != null ? door.doorHinge.GetComponentInChildren<Renderer>(true) : null;
         Vector3 anchor = door.GetNetworkAnchor();
         return leaf != null
-            ? new Vector3(leaf.bounds.max.x + 0.8f, 0f, leaf.bounds.min.z - 0.55f)
-            : new Vector3(anchor.x + 1.2f, 0f, anchor.z - 3.5f);
+            ? new Vector3(leaf.bounds.max.x + 0.17f, 0f, leaf.bounds.min.z - 0.55f)
+            : new Vector3(anchor.x + 0.17f, 0f, anchor.z - 3.5f);
     }
 
     bool IsAreaClear(int startX, int startZ, int sizeX, int sizeZ)
