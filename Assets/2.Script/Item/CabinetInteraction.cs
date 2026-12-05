@@ -51,8 +51,9 @@ public class CabinetInteraction : MonoBehaviour
 
     public void ConfigureWardrobe(Transform[] leftDoors, Transform[] rightDoors)
     {
-        leftHinge = CreateHinge(leftDoors, true);
-        rightHinge = CreateHinge(rightDoors, false);
+        // In Modern_Closet3, DoorL is the panel on the right and DoorR is on the left.
+        leftHinge = CreateHinge(leftDoors, false);
+        rightHinge = CreateHinge(rightDoors, true);
         if (leftHinge == null || rightHinge == null) return;
         IsWardrobe = true;
         leftClosedRotation = leftHinge.localRotation;
@@ -136,8 +137,10 @@ public class CabinetInteraction : MonoBehaviour
     {
         Quaternion leftStart = leftHinge != null ? leftHinge.localRotation : Quaternion.identity;
         Quaternion rightStart = rightHinge != null ? rightHinge.localRotation : Quaternion.identity;
-        Quaternion leftTarget = leftClosedRotation * Quaternion.Euler(0f, opening ? -openAngle : 0f, 0f);
-        Quaternion rightTarget = rightClosedRotation * Quaternion.Euler(0f, opening ? openAngle : 0f, 0f);
+        Quaternion leftTarget = leftClosedRotation * Quaternion.Euler(0f,
+            opening ? (IsWardrobe ? openAngle : -openAngle) : 0f, 0f);
+        Quaternion rightTarget = rightClosedRotation * Quaternion.Euler(0f,
+            opening ? (IsWardrobe ? -openAngle : openAngle) : 0f, 0f);
         float elapsed = 0f;
         while (elapsed < openDuration)
         {

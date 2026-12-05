@@ -1084,8 +1084,10 @@ public class MapGenerator : MonoBehaviour
             if (!node.name.StartsWith("Modern_Closet3", System.StringComparison.OrdinalIgnoreCase) ||
                 node.GetComponent<CabinetInteraction>() != null) continue;
 
-            Transform[] left = FindWardrobeParts(node, "DoorL");
-            Transform[] right = FindWardrobeParts(node, "DoorR");
+            // The .004 pair belongs to the second, pre-open cabinet in this FBX.
+            // Mixing it with the closed .003 pair makes both doors orbit between cabinets.
+            Transform[] left = FindWardrobeParts(node, "DoorL.003");
+            Transform[] right = FindWardrobeParts(node, "DoorR.003");
             if (left.Length == 0 || right.Length == 0) continue;
 
             foreach (MeshFilter mesh in node.GetComponentsInChildren<MeshFilter>(true))
@@ -1108,7 +1110,7 @@ public class MapGenerator : MonoBehaviour
         foreach (Renderer renderer in wardrobe.GetComponentsInChildren<Renderer>(true))
         {
             if (!renderer.enabled || !renderer.gameObject.activeInHierarchy ||
-                !renderer.name.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase) ||
+                !renderer.name.Equals(prefix, System.StringComparison.OrdinalIgnoreCase) ||
                 renderer.GetComponent<MeshFilter>() == null) continue;
             parts.Add(renderer.transform);
         }
