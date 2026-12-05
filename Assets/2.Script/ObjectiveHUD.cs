@@ -25,6 +25,7 @@ public class ObjectiveHUD : MonoBehaviour
     NavMeshPath roomPath;
     float nextRoomRouteUpdate;
     bool visibilityLogged;
+    InventoryUI inventoryUI;
     string roomRouteHint = "잠긴 방 위치를 확인하세요.";
     readonly Color accent = new Color(0.32f, 0.88f, 0.81f);
     readonly Color muted = new Color(0.53f, 0.59f, 0.65f);
@@ -51,7 +52,7 @@ public class ObjectiveHUD : MonoBehaviour
         panel.gameObject.AddComponent<Image>().color = new Color(0.025f, 0.045f, 0.065f, 0.9f);
         panel.GetComponent<Image>().raycastTarget = false;
         Bar(panel, "Accent", 0, 0, 3, 454, accent);
-        Label(panel, "현재 목표  ·  [J] 수집 기록", 20, 16, 310, 23, 14, accent);
+        Label(panel, "탈출 임무  ·  [J] 수집 기록", 20, 16, 310, 23, 14, accent);
         objective = Label(panel, "", 20, 43, 310, 54, 21, Color.white);
         instruction = Label(panel, "", 20, 99, 310, 54, 15, muted);
         power = Label(panel, "", 20, 166, 310, 25, 17, Color.white);
@@ -90,7 +91,8 @@ public class ObjectiveHUD : MonoBehaviour
             Debug.Log("[ObjectiveHUD] Visible; offline=" + network.offlineMode +
                 ", gameStarted=" + network.GameStarted + ", initialSeconds=" + network.SecondsLeft);
         }
-        objectivePanel.gameObject.SetActive(!manager.JournalOpen);
+        if (inventoryUI == null) inventoryUI = FindFirstObjectByType<InventoryUI>();
+        objectivePanel.gameObject.SetActive(inventoryUI != null && inventoryUI.IsOpen && !manager.JournalOpen);
 
         int secondsLeft = network.offlineMode ? manager.OfflineSecondsLeft :
             network.SecondsLeft < 0 ? 600 : network.DisplaySecondsLeft;
@@ -111,12 +113,12 @@ public class ObjectiveHUD : MonoBehaviour
         bool powered = restoration == null || restoration.IsComplete;
         int powerCount = restoration != null ? restoration.RepairedCount : 3;
         int heldFuses = restoration != null ? restoration.LocalHeldFuses : 0;
-        power.text = restoration == null ? "전원 복구    해당 없음" : powered ? "전원 복구    완료" :
-            $"전원 복구   {powerCount}/3   ·   퓨즈 {heldFuses}";
+        power.text = restoration == null ? "1 · 전원 복구    해당 없음" : powered ? "1 · 전원 복구    완료" :
+            $"1 · 전원 복구   {powerCount}/3   ·   퓨즈 {heldFuses}";
         int completed = lockPuzzle == null ? 0 : lockPuzzle.CompletedRounds;
         int rounds = lockPuzzle == null ? 3 : lockPuzzle.TotalRounds;
-        clues.text = "공유 단서    " + count + " / 3";
-        puzzle.text = solved ? "협동 잠금 장치    해제 완료" : "협동 잠금 장치    " + completed + " / " + rounds;
+        clues.text = "3 · 공유 단서    " + count + " / 3";
+        puzzle.text = solved ? "2 · 협동 잠금    해제 완료" : "2 · 협동 잠금    " + completed + " / " + rounds;
         for (int i = 0; i < 3; i++)
         {
             clueMarks[i].color = i < count ? accent : new Color(0.17f, 0.22f, 0.27f);
@@ -137,7 +139,7 @@ public class ObjectiveHUD : MonoBehaviour
         }
         else if (count >= 3)
         {
-            objective.text = "모든 단서 확보";
+            objective.text = "4 · 탈출문으로 이동하세요";
             instruction.text = network.offlineMode || FindObjectOfType<SlidingDoorInteraction>() != null ? "탈출문으로 가서 문을 여세요." :
                 "임무 완료를 확인하고 있습니다.";
         }

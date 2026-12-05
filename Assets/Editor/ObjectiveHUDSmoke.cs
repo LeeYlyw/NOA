@@ -39,14 +39,28 @@ public static class ObjectiveHUDSmoke
                 network.offlineMode = true;
                 ClueManager manager = new GameObject("Clue manager").AddComponent<ClueManager>();
                 ObjectiveHUD hud = manager.GetComponent<ObjectiveHUD>();
+                InventoryUI inventory = new GameObject("Inventory").AddComponent<InventoryUI>();
+                inventory.inventoryPanel = new GameObject("Inventory panel");
+                typeof(InventoryUI).GetField("activeInventory", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(inventory, true);
                 CoopShapePuzzle puzzle = new GameObject("Puzzle").AddComponent<CoopShapePuzzle>();
                 MethodInfo update = typeof(ObjectiveHUD).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic);
                 Action refresh = () => update.Invoke(hud, null);
+                RectTransform missionPanel = (RectTransform)typeof(ObjectiveHUD)
+                    .GetField("objectivePanel", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(hud);
+                typeof(InventoryUI).GetField("activeInventory", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(inventory, false);
+                refresh();
+                if (missionPanel.gameObject.activeSelf) throw new Exception("Mission panel remained after Tab closed");
+                typeof(InventoryUI).GetField("activeInventory", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(inventory, true);
                 Action<string> expect = value => {
                     if (!UnityEngine.Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t => t.text.Contains(value)))
                         throw new Exception("Missing HUD state: " + value);
                 };
-                refresh(); expect("0 / 3"); expect("단서를 찾고");
+                refresh();
+                if (!missionPanel.gameObject.activeSelf) throw new Exception("Mission panel did not open with Tab");
+                expect("0 / 3"); expect("단서를 찾고");
                 manager.SetClueCount(2, 3); refresh(); expect("협동 장치로 방을 여세요");
                 puzzle.SetPads(new[] { "S_PUZZLE_PADS", "1", "1" });
                 puzzle.SetProgress(new[] { "S_PUZZLE_PROGRESS", "2", "3" });

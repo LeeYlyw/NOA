@@ -5,6 +5,7 @@ public class InventoryUI : MonoBehaviour
 {
     public GameObject inventoryPanel;
     private bool activeInventory;
+    public bool IsOpen => activeInventory && inventoryPanel != null && inventoryPanel.activeInHierarchy;
     private InventoryManager inventory;
     private Text capacity;
     private Text[] slotNames;
