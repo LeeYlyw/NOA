@@ -75,6 +75,7 @@ public class MapGenerator : MonoBehaviour
     private readonly HashSet<int> room212BoxSpawnIndices = new HashSet<int>();
     private readonly List<Transform> room312LowerShelves = new List<Transform>();
     private readonly List<MeshCollider> room312Capsules = new List<MeshCollider>();
+    private readonly List<MeshCollider> room313Bookshelves = new List<MeshCollider>();
     private Transform roomsRoot;
     private Transform wallsRoot;
     private Transform gameplayRoot;
@@ -161,6 +162,7 @@ public class MapGenerator : MonoBehaviour
             room212BoxSpawnIndices.Clear();
             room312LowerShelves.Clear();
             room312Capsules.Clear();
+            room313Bookshelves.Clear();
             hasPuzzleRoom = false;
 
             if (!PlaceRooms()) { roomFailures++; continue; }
@@ -596,6 +598,15 @@ public class MapGenerator : MonoBehaviour
                         {
                             MeshCollider body = PrepareRoom312CapsuleCollision(capsule);
                             if (body != null) room312Capsules.Add(body);
+                        }
+                    }
+                    if (room.prefab.name == "Room313 1")
+                    {
+                        Transform bookshelf = roomInstance.transform.Find("SM_Bookshelf");
+                        if (bookshelf != null)
+                        {
+                            MeshCollider body = bookshelf.GetComponentInChildren<MeshCollider>();
+                            if (body != null) room313Bookshelves.Add(body);
                         }
                     }
                     PrepareWardrobes(roomInstance);
@@ -1679,6 +1690,56 @@ public class MapGenerator : MonoBehaviour
                 }
             }
             else Debug.LogWarning("[MapGenerator] No eligible item prefab for Room 312 capsule.");
+        }
+
+        // The center opening of the Room 313 bookshelf has its own lower shelf.
+        if (room313Bookshelves.Count > 0)
+        {
+            List<GameObject> bookshelfItems = ordinaryItemPrefabs.FindAll(prefab =>
+            {
+                PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
+                return item != null && item.itemData != null &&
+                    item.itemData.type != ItemData.ItemType.Resurrection &&
+                    item.itemData.type != ItemData.ItemType.Clue;
+            });
+            if (bookshelfItems.Count > 0)
+            {
+                System.Random bookshelfRandom = new System.Random(generationSeed ^ 0x313101);
+                for (int i = 0; i < room313Bookshelves.Count; i++)
+                {
+                    MeshCollider body = room313Bookshelves[i];
+                    Transform bookshelf = body.transform;
+                    Vector3 inside = bookshelf.TransformPoint(new Vector3(0.53f, 0.9f, 0f));
+                    if (!body.Raycast(new Ray(inside, Vector3.down), out RaycastHit shelfHit, 1.5f))
+                    {
+                        Debug.LogWarning("[MapGenerator] Room 313 bookshelf shelf surface was not found.");
+                        continue;
+                    }
+                    Vector3 surface = shelfHit.point;
+                    GameObject itemObject = Instantiate(bookshelfItems[bookshelfRandom.Next(bookshelfItems.Count)],
+                        surface, Quaternion.identity, itemsRoot);
+                    PotionItem pickup = itemObject.GetComponent<PotionItem>();
+                    if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
+                    pickup.itemId = 122 + i;
+                    float visualBottom = float.PositiveInfinity;
+                    foreach (Renderer renderer in itemObject.GetComponentsInChildren<Renderer>(true))
+                        if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                            visualBottom = Mathf.Min(visualBottom, renderer.bounds.min.y);
+                    if (!float.IsPositiveInfinity(visualBottom))
+                        itemObject.transform.position += Vector3.up * (surface.y + 0.01f - visualBottom);
+
+                    SphereCollider reach = itemObject.AddComponent<SphereCollider>();
+                    reach.isTrigger = true;
+                    reach.center = itemObject.transform.InverseTransformPoint(
+                        surface - bookshelf.forward * 0.5f + Vector3.up * 0.45f);
+                    Vector3 scale = itemObject.transform.lossyScale;
+                    float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+                    reach.radius = 1.2f / Mathf.Max(0.01f, maxScale);
+                    spawnedEntities.Add(itemObject);
+                    spawnedPotions.Add(pickup);
+                }
+            }
+            else Debug.LogWarning("[MapGenerator] No eligible item prefab for Room 313 bookshelf.");
         }
 
         // Other ordinary items remain in the searchable furniture below.
