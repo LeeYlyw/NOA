@@ -31,7 +31,11 @@ def upload_with_power(peer, player_id, seed):
             packet = "|".join(parts)
         elif packet.startswith("C_NAV_DOOR|"):
             packet += "|1"
+        elif packet.startswith(f"C_NAV_ITEM|{player_id}|4|Stealth|"):
+            packet = f"C_NAV_ITEM|{player_id}|4|Clue|1|0.85|1"
         if packet.startswith("C_NAV_END|"):
+            original_send(f"C_NAV_DOOR|{player_id}|2|7|0|5|2")
+            original_send(f"C_NAV_DOOR|{player_id}|3|7|0|3|3")
             for index in range(6):
                 kind = "PowerFuse" if index < 3 else "PowerBreaker"
                 original_send(f"C_NAV_ITEM|{player_id}|{240 + index}|{kind}|{index + 1}|0.5|1")
@@ -102,6 +106,9 @@ def run():
         options = group[1].wait(f"S_PUZZLE_CHOICES|{round_number}").split("|")[2:]
         group[1].send(f"C_PUZZLE_CHOOSE|2|{options.index(answer)}")
     group[0].wait("S_PUZZLE_SOLVED")
+    group[0].send("C_ITEM_PICKUP|1|4|Clue")
+    group[0].wait("S_ITEM_PICKUP|4|1|Clue")
+    group[0].wait("S_CLUE_COUNT|1|4")
     group[0].send("C_ITEM_PICKUP|1|3|Clue")
     group[0].wait("S_ITEM_PICKUP_DENIED|3")
     group[1].send("MOVE|2|6|0|1|0|0|0|0|1|0")

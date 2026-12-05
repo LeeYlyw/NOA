@@ -81,9 +81,9 @@ public class MapGenerator : MonoBehaviour
     private Transform itemsRoot;
     private Vector3 puzzleRoomCenter;
     private bool hasPuzzleRoom;
-    private Vector3 powerRoomCenter;
-    private Vector3 powerRoomEntrance;
-    private bool hasPowerRoom;
+    private readonly Vector3[] powerRoomCenters = new Vector3[3];
+    private readonly Vector3[] powerRoomEntrances = new Vector3[3];
+    private int powerRoomCount;
     private AudioSource mapAmbience;
 
     void Start()
@@ -157,7 +157,7 @@ public class MapGenerator : MonoBehaviour
             // 맵 생성에 실패해 재시도할 때 이전 방의 캐비닛 참조가 남지 않게 한다.
             cabinetRooms.Clear();
             hasPuzzleRoom = false;
-            hasPowerRoom = false;
+            powerRoomCount = 0;
 
             if (!PlaceRooms()) { roomFailures++; continue; }
             Physics.SyncTransforms();
@@ -529,8 +529,9 @@ public class MapGenerator : MonoBehaviour
 
         List<RoomData> layoutRooms = new List<RoomData>(roomsToSpawn);
         RoomData room111 = roomsToSpawn.Find(room => room != null && room.prefab != null && room.prefab.name == "Room111");
-        if (room111 != null && roomsToSpawn.FindAll(room => room != null && room.prefab != null && room.prefab.name == "Room111").Count == 1)
-            layoutRooms.Add(room111);
+        if (room111 != null)
+            for (int count = roomsToSpawn.FindAll(room => room != null && room.prefab != null && room.prefab.name == "Room111").Count;
+                count < 4; count++) layoutRooms.Add(room111);
         for (int i = 0; i < layoutRooms.Count; i++)
         {
             var room = layoutRooms[i];
@@ -580,15 +581,15 @@ public class MapGenerator : MonoBehaviour
                         puzzleRoomCenter = new Vector3(posX, 0f, posZ);
                         hasPuzzleRoom = true;
                     }
-                    else if (!hasPowerRoom && room.prefab.name == "Room111")
+                    else if (powerRoomCount < 3 && room.prefab.name == "Room111")
                     {
-                        powerRoomCenter = new Vector3(posX, 0f, posZ);
-                        powerRoomEntrance = new Vector3(posX, 0f, posZ - tileSize * 0.5f);
-                        hasPowerRoom = true;
+                        powerRoomCenters[powerRoomCount] = new Vector3(posX, 0f, posZ);
+                        powerRoomEntrances[powerRoomCount] = new Vector3(posX, 0f, posZ - tileSize * 0.5f);
+                        powerRoomCount++;
                     }
                     GameObject roomInstance = Instantiate(room.prefab, new Vector3(posX, 0, posZ),
                                                           Quaternion.identity, roomsRoot);
-                    if (room.prefab.name == "Room111" && !hasPowerRoom)
+                    if (room.prefab.name == "Room111" && powerRoomCount == 0)
                         MissionRoom111.Dress(roomInstance, tileSize);
                     PrepareWardrobes(roomInstance);
                     BedInteraction[] roomBeds = CollectBedVisualBounds(roomInstance);
@@ -604,9 +605,10 @@ public class MapGenerator : MonoBehaviour
                     foreach (DoorInteraction door in roomInstance.GetComponentsInChildren<DoorInteraction>(true))
                     {
                         door.SetNetworkId(nextDoorId++);
-                        if (room.prefab.name == "Room111" && hasPowerRoom &&
-                            Vector3.Distance(roomInstance.transform.position, powerRoomCenter) < 0.1f)
-                            door.RequiredBreakerIndex = 2;
+                        for (int powerIndex = 0; powerIndex < powerRoomCount; powerIndex++)
+                            if (room.prefab.name == "Room111" &&
+                                Vector3.Distance(roomInstance.transform.position, powerRoomCenters[powerIndex]) < 0.1f)
+                                door.RequiredBreakerIndex = powerIndex;
                         spawnedDoors.Add(door);
                     }
                     // 공용 의자 프리팹에 붙은 상호작용 컴포넌트를 방마다 수집한다.
@@ -1320,10 +1322,13 @@ public class MapGenerator : MonoBehaviour
             validSpawnPoints.RemoveAll(point =>
                 new Vector2(point.x - puzzleRoomCenter.x, point.z - puzzleRoomCenter.z).sqrMagnitude <
                 tileSize * tileSize * 0.16f);
-        if (hasPowerRoom)
+        for (int powerIndex = 0; powerIndex < powerRoomCount; powerIndex++)
+        {
+            Vector3 center = powerRoomCenters[powerIndex];
             validSpawnPoints.RemoveAll(point =>
-                new Vector2(point.x - powerRoomCenter.x, point.z - powerRoomCenter.z).sqrMagnitude <
+                new Vector2(point.x - center.x, point.z - center.z).sqrMagnitude <
                 tileSize * tileSize * 0.16f);
+        }
         if (corridorAreas != 1)
             Debug.LogWarning($"[MapGenerator] Found {corridorAreas} separate corridor areas; retrying this layout.");
         return corridorAreas == 1;
@@ -1481,24 +1486,25 @@ public class MapGenerator : MonoBehaviour
                 else
                     ordinaryItemPrefabs.Add(itemPrefab);
             }
-        if (clueData == null || !hasPuzzleRoom || !hasPowerRoom || validSpawnPoints.Count < 2)
+        if (clueData == null || !hasPuzzleRoom || powerRoomCount != 3 || validSpawnPoints.Count < 2)
         {
-            Debug.LogError("[MapGenerator] Three clues require a clue prefab, two Room111 missions, and free spawn points.");
+            Debug.LogError("[MapGenerator] Four clues require a clue prefab, four Room111 missions, and free spawn points.");
             return false;
         }
 
         List<PotionItem> spawnedPotions = new List<PotionItem>();
-        PotionItem fieldClue = CreateCluePickup(GetFieldClueSpawnPoint(1, p1Pos, p2Pos), clueData, 1);
-        spawnedEntities.Add(fieldClue.gameObject);
-        spawnedPotions.Add(fieldClue);
-        PotionItem powerClue = CreateCluePickup(powerRoomCenter, clueData, 2);
-        spawnedEntities.Add(powerClue.gameObject);
-        spawnedPotions.Add(powerClue);
+        PotionItem[] powerClues = new PotionItem[3];
+        for (int powerIndex = 0; powerIndex < 3; powerIndex++)
+        {
+            powerClues[powerIndex] = CreateCluePickup(powerRoomCenters[powerIndex], clueData, powerIndex + 1);
+            spawnedEntities.Add(powerClues[powerIndex].gameObject);
+            spawnedPotions.Add(powerClues[powerIndex]);
+        }
 
         GameObject puzzle = CoopShapePuzzle.Create(p1Pos, p2Pos, puzzleRoomCenter, tileSize);
         puzzle.transform.SetParent(puzzleRoot, true);
         spawnedEntities.Add(puzzle);
-        PotionItem lockedClue = CreateCluePickup(puzzleRoomCenter, clueData, 3);
+        PotionItem lockedClue = CreateCluePickup(puzzleRoomCenter, clueData, 4);
         spawnedEntities.Add(lockedClue.gameObject);
         spawnedPotions.Add(lockedClue);
         puzzle.GetComponent<CoopShapePuzzle>().SetLockedClue(lockedClue.gameObject);
@@ -1506,9 +1512,10 @@ public class MapGenerator : MonoBehaviour
         GameObject powerRoot = new GameObject("Power restoration quest");
         powerRoot.transform.SetParent(gameplayRoot, false);
         PowerRestoration power = powerRoot.AddComponent<PowerRestoration>();
-        power.SetLockedClue(powerClue.gameObject);
+        for (int powerIndex = 0; powerIndex < 3; powerIndex++)
+            power.SetLockedClue(powerIndex, powerClues[powerIndex].gameObject);
         for (int i = 0; i < 6; i++)
-            power.CreateObject(i, i == 5 ? powerRoomEntrance + Vector3.back * 0.5f : GetRandomSpawnPoint(removePoint: true));
+            power.CreateObject(i, i >= 3 ? powerRoomEntrances[i - 3] + Vector3.back * 0.5f : GetRandomSpawnPoint(removePoint: true));
 
         // 일반 아이템은 아래의 가구 조사 보상으로만 배치한다.
 
@@ -1527,7 +1534,7 @@ public class MapGenerator : MonoBehaviour
         NetworkClient currentNetwork = NetworkClient.Instance;
         if (currentNetwork != null && spawnedChairs.Count > 0)
         {
-            // 부활 아이템은 제외하고, 단서 3개는 고정 퀘스트 아이템으로 유지한다.
+            // 부활 아이템은 제외하고, 단서 4개는 고정 퀘스트 아이템으로 유지한다.
             List<GameObject> hiddenItemPrefabs = ordinaryItemPrefabs.FindAll(prefab =>
             {
                 PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
@@ -1814,7 +1821,7 @@ public class MapGenerator : MonoBehaviour
     PotionItem CreateCluePickup(Vector3 floorPosition, ItemData clueData, int id)
     {
         GameObject clue = new GameObject();
-        clue.name = id == 3 ? "Puzzle room clue" : id == 2 ? "Power room clue" : "Field clue " + id;
+        clue.name = id == 4 ? "Puzzle room clue" : "Power room clue " + id;
         clue.tag = "Clue";
         clue.transform.SetParent(cluesRoot, false);
         clue.transform.position = floorPosition + Vector3.up * 0.85f;

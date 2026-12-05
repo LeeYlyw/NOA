@@ -58,7 +58,7 @@ struct NavigationUpload
     std::string header;
     std::string mask;
     std::map<int, Vec3> doors;
-    int powerRoomDoorId = 0;
+    int powerRoomDoorIds[3] = {};
     std::map<int, ItemSpawn> items;
     std::map<std::string, PropSpawn> props;
     Vec3 pads[3];
@@ -89,7 +89,7 @@ static std::map<std::string, PropSpawn> trustedPropSpawns;
 static std::map<std::string, PropState> propStates;
 static int fuseOwner[3] = {};
 static bool breakerRepaired[3] = {};
-static int powerRoomDoorId = 0;
+static int powerRoomDoorIds[3] = {};
 static bool powerQuestEnabled = false;
 struct RepairAttempt { int objectId = 0, sequence = 0, progress = 0; double started = 0; float target = 0; };
 static RepairAttempt repairs[MaxPlayers + 1];
@@ -184,7 +184,7 @@ void ResetSession()
     std::fill(std::begin(fuseOwner), std::end(fuseOwner), 0);
     std::fill(std::begin(breakerRepaired), std::end(breakerRepaired), false);
     powerQuestEnabled = false;
-    powerRoomDoorId = 0;
+    std::fill(std::begin(powerRoomDoorIds), std::end(powerRoomDoorIds), 0);
     activeMonsterCount = 2;
     for (auto& repair : repairs) repair = {};
     repairSequence = 0;
@@ -1085,8 +1085,8 @@ void ProcessItemPickupPacket(
         Distance2D(players[playerId].position, trusted->second.position) >
             (itemId >= 1000 ? 3.0f : 2.0f) ||
         std::fabs(players[playerId].position.y - trusted->second.position.y) > 2.5f ||
-        (itemId == 2 && powerQuestEnabled && !breakerRepaired[2]) ||
-        (itemId == 3 && (!puzzleSolved || !PowerRestored())))
+        (itemId >= 1 && itemId <= 3 && powerQuestEnabled && !breakerRepaired[itemId - 1]) ||
+        (itemId == 4 && powerQuestEnabled && !puzzleSolved))
     {
         std::cout << "[ITEM DENY] Item map, range, puzzle, or player state invalid. player "
                   << playerId << " item " << itemId << std::endl;
@@ -1233,8 +1233,8 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
         if ((parts.size() != 6 && parts.size() != 7) || !upload.begun || upload.complete ||
             !TryParseInt(parts[2], doorId) || doorId <= 0 || doorId > 64 ||
             (parts.size() == 7 && (!TryParseInt(parts[6], powerDoor) ||
-                (powerDoor != 0 && powerDoor != 1))) ||
-            (powerDoor == 1 && upload.powerRoomDoorId != 0) ||
+                powerDoor < 0 || powerDoor > 3)) ||
+            (powerDoor > 0 && upload.powerRoomDoorIds[powerDoor - 1] != 0) ||
             !TryParseFloat(parts[3], position.x) ||
             !TryParseFloat(parts[4], position.y) ||
             !TryParseFloat(parts[5], position.z) ||
@@ -1244,7 +1244,7 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
             std::fabs(position.z - upload.originZ) > upload.height * upload.step)
             return;
         upload.doors[doorId] = position;
-        if (powerDoor == 1) upload.powerRoomDoorId = doorId;
+        if (powerDoor > 0) upload.powerRoomDoorIds[powerDoor - 1] = doorId;
         return;
     }
 
@@ -1299,7 +1299,7 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
             !TryParseInt(parts[2], itemId) || itemId < 1 ||
             !(itemId <= 256 || (itemId >= 1000 && itemId < 6000)) ||
             (itemId <= 3 && parts[3] != "Clue") ||
-            (itemId > 3 && parts[3] == "Clue") ||
+            (itemId > 4 && parts[3] == "Clue") ||
             (StringToItemType(parts[3]) == ItemType::Unknown &&
              !((itemId >= 240 && itemId <= 242 && parts[3] == "PowerFuse") ||
                (itemId >= 243 && itemId <= 245 && parts[3] == "PowerBreaker"))) ||
@@ -1329,7 +1329,8 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
     {
         const NavigationUpload& other = navigationUploads[id];
         if (source.header != other.header || source.mask != other.mask ||
-            source.powerRoomDoorId != other.powerRoomDoorId ||
+            !std::equal(std::begin(source.powerRoomDoorIds), std::end(source.powerRoomDoorIds),
+                std::begin(other.powerRoomDoorIds)) ||
             source.doors.size() != other.doors.size() ||
             source.items.size() != other.items.size() ||
             source.props.size() != other.props.size()) layoutsMatch = false;
@@ -1369,7 +1370,8 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
                 layoutsMatch = false;
         }
     }
-    for (int clueId = 1; clueId <= 3; ++clueId)
+    const int requiredClues = source.items.count(240) != 0 ? 4 : 3;
+    for (int clueId = 1; clueId <= requiredClues; ++clueId)
     {
         auto clue = source.items.find(clueId);
         if (clue == source.items.end() || clue->second.type != "Clue")
@@ -1399,12 +1401,15 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
     propStates.clear();
     for (const auto& entry : source.props) propStates.emplace(entry.first, PropState{});
     powerQuestEnabled = source.items.count(240) != 0;
-    powerRoomDoorId = source.powerRoomDoorId;
-    if (powerQuestEnabled && (powerRoomDoorId == 0 || source.doors.count(powerRoomDoorId) == 0))
+    for (int i = 0; i < 3; ++i)
     {
-        navigationFailed = true;
-        BroadcastPacket(clientSocket1, clientSocket2, "S_NAV_ERROR|Power room door missing");
-        return;
+        powerRoomDoorIds[i] = source.powerRoomDoorIds[i];
+        if (powerQuestEnabled && (powerRoomDoorIds[i] == 0 || source.doors.count(powerRoomDoorIds[i]) == 0))
+        {
+            navigationFailed = true;
+            BroadcastPacket(clientSocket1, clientSocket2, "S_NAV_ERROR|Power room door missing");
+            return;
+        }
     }
     if (powerQuestEnabled)
         for (int id = 240; id <= 245; ++id)
@@ -1514,6 +1519,7 @@ void ProcessClientPacket(
         return;
 
     const std::string& type = parts[0];
+    needClueCount = powerQuestEnabled ? 4 : 3;
     if (type == "C_RESTART")
     {
         int playerId = 0;
@@ -1647,7 +1653,6 @@ void ProcessClientPacket(
         breakerRepaired[repair.objectId - 243] = true;
         fuseOwner[fuse] = -1;
         repair = {};
-        if (PowerRestored() && puzzleSolved) gateOpeningTime = GetTimeSeconds() + 1.05;
         BroadcastPacket(clientSocket1, clientSocket2, "S_POWER|" + std::to_string(fuseOwner[0]) + "|" +
             std::to_string(fuseOwner[1]) + "|" + std::to_string(fuseOwner[2]) + "|" +
             std::to_string(breakerRepaired[0]) + "|" + std::to_string(breakerRepaired[1]) + "|" + std::to_string(breakerRepaired[2]));
@@ -1707,7 +1712,8 @@ void ProcessClientPacket(
         for (NavigationDoor& door : navigation.doors)
         {
             if (door.id != doorId) continue;
-            if (powerQuestEnabled && door.id == powerRoomDoorId && !breakerRepaired[2]) return;
+            for (int i = 0; i < 3; ++i)
+                if (powerQuestEnabled && door.id == powerRoomDoorIds[i] && !breakerRepaired[i]) return;
             if (Distance2D(players[playerId].position, door.position) > 4.5f ||
                 std::fabs(players[playerId].position.y - door.position.y) > 5.0f) return;
             bool wantOpen = !door.open && door.openingUntil == 0.0;
@@ -1830,7 +1836,7 @@ void ProcessClientPacket(
             else
             {
                 puzzleSolved = true;
-                if (PowerRestored()) gateOpeningTime = GetTimeSeconds() + 1.05;
+                gateOpeningTime = GetTimeSeconds() + 1.05;
                 BroadcastPacket(clientSocket1, clientSocket2, "S_PUZZLE_SOLVED");
             }
         }
@@ -1971,9 +1977,10 @@ void ProcessClientPacket(
         if (type == "C_ITEM_PICKUP" && parts.size() >= 4 && TryParseInt(parts[2], requestedId))
         {
             bool reportsClue = parts[3] == "Clue";
-            if (reportsClue != (requestedId >= 1 && requestedId <= 3) ||
-                (requestedId == 2 && powerQuestEnabled && !breakerRepaired[2]) ||
-                (requestedId == 3 && (!puzzleSolved || !PowerRestored()))) {
+            if (reportsClue != (requestedId >= 1 && requestedId <= 3 ||
+                (requestedId == 4 && powerQuestEnabled)) ||
+                (requestedId >= 1 && requestedId <= 3 && powerQuestEnabled && !breakerRepaired[requestedId - 1]) ||
+                (requestedId == 4 && powerQuestEnabled && !puzzleSolved)) {
                 SendPacket(GetSocketByPlayerId(senderPlayerId, clientSocket1, clientSocket2),
                     "S_ITEM_PICKUP_DENIED|" + std::to_string(requestedId));
                 return;
@@ -2585,7 +2592,8 @@ int main()
         for (const auto& door : navigation.doors)
             SendPacket(socket, "S_DOOR_STATE|" + std::to_string(door.id) + "|" +
                 std::to_string(door.open || door.openingUntil > 0.0) + "|" + std::to_string(door.direction));
-        SendPacket(socket, "S_CLUE_COUNT|" + std::to_string(clueCount) + "|3");
+        SendPacket(socket, "S_CLUE_COUNT|" + std::to_string(clueCount) + "|" +
+            std::to_string(powerQuestEnabled ? 4 : 3));
         if (powerQuestEnabled) SendPacket(socket, "S_POWER|" + std::to_string(fuseOwner[0]) + "|" +
             std::to_string(fuseOwner[1]) + "|" + std::to_string(fuseOwner[2]) + "|" +
             std::to_string(breakerRepaired[0]) + "|" + std::to_string(breakerRepaired[1]) + "|" +

@@ -106,7 +106,7 @@ public class CoopShapePuzzle : MonoBehaviour
     public void SetLockedClue(GameObject clue)
     {
         lockedClue = clue;
-        if (lockedClue != null) lockedClue.SetActive(solved && (PowerRestoration.Instance == null || PowerRestoration.Instance.IsComplete));
+        if (lockedClue != null) lockedClue.SetActive(solved);
     }
 
     Vector3 FindPadPosition(Vector3 spawn, Vector3 otherPad)
@@ -165,7 +165,7 @@ public class CoopShapePuzzle : MonoBehaviour
         if (!configured || network == null || (!network.offlineMode && (!network.IsConnected || !network.GameStarted)) ||
             !network.HasAssignedPlayerId || network.localPlayerTransform == null) return;
 
-        if (solved && (PowerRestoration.Instance == null || PowerRestoration.Instance.IsComplete))
+        if (solved)
         {
             if (roomGate != null)
             {
@@ -312,12 +312,12 @@ public class CoopShapePuzzle : MonoBehaviour
     public void SetSolved()
     {
         solved = true;
-        if (lockedClue != null) lockedClue.SetActive(PowerRestoration.Instance == null || PowerRestoration.Instance.IsComplete);
+        if (lockedClue != null) lockedClue.SetActive(true);
     }
 
     public void RefreshLockedClue()
     {
-        if (lockedClue != null) lockedClue.SetActive(solved && (PowerRestoration.Instance == null || PowerRestoration.Instance.IsComplete));
+        if (lockedClue != null) lockedClue.SetActive(solved);
     }
 
     void CreatePuzzlePanel()
