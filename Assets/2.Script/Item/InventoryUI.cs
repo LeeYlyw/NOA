@@ -42,12 +42,14 @@ public class InventoryUI : MonoBehaviour
         {
             inventoryPanel?.SetActive(false);
             activeInventory = false;
+            RefreshMissionVisibility();
             return;
         }
         if (Input.GetKeyDown(KeyCode.Tab))
         {
             activeInventory = !activeInventory;
             inventoryPanel.SetActive(activeInventory);
+            RefreshMissionVisibility();
             AudioClip clip = activeInventory ? openClip : closeClip;
             if (clip != null) toggleSpeaker.PlayOneShot(clip);
             Cursor.lockState = activeInventory ? CursorLockMode.None : CursorLockMode.Locked;
@@ -59,6 +61,13 @@ public class InventoryUI : MonoBehaviour
             UpdateCardScale();
             RefreshLabels();
         }
+    }
+
+    void RefreshMissionVisibility()
+    {
+        ObjectiveHUD mission = ClueManager.instance != null ?
+            ClueManager.instance.GetComponent<ObjectiveHUD>() : null;
+        if (mission != null) mission.RefreshInventoryVisibility(IsOpen);
     }
 
     void BuildPresentation()

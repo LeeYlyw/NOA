@@ -87,7 +87,7 @@ public class ObjectiveHUD : MonoBehaviour
                 ", gameStarted=" + network.GameStarted + ", initialSeconds=" + network.SecondsLeft);
         }
         if (inventoryUI == null) inventoryUI = FindFirstObjectByType<InventoryUI>();
-        objectivePanel.gameObject.SetActive(inventoryUI != null && inventoryUI.IsOpen && !manager.JournalOpen);
+        RefreshInventoryVisibility(inventoryUI != null && inventoryUI.IsOpen);
 
         int secondsLeft = network.offlineMode ? manager.OfflineSecondsLeft :
             network.SecondsLeft < 0 ? 600 : network.DisplaySecondsLeft;
@@ -98,7 +98,7 @@ public class ObjectiveHUD : MonoBehaviour
                 (secondsLeft % 60).ToString("00");
             timer.color = secondsLeft <= 60 ? new Color(1f, 0.45f, 0.38f) : Color.white;
             timer.SetAllDirty();
-            Canvas.ForceUpdateCanvases();
+            RedrawCanvas();
         }
 
         CoopShapePuzzle lockPuzzle = CoopShapePuzzle.Instance;
@@ -183,6 +183,23 @@ public class ObjectiveHUD : MonoBehaviour
             instruction.text = heldFuses > 0 ? "문 앞 차단기를 수리해 방의 단서를 찾으세요.\n동료와 발판 퀴즈도 완료하세요." :
                 "퓨즈를 찾아 문 앞 차단기를 수리하세요.\n동료와 발판 퀴즈도 완료하세요.";
         }
+    }
+
+    public void RefreshInventoryVisibility(bool isOpen)
+    {
+        if (objectivePanel == null || canvas == null) return;
+        bool show = isOpen && (ClueManager.instance == null || !ClueManager.instance.JournalOpen);
+        if (objectivePanel.gameObject.activeSelf == show) return;
+        objectivePanel.gameObject.SetActive(show);
+        RedrawCanvas();
+    }
+
+    void RedrawCanvas()
+    {
+        if (canvas == null || !canvas.enabled) return;
+        canvas.enabled = false;
+        canvas.enabled = true;
+        Canvas.ForceUpdateCanvases();
     }
 
     void UpdateTeamStatus(NetworkClient network)
