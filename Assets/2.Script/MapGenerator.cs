@@ -71,6 +71,7 @@ public class MapGenerator : MonoBehaviour
     private readonly List<BedInteraction[]> bedRooms = new List<BedInteraction[]>();
     // 방별 캐비닛을 묶어 두고, 보상은 각 방에서 하나에만 넣는다.
     private readonly List<CabinetInteraction[]> cabinetRooms = new List<CabinetInteraction[]>();
+    private readonly List<Transform> room212ItemSpawns = new List<Transform>();
     private Transform roomsRoot;
     private Transform wallsRoot;
     private Transform gameplayRoot;
@@ -153,6 +154,7 @@ public class MapGenerator : MonoBehaviour
             bedRooms.Clear();
             // 맵 생성에 실패해 재시도할 때 이전 방의 캐비닛 참조가 남지 않게 한다.
             cabinetRooms.Clear();
+            room212ItemSpawns.Clear();
             hasPuzzleRoom = false;
 
             if (!PlaceRooms()) { roomFailures++; continue; }
@@ -568,6 +570,8 @@ public class MapGenerator : MonoBehaviour
                     }
                     GameObject roomInstance = Instantiate(room.prefab, new Vector3(posX, 0, posZ),
                                                           Quaternion.identity, roomsRoot);
+                    Transform room212ItemSpawn = roomInstance.transform.Find("Random Item Spawn - Broken Grower");
+                    if (room212ItemSpawn != null) room212ItemSpawns.Add(room212ItemSpawn);
                     PrepareWardrobes(roomInstance);
                     BedInteraction[] roomBeds = CollectBedVisualBounds(roomInstance);
                     if (roomBeds.Length > 0) bedRooms.Add(roomBeds);
@@ -1481,7 +1485,41 @@ public class MapGenerator : MonoBehaviour
         for (int i = 0; i < 6; i++)
             power.CreateObject(i, GetRandomSpawnPoint(removePoint: true));
 
-        // 일반 아이템은 아래의 가구 조사 보상으로만 배치한다.
+        // Room 212 keeps one visible pickup in the narrow gap beside the broken grower.
+        if (room212ItemSpawns.Count > 0)
+        {
+            List<GameObject> floorItemPrefabs = ordinaryItemPrefabs.FindAll(prefab =>
+            {
+                PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
+                return item != null && item.itemData != null &&
+                    item.itemData.type != ItemData.ItemType.Resurrection &&
+                    item.itemData.type != ItemData.ItemType.Clue;
+            });
+            if (floorItemPrefabs.Count > 0)
+            {
+                System.Random floorRandom = new System.Random(generationSeed ^ 0x212200);
+                for (int i = 0; i < room212ItemSpawns.Count; i++)
+                {
+                    Vector3 floor = room212ItemSpawns[i].position;
+                    GameObject itemObject = Instantiate(floorItemPrefabs[floorRandom.Next(floorItemPrefabs.Count)],
+                        floor, Quaternion.identity, itemsRoot);
+                    PotionItem pickup = itemObject.GetComponent<PotionItem>();
+                    if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
+                    pickup.itemId = 100 + i; // Field IDs are separate from hidden rewards and power parts.
+                    float visualBottom = float.PositiveInfinity;
+                    foreach (Renderer renderer in itemObject.GetComponentsInChildren<Renderer>(true))
+                        if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                            visualBottom = Mathf.Min(visualBottom, renderer.bounds.min.y);
+                    if (!float.IsPositiveInfinity(visualBottom))
+                        itemObject.transform.position += Vector3.up * (floor.y + 0.02f - visualBottom);
+                    spawnedEntities.Add(itemObject);
+                    spawnedPotions.Add(pickup);
+                }
+            }
+            else Debug.LogWarning("[MapGenerator] No eligible item prefab for Room 212 floor pickup.");
+        }
+
+        // Other ordinary items remain in the searchable furniture below.
 
         for (int i = 0; i < spawnedChairs.Count; i++) spawnedChairs[i].NetworkId = i + 1;
         for (int i = 0; i < spawnedCassettes.Count; i++) spawnedCassettes[i].NetworkId = i + 1;
