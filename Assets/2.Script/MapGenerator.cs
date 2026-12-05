@@ -73,6 +73,7 @@ public class MapGenerator : MonoBehaviour
     private readonly List<CabinetInteraction[]> cabinetRooms = new List<CabinetInteraction[]>();
     private readonly List<Vector3> room212ItemSpawns = new List<Vector3>();
     private readonly HashSet<int> room212BoxSpawnIndices = new HashSet<int>();
+    private readonly List<Transform> room312LowerShelves = new List<Transform>();
     private Transform roomsRoot;
     private Transform wallsRoot;
     private Transform gameplayRoot;
@@ -157,6 +158,7 @@ public class MapGenerator : MonoBehaviour
             cabinetRooms.Clear();
             room212ItemSpawns.Clear();
             room212BoxSpawnIndices.Clear();
+            room312LowerShelves.Clear();
             hasPuzzleRoom = false;
 
             if (!PlaceRooms()) { roomFailures++; continue; }
@@ -582,6 +584,11 @@ public class MapGenerator : MonoBehaviour
                             room212BoxSpawnIndices.Add(room212ItemSpawns.Count);
                             room212ItemSpawns.Add(openBox.TransformPoint(new Vector3(0f, 0.003f, 0f)));
                         }
+                    }
+                    if (room.prefab.name == "Room312 1")
+                    {
+                        Transform lowerShelf = roomInstance.transform.Find("SM_LabBarrels01_4");
+                        if (lowerShelf != null) room312LowerShelves.Add(lowerShelf);
                     }
                     PrepareWardrobes(roomInstance);
                     BedInteraction[] roomBeds = CollectBedVisualBounds(roomInstance);
@@ -1538,6 +1545,55 @@ public class MapGenerator : MonoBehaviour
                 }
             }
             else Debug.LogWarning("[MapGenerator] No eligible item prefab for Room 212 floor pickup.");
+        }
+
+        // A separate seed preserves the existing Room 212 item choices.
+        if (room312LowerShelves.Count > 0)
+        {
+            List<GameObject> shelfItemPrefabs = ordinaryItemPrefabs.FindAll(prefab =>
+            {
+                PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
+                return item != null && item.itemData != null &&
+                    item.itemData.type != ItemData.ItemType.Resurrection &&
+                    item.itemData.type != ItemData.ItemType.Clue;
+            });
+            if (shelfItemPrefabs.Count > 0)
+            {
+                System.Random shelfRandom = new System.Random(generationSeed ^ 0x312101);
+                for (int i = 0; i < room312LowerShelves.Count; i++)
+                {
+                    Transform shelf = room312LowerShelves[i];
+                    float surfaceY = float.NegativeInfinity;
+                    foreach (Renderer renderer in shelf.GetComponentsInChildren<Renderer>(true))
+                        if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                            surfaceY = Mathf.Max(surfaceY, renderer.bounds.max.y);
+                    if (float.IsNegativeInfinity(surfaceY)) continue;
+
+                    Vector3 surface = new Vector3(shelf.position.x, surfaceY, shelf.position.z);
+                    GameObject itemObject = Instantiate(shelfItemPrefabs[shelfRandom.Next(shelfItemPrefabs.Count)],
+                        surface, Quaternion.identity, itemsRoot);
+                    PotionItem pickup = itemObject.GetComponent<PotionItem>();
+                    if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
+                    pickup.itemId = 120 + i;
+                    float visualBottom = float.PositiveInfinity;
+                    foreach (Renderer renderer in itemObject.GetComponentsInChildren<Renderer>(true))
+                        if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                            visualBottom = Mathf.Min(visualBottom, renderer.bounds.min.y);
+                    if (!float.IsPositiveInfinity(visualBottom))
+                        itemObject.transform.position += Vector3.up * (surfaceY + 0.01f - visualBottom);
+
+                    SphereCollider reach = itemObject.AddComponent<SphereCollider>();
+                    reach.isTrigger = true;
+                    reach.center = itemObject.transform.InverseTransformPoint(
+                        surface + Vector3.up * 0.45f + Vector3.back * 0.35f);
+                    Vector3 scale = itemObject.transform.lossyScale;
+                    float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+                    reach.radius = 1.2f / Mathf.Max(0.01f, maxScale);
+                    spawnedEntities.Add(itemObject);
+                    spawnedPotions.Add(pickup);
+                }
+            }
+            else Debug.LogWarning("[MapGenerator] No eligible item prefab for Room 312 lower shelf.");
         }
 
         // Other ordinary items remain in the searchable furniture below.
