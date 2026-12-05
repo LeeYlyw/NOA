@@ -640,6 +640,14 @@ public class MapGenerator : MonoBehaviour
                     foreach (DoorInteraction door in roomInstance.GetComponentsInChildren<DoorInteraction>(true))
                     {
                         door.SetNetworkId(nextDoorId++);
+                        if (room.prefab.name == "Room111" && door.useSlidingDoor && door.rightLeaf == null &&
+                            door.doorHinge != null)
+                        {
+                            Renderer leafVisual = door.doorHinge.GetComponentInChildren<Renderer>(true);
+                            if (leafVisual != null)
+                                door.slideDistance = Mathf.Min(door.slideDistance,
+                                    Mathf.Max(leafVisual.bounds.size.x, leafVisual.bounds.size.z) + 0.1f);
+                        }
                         for (int powerIndex = 0; powerIndex < powerRoomCount; powerIndex++)
                             if (room.prefab.name == "Room111" &&
                                 Vector3.Distance(roomInstance.transform.position, powerRoomCenters[powerIndex]) < 0.1f)

@@ -101,6 +101,14 @@ static bool PowerRestored()
 {
     return !powerQuestEnabled || (breakerRepaired[0] && breakerRepaired[1] && breakerRepaired[2]);
 }
+
+static bool IsLockedPowerRoomDoor(int doorId)
+{
+    if (!powerQuestEnabled) return false;
+    for (int i = 0; i < 3; ++i)
+        if (powerRoomDoorIds[i] == doorId && !breakerRepaired[i]) return true;
+    return false;
+}
 static bool navigationFailed = false;
 static double gateOpeningTime = 0.0;
 static int matchRoles[MaxPlayers + 1] = {-1, -1, -1, -1, -1};
@@ -1712,8 +1720,7 @@ void ProcessClientPacket(
         for (NavigationDoor& door : navigation.doors)
         {
             if (door.id != doorId) continue;
-            for (int i = 0; i < 3; ++i)
-                if (powerQuestEnabled && door.id == powerRoomDoorIds[i] && !breakerRepaired[i]) return;
+            if (IsLockedPowerRoomDoor(door.id)) return;
             if (Distance2D(players[playerId].position, door.position) > 4.5f ||
                 std::fabs(players[playerId].position.y - door.position.y) > 5.0f) return;
             bool wantOpen = !door.open && door.openingUntil == 0.0;
@@ -2322,6 +2329,7 @@ void UpdateMonsterDoorOpenings(MonsterState monsters[], SOCKET clientSocket1,
         for (NavigationDoor& door : navigation.doors)
         {
             if (door.id != monsters[i].pendingDoorId || door.open ||
+                IsLockedPowerRoomDoor(door.id) ||
                 door.openingUntil > 0.0 || now < door.closingUntil) continue;
             door.openingUntil = now + MonsterDoorOpenSeconds;
             door.direction = 1;
