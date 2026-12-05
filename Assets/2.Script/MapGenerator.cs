@@ -1146,9 +1146,11 @@ public class MapGenerator : MonoBehaviour
         List<BarrelInteraction> barrels = new List<BarrelInteraction>();
         foreach (Transform node in room.GetComponentsInChildren<Transform>(true))
         {
-            if (node.name.IndexOf("barrel", System.StringComparison.OrdinalIgnoreCase) < 0 ||
+            // LabBarrels01 is a static shelf/canister set, not a searchable drum.
+            if (!node.name.StartsWith("rusted_red_barrel", System.StringComparison.OrdinalIgnoreCase) ||
                 (node.parent != null &&
                  node.parent.name.IndexOf("barrel", System.StringComparison.OrdinalIgnoreCase) >= 0) ||
+                !node.gameObject.activeInHierarchy ||
                 node.GetComponentInChildren<MeshFilter>(true) == null) continue;
 
             BarrelInteraction interaction = node.GetComponent<BarrelInteraction>();
