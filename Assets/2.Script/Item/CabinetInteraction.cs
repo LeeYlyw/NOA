@@ -33,6 +33,9 @@ public class CabinetInteraction : MonoBehaviour
     private Quaternion secondRightClosedRotation = Quaternion.identity;
     private bool isOpen;
     private bool openedOnce;
+    private AudioSource wardrobeAudio;
+    private AudioClip wardrobeOpenSound;
+    private AudioClip wardrobeCloseSound;
     private string feedback;
     private float feedbackUntil;
 
@@ -80,6 +83,15 @@ public class CabinetInteraction : MonoBehaviour
             (leftHinge.localPosition.x + rightHinge.localPosition.x) * 0.5f - 0.10f,
             1.15f, leftHinge.localPosition.z - 0.29f);
         openAngle = 95f;
+        wardrobeOpenSound = Resources.Load<AudioClip>("Audio/Props/WardrobeOpen");
+        wardrobeCloseSound = Resources.Load<AudioClip>("Audio/Props/WardrobeClose");
+        wardrobeAudio = GetComponent<AudioSource>();
+        if (wardrobeAudio == null) wardrobeAudio = gameObject.AddComponent<AudioSource>();
+        wardrobeAudio.playOnAwake = false;
+        wardrobeAudio.spatialBlend = 1f;
+        wardrobeAudio.minDistance = 2f;
+        wardrobeAudio.maxDistance = 12f;
+        wardrobeAudio.dopplerLevel = 0f;
     }
 
     private Transform CreateHinge(Transform[] doors, bool left, bool startsOpen = false)
@@ -157,17 +169,21 @@ public class CabinetInteraction : MonoBehaviour
         ApplyServerState(!isOpen);
     }
 
-    public void ApplyServerState(bool opening)
+    public void ApplyServerState(bool opening, bool restoring = false)
     {
+        bool changed = isOpen != opening;
         isOpen = opening;
         closestFrame = -1;
         if (doorMotion != null) StopCoroutine(doorMotion);
         if (!isOpen && reward != null && (rewardItem == null || !rewardItem.IsPicked))
             reward.SetActive(false);
-        doorMotion = StartCoroutine(AnimateDoors(isOpen));
+        bool playSound = IsWardrobe && changed && !restoring;
+        if (playSound && opening && wardrobeOpenSound != null)
+            wardrobeAudio.PlayOneShot(wardrobeOpenSound, 0.65f);
+        doorMotion = StartCoroutine(AnimateDoors(isOpen, playSound));
     }
 
-    private IEnumerator AnimateDoors(bool opening)
+    private IEnumerator AnimateDoors(bool opening, bool playSound)
     {
         Quaternion leftStart = leftHinge != null ? leftHinge.localRotation : Quaternion.identity;
         Quaternion rightStart = rightHinge != null ? rightHinge.localRotation : Quaternion.identity;
@@ -197,7 +213,12 @@ public class CabinetInteraction : MonoBehaviour
         if (secondLeftHinge != null) secondLeftHinge.localRotation = secondLeftTarget;
         if (secondRightHinge != null) secondRightHinge.localRotation = secondRightTarget;
         doorMotion = null;
-        if (!opening) yield break;
+        if (!opening)
+        {
+            if (playSound && wardrobeCloseSound != null)
+                wardrobeAudio.PlayOneShot(wardrobeCloseSound, 0.65f);
+            yield break;
+        }
 
         if (reward != null && (rewardItem == null || !rewardItem.IsPicked))
             reward.SetActive(true);
