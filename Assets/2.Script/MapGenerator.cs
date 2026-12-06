@@ -2135,8 +2135,10 @@ public class MapGenerator : MonoBehaviour
         CharacterController capsule = player.GetComponent<CharacterController>();
         if (capsule == null) return;
 
-        // Imported variants have 3m+ rendered bodies. Reducing only their
-        // capsule lets the visible character pass through low ceilings.
+        // Match the imported 3m+ characters to the room scale while keeping
+        // their visible body inside the collision capsule.
+        const float targetVisualHeight = 3.2f;
+        const float targetCapsuleHeight = 3.25f;
         float visualBottom = float.PositiveInfinity;
         float visualTop = float.NegativeInfinity;
         foreach (Renderer renderer in player.GetComponentsInChildren<Renderer>(true))
@@ -2146,9 +2148,10 @@ public class MapGenerator : MonoBehaviour
             visualTop = Mathf.Max(visualTop, renderer.bounds.max.y);
         }
         float visualHeight = visualTop - visualBottom;
-        bool oversizedVisual = visualHeight > 2.5f && !float.IsInfinity(visualHeight);
+        bool oversizedVisual = visualHeight > targetVisualHeight + 0.05f &&
+            !float.IsInfinity(visualHeight);
         if (oversizedVisual)
-            player.transform.localScale *= 1.95f / visualHeight;
+            player.transform.localScale *= targetVisualHeight / visualHeight;
 
         // A centered capsule starts below the floor. Keep the physical body
         // close to the resized visible body for every imported variant.
@@ -2156,10 +2159,10 @@ public class MapGenerator : MonoBehaviour
         Vector3 scale = player.transform.lossyScale;
         float heightScale = Mathf.Max(0.01f, Mathf.Abs(scale.y));
         float widthScale = Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z)));
-        bool oversizedCapsule = capsule.height * heightScale > 2.5f;
+        bool oversizedCapsule = capsule.height * heightScale > targetCapsuleHeight + 0.05f;
         if (centeredAtOrigin || oversizedCapsule || oversizedVisual)
         {
-            capsule.height = 2f / heightScale;
+            capsule.height = targetCapsuleHeight / heightScale;
             capsule.radius = Mathf.Min(0.5f / widthScale, capsule.height * 0.45f);
             capsule.center = Vector3.up * (capsule.height * 0.5f);
         }
@@ -2172,7 +2175,7 @@ public class MapGenerator : MonoBehaviour
             if (view != null)
             {
                 Vector3 cameraPosition = view.transform.position;
-                cameraPosition.y = player.transform.position.y + 1.65f;
+                cameraPosition.y = player.transform.position.y + 2.8f;
                 view.transform.position = cameraPosition;
             }
         }
