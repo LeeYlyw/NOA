@@ -1843,13 +1843,18 @@ public class MapGenerator : MonoBehaviour
                         surface.y + 0.015f - visualBounds.min.y,
                         surface.z - visualBounds.center.z);
 
+                    // The item is high above the player. Use a reachable point
+                    // on the floor side of the shelf for both prompt and server range.
+                    Vector3 interactionPosition = new Vector3(
+                        surface.x, bookshelf.position.y + 1.1f, surface.z) -
+                        bookshelf.forward * 0.9f;
+                    pickup.SetInteractionPosition(interactionPosition);
                     SphereCollider reach = itemObject.AddComponent<SphereCollider>();
                     reach.isTrigger = true;
-                    reach.center = itemObject.transform.InverseTransformPoint(
-                        surface - bookshelf.forward * 0.7f + Vector3.down * 2.0f);
+                    reach.center = itemObject.transform.InverseTransformPoint(interactionPosition);
                     Vector3 scale = itemObject.transform.lossyScale;
                     float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
-                    reach.radius = 1.55f / Mathf.Max(0.01f, maxScale);
+                    reach.radius = 1.3f / Mathf.Max(0.01f, maxScale);
                     spawnedEntities.Add(itemObject);
                     spawnedPotions.Add(pickup);
                 }

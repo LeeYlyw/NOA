@@ -463,7 +463,7 @@ public class NetworkClient : MonoBehaviour
             foreach (PotionItem item in potionItems)
             {
                 if (item == null || item.itemData == null || item.itemId <= 0) continue;
-                Vector3 position = item.transform.position;
+                Vector3 position = item.ServerPickupPosition;
                 string itemPacket = string.Format(CultureInfo.InvariantCulture,
                     "C_NAV_ITEM|{0}|{1}|{2}|{3:F2}|{4:F2}|{5:F2}\n",
                     playerId, item.itemId, item.itemData.type,

@@ -12,10 +12,19 @@ public class PotionItem : MonoBehaviour
     private float nextPickupAttemptAt;
     private PlayerController nearbyLocalPlayer;
     private float lastContactAt = -100f;
+    private bool hasInteractionPosition;
+    private Vector3 interactionPosition;
 
     [Header("Item Data")]
     public ItemData itemData;
     public PlayerController NearbyLocalPlayer => nearbyLocalPlayer;
+    public Vector3 ServerPickupPosition => hasInteractionPosition ? interactionPosition : transform.position;
+
+    public void SetInteractionPosition(Vector3 position)
+    {
+        interactionPosition = position;
+        hasInteractionPosition = true;
+    }
 
     private void Awake()
     {
