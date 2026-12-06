@@ -80,7 +80,7 @@ public class CabinetInteraction : MonoBehaviour
         rewardPoint = new GameObject("Left wardrobe reward point").transform;
         rewardPoint.SetParent(transform, false);
         rewardPoint.localPosition = new Vector3(
-            (leftHinge.localPosition.x + rightHinge.localPosition.x) * 0.5f - 0.10f,
+            (leftHinge.localPosition.x + rightHinge.localPosition.x) * 0.5f - 0.15f,
             1.15f, leftHinge.localPosition.z - 0.29f);
         openAngle = 95f;
         wardrobeOpenSound = Resources.Load<AudioClip>("Audio/Props/WardrobeOpen");
