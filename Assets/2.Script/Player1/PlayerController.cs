@@ -243,7 +243,29 @@ public class PlayerController : MonoBehaviour
 
         //  [수정] 수평 이동 속도와 중력/점프 속도를 합쳐서 프레임당 딱 한 번만 Move를 실행합니다.
         Vector3 finalMove = horizontalMove + velocity;
-        controller.Move(finalMove * Time.deltaTime);
+        Vector3 displacement = finalMove * Time.deltaTime;
+        if (displacement.y > 0f)
+        {
+            // A one-sided horizontal MeshCollider can be crossed from below.
+            // Its upward-facing surface is still raycastable from above.
+            float headY = controller.bounds.max.y;
+            Vector3 rayOrigin = new Vector3(transform.position.x,
+                headY + displacement.y + 0.05f, transform.position.z);
+            float rayLength = displacement.y + 0.08f;
+            foreach (RaycastHit hit in Physics.RaycastAll(rayOrigin, Vector3.down, rayLength,
+                         ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.transform.IsChildOf(transform) || hit.normal.y < 0.7f ||
+                    hit.point.y < headY - 0.02f) continue;
+                displacement.y = Mathf.Min(displacement.y,
+                    Mathf.Max(0f, hit.point.y - headY - 0.02f));
+            }
+            if (displacement.y < finalMove.y * Time.deltaTime - 0.001f)
+                velocity.y = 0f;
+        }
+        CollisionFlags collisions = controller.Move(displacement);
+        if ((collisions & CollisionFlags.Above) != 0 && velocity.y > 0f)
+            velocity.y = 0f;
     }
 
     void HandleCrouch()

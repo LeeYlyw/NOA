@@ -2105,14 +2105,29 @@ public class MapGenerator : MonoBehaviour
         CharacterController capsule = player.GetComponent<CharacterController>();
         if (capsule == null) return;
 
-        // Imported variants use a scaled root. A centered capsule starts below
-        // the floor; the medic's 2m local capsule also becomes over 3m tall.
+        // Imported variants have 3m+ rendered bodies. Reducing only their
+        // capsule lets the visible character pass through low ceilings.
+        float visualBottom = float.PositiveInfinity;
+        float visualTop = float.NegativeInfinity;
+        foreach (Renderer renderer in player.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+            visualBottom = Mathf.Min(visualBottom, renderer.bounds.min.y);
+            visualTop = Mathf.Max(visualTop, renderer.bounds.max.y);
+        }
+        float visualHeight = visualTop - visualBottom;
+        bool oversizedVisual = visualHeight > 2.5f && !float.IsInfinity(visualHeight);
+        if (oversizedVisual)
+            player.transform.localScale *= 1.95f / visualHeight;
+
+        // A centered capsule starts below the floor. Keep the physical body
+        // close to the resized visible body for every imported variant.
         bool centeredAtOrigin = Mathf.Abs(capsule.center.y) < 0.1f;
         Vector3 scale = player.transform.lossyScale;
         float heightScale = Mathf.Max(0.01f, Mathf.Abs(scale.y));
         float widthScale = Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z)));
         bool oversizedCapsule = capsule.height * heightScale > 2.5f;
-        if (centeredAtOrigin || oversizedCapsule)
+        if (centeredAtOrigin || oversizedCapsule || oversizedVisual)
         {
             capsule.height = 2f / heightScale;
             capsule.radius = Mathf.Min(0.5f / widthScale, capsule.height * 0.45f);
@@ -2121,7 +2136,7 @@ public class MapGenerator : MonoBehaviour
 
         if (NavMesh.SamplePosition(spawnPoint, out NavMeshHit floor, 2f, NavMesh.AllAreas))
             player.transform.position = floor.position;
-        if (centeredAtOrigin)
+        if (centeredAtOrigin || oversizedVisual)
         {
             Camera view = player.GetComponentInChildren<Camera>(true);
             if (view != null)
