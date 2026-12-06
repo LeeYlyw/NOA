@@ -119,7 +119,7 @@ public class DoorInteraction : MonoBehaviour
     public bool WaitForOfflineDoor()
     {
         NetworkClient network = NetworkClient.Instance;
-        if (network == null || !network.offlineMode || doorHinge == null) return false;
+        if (network == null || !network.offlineMode || doorHinge == null || IsPowerLocked) return false;
         if (doorCoroutine != null) return true;
         if (isOpen) return false;
         ApplyServerState(true, 1, 0.5f);
@@ -128,7 +128,9 @@ public class DoorInteraction : MonoBehaviour
 
     public void ApplyServerState(bool open, int direction, float animationSpeed = -1f)
     {
-        if (doorHinge == null || isOpen == open) return;
+        NetworkClient network = NetworkClient.Instance;
+        if (doorHinge == null || isOpen == open ||
+            (open && IsPowerLocked && (network == null || network.offlineMode))) return;
         isOpen = open;
         if (doorCoroutine != null) StopCoroutine(doorCoroutine);
         if (isOpen && openSound != null && audioSource != null)
