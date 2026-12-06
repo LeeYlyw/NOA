@@ -1782,7 +1782,7 @@ public class MapGenerator : MonoBehaviour
             else Debug.LogWarning("[MapGenerator] No eligible item prefab for Room 312 capsule.");
         }
 
-        // The center opening of the Room 313 bookshelf has its own lower shelf.
+        // Place the Room 313 pickup on the top shelf above the chair.
         if (room313Bookshelves.Count > 0)
         {
             List<GameObject> bookshelfItems = ordinaryItemPrefabs.FindAll(prefab =>
@@ -1799,9 +1799,8 @@ public class MapGenerator : MonoBehaviour
                 {
                     MeshCollider body = room313Bookshelves[i];
                     Transform bookshelf = body.transform;
-                    // Keep the pickup inside the middle cubby, close enough to
-                    // the open front to be visible from the room.
-                    Vector3 inside = bookshelf.TransformPoint(new Vector3(0.53f, 0.9f, -0.11f));
+                    // Raycast onto the upper shelf, just behind its front lip.
+                    Vector3 inside = bookshelf.TransformPoint(new Vector3(-0.10f, 2.2f, -0.11f));
                     if (!body.Raycast(new Ray(inside, Vector3.down), out RaycastHit shelfHit, 1.5f))
                     {
                         Debug.LogWarning("[MapGenerator] Room 313 bookshelf shelf surface was not found.");
@@ -1847,10 +1846,10 @@ public class MapGenerator : MonoBehaviour
                     SphereCollider reach = itemObject.AddComponent<SphereCollider>();
                     reach.isTrigger = true;
                     reach.center = itemObject.transform.InverseTransformPoint(
-                        surface - bookshelf.forward * 0.5f + Vector3.up * 0.45f);
+                        surface - bookshelf.forward * 0.7f + Vector3.down * 2.0f);
                     Vector3 scale = itemObject.transform.lossyScale;
                     float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
-                    reach.radius = 1.2f / Mathf.Max(0.01f, maxScale);
+                    reach.radius = 1.55f / Mathf.Max(0.01f, maxScale);
                     spawnedEntities.Add(itemObject);
                     spawnedPotions.Add(pickup);
                 }
