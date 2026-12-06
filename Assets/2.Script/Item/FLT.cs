@@ -1,31 +1,134 @@
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 public class FLT : MonoBehaviour
 {
     public GameObject flashlight;
+    [Header("Flashlight look")]
+    [SerializeField] private float beamRange = 19f;
+    [SerializeField] private float beamIntensity = 85f;
+    [SerializeField] private float outerAngle = 58f;
+    [SerializeField] private float innerAngle = 32f;
+
     private PlayerController player;
+    private UniversalAdditionalCameraData cameraData;
+    private bool originalPostProcessing;
+    private VolumeProfile screenProfile;
+    private static Texture2D softCookie;
 
     void Awake()
     {
         player = GetComponentInParent<PlayerController>();
-        if (flashlight != null && flashlight != gameObject) return;
-        foreach (Light light in GetComponentsInChildren<Light>(true))
+        if (flashlight == null || flashlight == gameObject)
         {
-            if (light.name != "Flashlight") continue;
-            flashlight = light.gameObject;
-            break;
+            foreach (Light light in GetComponentsInChildren<Light>(true))
+            {
+                if (light.name != "Flashlight") continue;
+                flashlight = light.gameObject;
+                break;
+            }
         }
+        if (flashlight == null) return;
+
+        Camera view = player != null ? player.GetComponentInChildren<Camera>(true) : null;
+        if (view != null)
+        {
+            cameraData = view.GetComponent<UniversalAdditionalCameraData>();
+            if (cameraData != null) originalPostProcessing = cameraData.renderPostProcessing;
+            flashlight.transform.SetParent(view.transform, false);
+            flashlight.transform.localPosition = new Vector3(0.18f, -0.14f, 0.24f);
+            flashlight.transform.localRotation = Quaternion.Euler(-2f, 4f, 0f);
+        }
+
+        Light beam = flashlight.GetComponent<Light>();
+        if (beam != null)
+        {
+            beam.type = LightType.Spot;
+            beam.color = new Color(1f, 0.91f, 0.79f);
+            beam.intensity = beamIntensity;
+            beam.range = beamRange;
+            beam.spotAngle = outerAngle;
+            beam.innerSpotAngle = innerAngle;
+            beam.shadows = LightShadows.Soft;
+            beam.shadowStrength = 0.65f;
+            beam.cookie = GetSoftCookie();
+        }
+
+        GameObject moodObject = new GameObject("Flashlight screen mood");
+        moodObject.transform.SetParent(flashlight.transform, false);
+        Volume mood = moodObject.AddComponent<Volume>();
+        mood.isGlobal = true;
+        mood.priority = 30f;
+        screenProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+        screenProfile.hideFlags = HideFlags.DontSave;
+        Vignette vignette = screenProfile.Add<Vignette>(true);
+        vignette.color.Override(Color.black);
+        vignette.intensity.Override(0.23f);
+        vignette.smoothness.Override(0.48f);
+        Bloom bloom = screenProfile.Add<Bloom>(true);
+        bloom.threshold.Override(0.8f);
+        bloom.intensity.Override(0.18f);
+        ColorAdjustments color = screenProfile.Add<ColorAdjustments>(true);
+        color.saturation.Override(-10f);
+        color.contrast.Override(7f);
+        mood.sharedProfile = screenProfile;
     }
 
     void Start()
     {
         if (flashlight != null) flashlight.SetActive(false);
+        if (cameraData != null) cameraData.renderPostProcessing = originalPostProcessing;
     }
 
     void Update()
     {
         if (player != null && !player.isLocalPlayer) return;
         if (Input.GetKeyDown(KeyCode.U) && flashlight != null)
-            flashlight.SetActive(!flashlight.activeSelf);
+        {
+            bool turnOn = !flashlight.activeSelf;
+            flashlight.SetActive(turnOn);
+            if (cameraData != null)
+                cameraData.renderPostProcessing = turnOn || originalPostProcessing;
+        }
+    }
+
+    void OnDisable()
+    {
+        if (cameraData != null) cameraData.renderPostProcessing = originalPostProcessing;
+    }
+
+    void OnDestroy()
+    {
+        if (screenProfile == null) return;
+        if (Application.isPlaying) Destroy(screenProfile);
+        else DestroyImmediate(screenProfile);
+    }
+
+    private static Texture2D GetSoftCookie()
+    {
+        if (softCookie != null) return softCookie;
+        const int size = 128;
+        softCookie = new Texture2D(size, size, TextureFormat.RGB24, false, true);
+        softCookie.name = "Soft flashlight edge";
+        softCookie.wrapMode = TextureWrapMode.Clamp;
+        softCookie.filterMode = FilterMode.Bilinear;
+        softCookie.hideFlags = HideFlags.HideAndDontSave;
+        Color[] pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x + 0.5f - size * 0.5f) / (size * 0.5f);
+                float dy = (y + 0.5f - size * 0.5f) / (size * 0.5f);
+                float radius = Mathf.Sqrt(dx * dx + dy * dy);
+                float fade = Mathf.InverseLerp(0.28f, 1f, radius);
+                float brightness = 1f - Mathf.SmoothStep(0f, 1f, fade);
+                pixels[y * size + x] = new Color(brightness, brightness, brightness, 1f);
+            }
+        }
+        softCookie.SetPixels(pixels);
+        softCookie.Apply(false, true);
+        return softCookie;
     }
 }
