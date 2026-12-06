@@ -1799,7 +1799,9 @@ public class MapGenerator : MonoBehaviour
                 {
                     MeshCollider body = room313Bookshelves[i];
                     Transform bookshelf = body.transform;
-                    Vector3 inside = bookshelf.TransformPoint(new Vector3(0.53f, 0.9f, 0f));
+                    // Keep the pickup inside the middle cubby, close enough to
+                    // the open front to be visible from the room.
+                    Vector3 inside = bookshelf.TransformPoint(new Vector3(0.53f, 0.9f, -0.11f));
                     if (!body.Raycast(new Ray(inside, Vector3.down), out RaycastHit shelfHit, 1.5f))
                     {
                         Debug.LogWarning("[MapGenerator] Room 313 bookshelf shelf surface was not found.");
@@ -1811,12 +1813,36 @@ public class MapGenerator : MonoBehaviour
                     PotionItem pickup = itemObject.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
                     pickup.itemId = 122 + i;
-                    float visualBottom = float.PositiveInfinity;
+                    Bounds visualBounds = default;
+                    bool hasVisual = false;
                     foreach (Renderer renderer in itemObject.GetComponentsInChildren<Renderer>(true))
                         if (renderer.enabled && renderer.gameObject.activeInHierarchy)
-                            visualBottom = Mathf.Min(visualBottom, renderer.bounds.min.y);
-                    if (!float.IsPositiveInfinity(visualBottom))
-                        itemObject.transform.position += Vector3.up * (surface.y + 0.01f - visualBottom);
+                        {
+                            if (!hasVisual) { visualBounds = renderer.bounds; hasVisual = true; }
+                            else visualBounds.Encapsulate(renderer.bounds);
+                        }
+                    if (!hasVisual)
+                    {
+                        Debug.LogWarning("[MapGenerator] Room 313 bookshelf item has no visible model.");
+                        DisposeGeneratedObject(itemObject);
+                        continue;
+                    }
+                    float longestSide = Mathf.Max(visualBounds.size.x,
+                        visualBounds.size.y, visualBounds.size.z);
+                    if (longestSide > 0.001f)
+                        itemObject.transform.localScale *= 0.9f / longestSide;
+
+                    hasVisual = false;
+                    foreach (Renderer renderer in itemObject.GetComponentsInChildren<Renderer>(true))
+                        if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                        {
+                            if (!hasVisual) { visualBounds = renderer.bounds; hasVisual = true; }
+                            else visualBounds.Encapsulate(renderer.bounds);
+                        }
+                    itemObject.transform.position += new Vector3(
+                        surface.x - visualBounds.center.x,
+                        surface.y + 0.015f - visualBounds.min.y,
+                        surface.z - visualBounds.center.z);
 
                     SphereCollider reach = itemObject.AddComponent<SphereCollider>();
                     reach.isTrigger = true;
