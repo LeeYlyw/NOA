@@ -103,7 +103,8 @@ public class PowerRestoration : MonoBehaviour
         if (!isFuse) root.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
         GameplayItemVisuals catalog = GameplayItemVisuals.Instance;
         GameObject prefab = catalog == null ? null : isFuse ? catalog.fuse : catalog.breaker;
-        if (GameplayItemVisualBuilder.Attach(prefab, root.transform, isFuse ? 0.42f : 1.1f) == null)
+        GameObject visual = GameplayItemVisualBuilder.Attach(prefab, root.transform, isFuse ? 0.42f : 1.1f);
+        if (visual == null)
         {
             GameObject fallback = GameObject.CreatePrimitive(PrimitiveType.Cube);
             fallback.transform.SetParent(root.transform, false);
@@ -111,6 +112,18 @@ public class PowerRestoration : MonoBehaviour
                 new Vector3(0.8f, 1.2f, 0.35f);
             Destroy(fallback.GetComponent<Collider>());
             fallback.GetComponent<Renderer>().material.color = isFuse ? Color.yellow : Color.red;
+        }
+        if (!isFuse)
+        {
+            Renderer[] cabinetRenderers = root.GetComponentsInChildren<Renderer>(true);
+            if (cabinetRenderers.Length > 0)
+            {
+                Bounds cabinetBounds = cabinetRenderers[0].bounds;
+                for (int i = 1; i < cabinetRenderers.Length; i++) cabinetBounds.Encapsulate(cabinetRenderers[i].bounds);
+                // The given X is the outer wall face. Set the cabinet's rear edge
+                // against it, regardless of the imported model's depth.
+                root.transform.position += Vector3.right * (position.x + 0.02f - cabinetBounds.min.x);
+            }
         }
         if (!isFuse)
         {

@@ -89,7 +89,6 @@ public class MapGenerator : MonoBehaviour
     private readonly Vector3[] powerRoomCenters = new Vector3[3];
     private readonly Vector3[] powerRoomBreakerPositions = new Vector3[3];
     private readonly float[] powerRoomDoorOuterX = new float[3];
-    private readonly Bounds[] powerRoomDoorBounds = new Bounds[3];
     private int powerRoomCount;
     private AudioSource mapAmbience;
 
@@ -500,17 +499,9 @@ public class MapGenerator : MonoBehaviour
         NavMeshPath path = new NavMeshPath();
         for (int i = 0; i < powerRoomCount; i++)
         {
-            Vector3 left = powerRoomBreakerPositions[i];
-            Vector3 right = new Vector3(powerRoomDoorOuterX[i] + 0.17f, 0f,
-                powerRoomDoorBounds[i].max.z + 0.55f);
-            if (BreakerPositionReachable(left, powerRoomDoorOuterX[i], origin.position, path)) continue;
-            if (powerRoomDoorBounds[i].size != Vector3.zero &&
-                BreakerPositionReachable(right, powerRoomDoorOuterX[i], origin.position, path))
-            {
-                powerRoomBreakerPositions[i] = right;
-                continue;
-            }
-            Debug.LogWarning($"[MapGenerator] Breaker {i + 1} is not reachable beside Room111 door at {left}.");
+            Vector3 wallPosition = powerRoomBreakerPositions[i];
+            if (BreakerPositionReachable(wallPosition, powerRoomDoorOuterX[i], origin.position, path)) continue;
+            Debug.LogWarning($"[MapGenerator] Breaker {i + 1} is not reachable on the wall beside Room111 door at {wallPosition}.");
             return false;
         }
         return true;
@@ -518,9 +509,10 @@ public class MapGenerator : MonoBehaviour
 
     static bool BreakerPositionReachable(Vector3 position, float doorOuterX, Vector3 origin, NavMeshPath path)
     {
-        return NavMesh.SamplePosition(position, out NavMeshHit access, 1.2f, NavMesh.AllAreas) &&
-            Vector3.Distance(position, access.position) <= 1.2f &&
-            access.position.x > doorOuterX &&
+        Vector3 corridorApproach = position + Vector3.right * 0.8f;
+        return NavMesh.SamplePosition(corridorApproach, out NavMeshHit access, 1.2f, NavMesh.AllAreas) &&
+            Vector3.Distance(corridorApproach, access.position) <= 1.2f &&
+            access.position.x > doorOuterX + 0.2f &&
             NavMesh.CalculatePath(origin, access.position, NavMesh.AllAreas, path) &&
             path.status == NavMeshPathStatus.PathComplete;
     }
@@ -692,12 +684,8 @@ public class MapGenerator : MonoBehaviour
                                 Vector3.Distance(roomInstance.transform.position, powerRoomCenters[powerIndex]) < 0.1f)
                             {
                                 door.RequiredBreakerIndex = powerIndex;
-                                powerRoomBreakerPositions[powerIndex] = BreakerBesideRoom111Door(door);
-                                Renderer leaf = door.doorHinge != null ?
-                                    door.doorHinge.GetComponentInChildren<Renderer>(true) : null;
-                                powerRoomDoorOuterX[powerIndex] = leaf != null ?
-                                    leaf.bounds.max.x : door.GetNetworkAnchor().x;
-                                powerRoomDoorBounds[powerIndex] = leaf != null ? leaf.bounds : new Bounds();
+                                powerRoomBreakerPositions[powerIndex] = BreakerBesideRoom111Door(door, roomInstance.transform.position.x + tileSize * 0.5f);
+                                powerRoomDoorOuterX[powerIndex] = roomInstance.transform.position.x + tileSize * 0.5f;
                             }
                         spawnedDoors.Add(door);
                     }
@@ -719,15 +707,15 @@ public class MapGenerator : MonoBehaviour
         return roomDoors.Count > 0;
     }
 
-    static Vector3 BreakerBesideRoom111Door(DoorInteraction door)
+    static Vector3 BreakerBesideRoom111Door(DoorInteraction door, float wallFaceX)
     {
-        // Room111's door is on its +X wall. Mount the cabinet against that wall
-        // on the corridor side, just beyond the sliding leaf's Z edge.
+        // Room111's door is on the +X wall. The solid wall beside its upper Z edge
+        // is the cabinet location marked next to the door in the room prefab.
         Renderer leaf = door.doorHinge != null ? door.doorHinge.GetComponentInChildren<Renderer>(true) : null;
         Vector3 anchor = door.GetNetworkAnchor();
         return leaf != null
-            ? new Vector3(leaf.bounds.max.x + 0.17f, 0f, leaf.bounds.min.z - 0.55f)
-            : new Vector3(anchor.x + 0.17f, 0f, anchor.z - 3.5f);
+            ? new Vector3(wallFaceX, 0f, leaf.bounds.max.z + 1.35f)
+            : new Vector3(wallFaceX, 0f, anchor.z + 2.5f);
     }
 
     bool IsAreaClear(int startX, int startZ, int sizeX, int sizeZ)
