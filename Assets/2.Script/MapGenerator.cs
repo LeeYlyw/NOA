@@ -48,7 +48,7 @@ public class MapGenerator : MonoBehaviour
     [Range(1, 50)] public int maxGenerationAttempts = 12;
 
     [Header("복도 랜덤 소품")]
-    [Min(0)] public int corridorPropCount = 12;
+    [Min(0)] public int corridorPropCount = 36;
     public GameObject[] corridorPropPrefabs;
     [Min(0f)] public float corridorPropWallClearance = 0.5f;
 
@@ -204,6 +204,7 @@ public class MapGenerator : MonoBehaviour
                 }
                 ValidateDecoratedNavigation();
             }
+            Debug.Log($"[MapGenerator] Corridor props: {corridorProps?.childCount ?? 0}/{corridorPropCount} active after navigation checks (seed {selectedSeed}).");
             // Reserve two player locations and two genuinely clear monster
             // locations before accepting a layout. Never fall back into a wall.
             int clearMonster1Points = 0;
