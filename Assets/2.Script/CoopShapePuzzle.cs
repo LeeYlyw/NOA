@@ -29,9 +29,6 @@ public class CoopShapePuzzle : MonoBehaviour
     readonly Text[] choiceDescriptions = new Text[4];
     Vector3 firstPad;
     Vector3 secondPad;
-    Transform roomGate;
-    NavMeshObstacle gateObstacle;
-    Vector3 closedGatePosition;
     GameObject lockedClue;
     bool configured;
     float nextPadReportAt;
@@ -80,21 +77,6 @@ public class CoopShapePuzzle : MonoBehaviour
         CreatePad("Blue description pad", firstPad, new Color(0.1f, 0.7f, 1f));
         CreatePad("Orange selection pad", secondPad, new Color(1f, 0.45f, 0.08f));
 
-        // Room111 has an open south side. Seal it until the server solves the puzzle.
-        GameObject gate = CreatePrimitive("Sigil locked room gate", PrimitiveType.Cube,
-            roomCenter + Vector3.back * (tileSize * 0.5f) + Vector3.up * 2f,
-            new Vector3(tileSize - 0.4f, 4f, 0.35f), new Color(0.8f, 0.13f, 0.17f));
-        gate.transform.SetParent(transform);
-        gate.AddComponent<BoxCollider>();
-        // The gate is created after the runtime NavMesh is built. Carve its closed
-        // footprint so agents cannot plan through it until the puzzle is solved.
-        gateObstacle = gate.AddComponent<NavMeshObstacle>();
-        gateObstacle.shape = NavMeshObstacleShape.Box;
-        gateObstacle.size = Vector3.one;
-        gateObstacle.carving = true;
-        gateObstacle.carveOnlyStationary = false;
-        roomGate = gate.transform;
-        closedGatePosition = roomGate.position;
         for (int stage = 1; stage <= 3; stage++)
             for (int id = 0; id < 48; id++)
                 shapeImages[(stage - 1) * 48 + id] = MakeShapeImage(id, stage);
@@ -164,18 +146,6 @@ public class CoopShapePuzzle : MonoBehaviour
         UpdatePuzzlePanel(network);
         if (!configured || network == null || (!network.offlineMode && (!network.IsConnected || !network.GameStarted)) ||
             !network.HasAssignedPlayerId || network.localPlayerTransform == null) return;
-
-        if (solved)
-        {
-            if (roomGate != null)
-            {
-                roomGate.position = Vector3.MoveTowards(roomGate.position,
-                    closedGatePosition + Vector3.down * 4.2f, Time.deltaTime * 4f);
-                if (gateObstacle != null && roomGate.position.y <= closedGatePosition.y - 4f)
-                    gateObstacle.enabled = false;
-            }
-            return;
-        }
 
         if (solved) return;
         Vector3 player = network.localPlayerTransform.position;

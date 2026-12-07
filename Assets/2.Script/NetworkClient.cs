@@ -445,6 +445,7 @@ public class NetworkClient : MonoBehaviour
                 string doorPacket = string.Format(CultureInfo.InvariantCulture,
                     "C_NAV_DOOR|{0}|{1}|{2:F2}|{3:F2}|{4:F2}|{5}\n",
                     playerId, door.NetworkId, anchor.x, anchor.y, anchor.z,
+                    door.RequiresPuzzleCompletion ? 4 :
                     door.RequiredBreakerIndex >= 0 ? door.RequiredBreakerIndex + 1 : 0);
                 SendMessageToServer(doorPacket, "Navigation door upload failed");
             }

@@ -671,6 +671,9 @@ public class MapGenerator : MonoBehaviour
                     foreach (DoorInteraction door in roomInstance.GetComponentsInChildren<DoorInteraction>(true))
                     {
                         door.SetNetworkId(nextDoorId++);
+                        if (room.prefab.name == "Room111" && hasPuzzleRoom &&
+                            Vector3.Distance(roomInstance.transform.position, puzzleRoomCenter) < 0.1f)
+                            door.RequiresPuzzleCompletion = true;
                         if (room.prefab.name == "Room111" && door.useSlidingDoor && door.rightLeaf == null &&
                             door.doorHinge != null)
                         {
