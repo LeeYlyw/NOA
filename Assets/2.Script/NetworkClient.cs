@@ -619,7 +619,7 @@ public class NetworkClient : MonoBehaviour
                 if (item.itemData != null && item.itemData.type == ItemData.ItemType.Clue && ClueManager.instance != null)
                 {
                     ClueManager.instance.RecordClue(itemId);
-                    ClueManager.instance.AddClue();
+                    if (itemId <= 4) ClueManager.instance.AddClue();
                     ClueManager.instance.ShowCluePickupNotice(itemId, 1, ClueManager.instance.clueCount);
                 }
                 return;

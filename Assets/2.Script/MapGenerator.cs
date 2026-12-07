@@ -1636,6 +1636,29 @@ public class MapGenerator : MonoBehaviour
         spawnedPotions.Add(lockedClue);
         puzzle.GetComponent<CoopShapePuzzle>().SetLockedClue(lockedClue.gameObject);
 
+        // Two optional records appear in separated corridor cells. The four
+        // mission clues and the exit requirement remain unchanged.
+        List<Vector3> corridorClueCandidates = new List<Vector3>(corridorMonsterSpawns);
+        Vector3 firstOptionalClue = Vector3.zero;
+        for (int id = 5; id <= 6; id++)
+        {
+            List<Vector3> preferred = corridorClueCandidates.FindAll(point =>
+                Vector3.Distance(point, p1Pos) >= tileSize * 1.5f &&
+                Vector3.Distance(point, p2Pos) >= tileSize * 1.5f &&
+                (id == 5 || Vector3.Distance(point, firstOptionalClue) >= tileSize * 2f));
+            if (preferred.Count == 0)
+                preferred = corridorClueCandidates.FindAll(point =>
+                    id == 5 || Vector3.Distance(point, firstOptionalClue) > .1f);
+            if (preferred.Count == 0) return false;
+            Vector3 corridorPoint = preferred[Random.Range(0, preferred.Count)];
+            if (id == 5) firstOptionalClue = corridorPoint;
+            corridorClueCandidates.Remove(corridorPoint);
+            PotionItem optionalClue = CreateCluePickup(
+                new Vector3(corridorPoint.x, 0f, corridorPoint.z), clueData, id);
+            spawnedEntities.Add(optionalClue.gameObject);
+            spawnedPotions.Add(optionalClue);
+        }
+
         GameObject powerRoot = new GameObject("Power restoration quest");
         powerRoot.transform.SetParent(gameplayRoot, false);
         PowerRestoration power = powerRoot.AddComponent<PowerRestoration>();
@@ -2201,7 +2224,8 @@ public class MapGenerator : MonoBehaviour
     PotionItem CreateCluePickup(Vector3 floorPosition, ItemData clueData, int id)
     {
         GameObject clue = new GameObject();
-        clue.name = id == 4 ? "Puzzle room clue" : "Power room clue " + id;
+        clue.name = id >= 5 ? "Detector corridor record " + (id - 4) :
+            id == 4 ? "Puzzle room clue" : "Power room clue " + id;
         clue.tag = "Clue";
         clue.transform.SetParent(cluesRoot, false);
         clue.transform.position = floorPosition + Vector3.up * 0.85f;
@@ -2242,7 +2266,8 @@ public class MapGenerator : MonoBehaviour
         PotionItem pickup = clue.AddComponent<PotionItem>();
         pickup.itemId = id;
         pickup.itemData = clueData;
-        clue.AddComponent<ClueVisibilityByRole>();
+        if (id >= 5) clue.AddComponent<DetectorOnlyClueVisibility>();
+        else clue.AddComponent<ClueVisibilityByRole>();
         return pickup;
     }
 

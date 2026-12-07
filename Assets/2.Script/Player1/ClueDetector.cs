@@ -53,6 +53,8 @@ public class ClueDetector : MonoBehaviour
         foreach (GameObject clue in clues)
         {
             if (clue == null || !clue.activeInHierarchy) continue;
+            PotionItem pickup = clue.GetComponent<PotionItem>();
+            if (pickup != null && pickup.itemId >= 5 && pickup.itemId <= 6) continue;
             float dist = Vector3.Distance(transform.position, clue.transform.position);
 
             if (dist < closestDist)

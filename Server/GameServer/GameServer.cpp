@@ -1095,7 +1095,9 @@ void ProcessItemPickupPacket(
         std::fabs(players[playerId].position.y - trusted->second.position.y) >
             (itemId == 122 ? 6.0f : 2.5f) ||
         (itemId >= 1 && itemId <= 3 && powerQuestEnabled && !breakerRepaired[itemId - 1]) ||
-        (itemId == 4 && powerQuestEnabled && !puzzleSolved))
+        (itemId == 4 && powerQuestEnabled && !puzzleSolved) ||
+        ((itemId == 5 || itemId == 6) && trusted != trustedItemSpawns.end() &&
+            trusted->second.type == "Clue" && matchRoles[playerId] != 0))
     {
         std::cout << "[ITEM DENY] Item map, range, puzzle, or player state invalid. player "
                   << playerId << " item " << itemId << std::endl;
@@ -1144,7 +1146,7 @@ void ProcessItemPickupPacket(
     item.isPicked = true;
     item.pickedByPlayerId = playerId;
 
-    if (item.type == ItemType::Clue)
+    if (item.type == ItemType::Clue && itemId <= 4)
         clueCount++;
 
     std::ostringstream oss;
@@ -1156,7 +1158,7 @@ void ProcessItemPickupPacket(
 
     BroadcastPacket(clientSocket1, clientSocket2, oss.str());
 
-    if (item.type == ItemType::Clue)
+    if (item.type == ItemType::Clue && itemId <= 4)
     {
         std::ostringstream clueOss;
         clueOss << "S_CLUE_COUNT|" << clueCount << "|" << needClueCount;
@@ -1308,7 +1310,7 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
             !TryParseInt(parts[2], itemId) || itemId < 1 ||
             !(itemId <= 256 || (itemId >= 1000 && itemId < 6000)) ||
             (itemId <= 3 && parts[3] != "Clue") ||
-            (itemId > 4 && parts[3] == "Clue") ||
+            (itemId > 6 && parts[3] == "Clue") ||
             (StringToItemType(parts[3]) == ItemType::Unknown &&
              !((itemId >= 240 && itemId <= 242 && parts[3] == "PowerFuse") ||
                (itemId >= 243 && itemId <= 245 && parts[3] == "PowerBreaker"))) ||
@@ -1986,7 +1988,10 @@ void ProcessClientPacket(
         {
             bool reportsClue = parts[3] == "Clue";
             if (reportsClue != (requestedId >= 1 && requestedId <= 3 ||
-                (requestedId == 4 && powerQuestEnabled)) ||
+                (requestedId == 4 && powerQuestEnabled) ||
+                ((requestedId == 5 || requestedId == 6) &&
+                    trustedItemSpawns.count(requestedId) != 0 &&
+                    trustedItemSpawns.at(requestedId).type == "Clue")) ||
                 (requestedId >= 1 && requestedId <= 3 && powerQuestEnabled && !breakerRepaired[requestedId - 1]) ||
                 (requestedId == 4 && powerQuestEnabled && !puzzleSolved)) {
                 SendPacket(GetSocketByPlayerId(senderPlayerId, clientSocket1, clientSocket2),
