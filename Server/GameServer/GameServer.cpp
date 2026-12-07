@@ -1098,8 +1098,7 @@ void ProcessItemPickupPacket(
         !players[playerId].hasState || players[playerId].isDead ||
         Distance2D(players[playerId].position, trusted->second.position) >
             (itemId >= 1000 ? 3.0f : 2.0f) ||
-        std::fabs(players[playerId].position.y - trusted->second.position.y) >
-            (itemId == 122 ? 6.0f : 2.5f) ||
+        std::fabs(players[playerId].position.y - trusted->second.position.y) > 2.5f ||
         (itemId >= 1 && itemId <= 3 && powerQuestEnabled && !breakerRepaired[itemId - 1]) ||
         (itemId == 4 && powerQuestEnabled && !puzzleSolved) ||
         ((itemId == 5 || itemId == 6) && trusted != trustedItemSpawns.end() &&

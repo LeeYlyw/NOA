@@ -305,6 +305,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   mouseSensitivity: 300
   playerBody: {fileID: 3711602529122093178}
+  crouchCameraDrop: 0.5
+  crouchCameraSpeed: 3.5
 --- !u!1001 &4846484350519389525
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -767,6 +769,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   flashlight: {fileID: 6699647477294580837}
+  beamRange: 100
+  beamIntensity: 110
+  outerAngle: 58
+  innerAngle: 32
 --- !u!114 &2389017110822514963
 MonoBehaviour:
   m_ObjectHideFlags: 0
