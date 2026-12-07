@@ -87,6 +87,39 @@ public static class GameplayItemVisualBuilder
 // Keeps pickup surfaces visible in low light without adding realtime lights.
 public static class InteractionGlow
 {
+    public static void AddPickupRing(Transform parent, Renderer[] modelRenderers, Color color)
+    {
+        if (modelRenderers == null || modelRenderers.Length == 0) return;
+        Bounds bounds = modelRenderers[0].bounds;
+        for (int i = 1; i < modelRenderers.Length; i++)
+            if (modelRenderers[i] != null) bounds.Encapsulate(modelRenderers[i].bounds);
+
+        GameObject marker = new GameObject("Pickup edge marker");
+        marker.transform.SetParent(parent, false);
+        LineRenderer ring = marker.AddComponent<LineRenderer>();
+        ring.useWorldSpace = false;
+        ring.loop = true;
+        ring.positionCount = 32;
+        ring.widthMultiplier = 0.024f;
+        ring.numCornerVertices = 2;
+        ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        ring.receiveShadows = false;
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (shader == null) shader = Shader.Find("Unlit/Color");
+        Material material = new Material(shader);
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+        else material.color = color;
+        ring.material = material;
+        float radius = Mathf.Clamp(Mathf.Max(bounds.extents.x, bounds.extents.z) + 0.055f, 0.22f, 0.44f);
+        for (int i = 0; i < ring.positionCount; i++)
+        {
+            float angle = i * Mathf.PI * 2f / ring.positionCount;
+            Vector3 worldPoint = bounds.center + new Vector3(Mathf.Cos(angle) * radius,
+                bounds.min.y + 0.035f - bounds.center.y, Mathf.Sin(angle) * radius);
+            ring.SetPosition(i, parent.InverseTransformPoint(worldPoint));
+        }
+    }
+
     public static void Apply(Renderer[] renderers, Color tint, float strength)
     {
         foreach (Renderer renderer in renderers)

@@ -114,8 +114,12 @@ public class PowerRestoration : MonoBehaviour
             fallback.GetComponent<Renderer>().material.color = isFuse ? Color.yellow : Color.red;
         }
         if (isFuse)
+        {
             InteractionGlow.Apply(root.GetComponentsInChildren<Renderer>(true),
                 new Color(0.95f, 0.68f, 0.2f), 0.34f);
+            InteractionGlow.AddPickupRing(root.transform,
+                root.GetComponentsInChildren<Renderer>(true), new Color(1f, 0.72f, 0.24f));
+        }
         if (!isFuse)
         {
             Renderer[] cabinetRenderers = root.GetComponentsInChildren<Renderer>(true);

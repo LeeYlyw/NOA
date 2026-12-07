@@ -64,6 +64,15 @@ public class PotionItem : MonoBehaviour
                         material.SetColor("_BaseColor", new Color(0.35f, 0.85f, 1f));
     }
 
+    private void Start()
+    {
+        if (itemData == null || itemData.type == ItemData.ItemType.Clue) return;
+        Transform visual = transform.Find("Item visual");
+        if (visual != null)
+            InteractionGlow.AddPickupRing(transform, visual.GetComponentsInChildren<Renderer>(true),
+                new Color(0.25f, 0.9f, 1f));
+    }
+
     private void OnTriggerEnter(Collider other)
     {
         TrackNearbyPlayer(other);
