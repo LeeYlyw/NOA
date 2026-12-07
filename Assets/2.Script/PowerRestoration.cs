@@ -210,7 +210,9 @@ public class PowerRestoration : MonoBehaviour
     {
         NetworkClient network = NetworkClient.Instance;
         if (network == null || network.localPlayerTransform == null || !network.GameStarted) return;
-        if (Input.GetKeyDown(KeyCode.F6)) showSearchGuide = !showSearchGuide;
+        // F6 is reserved for the offline bright-view test toggle.
+        if (Input.GetKeyDown(network.offlineMode ? KeyCode.F7 : KeyCode.F6))
+            showSearchGuide = !showSearchGuide;
         if (ClueManager.instance != null && ClueManager.instance.IsEnding)
         {
             if (repairObject >= 0) CancelRepair(network);

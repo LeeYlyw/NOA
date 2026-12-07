@@ -112,6 +112,8 @@ public class NetworkClient : MonoBehaviour
         }
         playerId = offlineMode ? 1 : 0;
         if (offlineMode) Role1 = offlineRole;
+        if (offlineMode && GetComponent<OfflineTestLighting>() == null)
+            gameObject.AddComponent<OfflineTestLighting>();
         matchPlayerRoles[1] = Role1;
         matchPlayerRoles[2] = Role2;
         Application.runInBackground = true;
