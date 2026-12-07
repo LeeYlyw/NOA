@@ -12,6 +12,7 @@ public class FLT : MonoBehaviour
     [SerializeField] private float innerAngle = 28f;
 
     private PlayerController player;
+    private Light beam;
     private UniversalAdditionalCameraData cameraData;
     private bool originalPostProcessing;
     private VolumeProfile screenProfile;
@@ -41,7 +42,9 @@ public class FLT : MonoBehaviour
             flashlight.transform.localRotation = Quaternion.Euler(-2f, 4f, 0f);
         }
 
-        Light beam = flashlight.GetComponent<Light>();
+        beam = flashlight.GetComponent<Light>();
+        if (beam == null)
+            Debug.LogWarning("[FLT] Assigned flashlight has no Light component: " + flashlight.name, this);
         if (beam != null)
         {
             beam.type = LightType.Spot;
@@ -84,10 +87,19 @@ public class FLT : MonoBehaviour
     void Update()
     {
         if (player != null && !player.isLocalPlayer) return;
+        if (beam != null)
+        {
+            if (!Mathf.Approximately(beam.intensity, beamIntensity)) beam.intensity = beamIntensity;
+            if (!Mathf.Approximately(beam.range, beamRange)) beam.range = beamRange;
+            if (!Mathf.Approximately(beam.spotAngle, outerAngle)) beam.spotAngle = outerAngle;
+            if (!Mathf.Approximately(beam.innerSpotAngle, innerAngle)) beam.innerSpotAngle = innerAngle;
+        }
         if (Input.GetKeyDown(KeyCode.U) && flashlight != null)
         {
             bool turnOn = !flashlight.activeSelf;
             flashlight.SetActive(turnOn);
+            if (turnOn && beam != null)
+                Debug.Log($"[FLT] Active beam: {beam.name}, range={beam.range}, intensity={beam.intensity}, outer={beam.spotAngle}, inner={beam.innerSpotAngle}");
             if (cameraData != null)
                 cameraData.renderPostProcessing = turnOn || originalPostProcessing;
         }
