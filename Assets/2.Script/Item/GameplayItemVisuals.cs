@@ -146,7 +146,13 @@ public static class InteractionGlow
             else position.z = doorOutward.z > 0f ? bounds.max.z + 0.08f : bounds.min.z - 0.08f;
         }
         marker.transform.position = position;
-        marker.transform.localScale = Vector3.one * 0.15f;
+        // The target may be a heavily scaled imported prop. Keep the marker
+        // 15 cm in world space instead of inheriting that scale.
+        Vector3 parentScale = target.lossyScale;
+        marker.transform.localScale = new Vector3(
+            0.15f / Mathf.Max(0.0001f, Mathf.Abs(parentScale.x)),
+            0.15f / Mathf.Max(0.0001f, Mathf.Abs(parentScale.y)),
+            0.15f / Mathf.Max(0.0001f, Mathf.Abs(parentScale.z)));
         Object.Destroy(marker.GetComponent<Collider>());
         Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
         if (shader == null) shader = Shader.Find("Unlit/Color");
