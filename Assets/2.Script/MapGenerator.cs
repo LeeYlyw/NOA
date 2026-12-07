@@ -233,6 +233,7 @@ public class MapGenerator : MonoBehaviour
             ReportGenerationFailure("Required map entities could not be spawned");
             return;
         }
+        AddInteractionMarkers();
         // Every spawned role uses the same movement sound, including remote players.
         foreach (PlayerController player in playersRoot.GetComponentsInChildren<PlayerController>(true))
             if (player.GetComponent<PlayerFootsteps>() == null)
@@ -1171,6 +1172,31 @@ public class MapGenerator : MonoBehaviour
             return instance;
         }
         return null;
+    }
+
+    void AddInteractionMarkers()
+    {
+        Color fixtureColor = new Color(0.25f, 0.95f, 1f);
+        foreach (DoorInteraction door in spawnedDoors)
+        {
+            if (door == null) continue;
+            Transform room = door.transform;
+            while (room.parent != null && room.parent != roomsRoot) room = room.parent;
+            Vector3 outward = door.GetNetworkAnchor() - room.position;
+            InteractionGlow.AddObjectMarker(door.transform, fixtureColor, outward);
+        }
+        foreach (CabinetInteraction[] room in cabinetRooms)
+            foreach (CabinetInteraction cabinet in room)
+                if (cabinet != null) InteractionGlow.AddObjectMarker(cabinet.transform, fixtureColor);
+        foreach (BarrelInteraction[] room in barrelRooms)
+            foreach (BarrelInteraction barrel in room)
+                if (barrel != null) InteractionGlow.AddObjectMarker(barrel.transform, fixtureColor);
+        foreach (ChairInteraction chair in spawnedChairs)
+            if (chair != null) InteractionGlow.AddObjectMarker(chair.transform, fixtureColor);
+        foreach (CassetteInteraction cassette in spawnedCassettes)
+            if (cassette != null) InteractionGlow.AddObjectMarker(cassette.transform, fixtureColor);
+        foreach (BedInteraction bed in roomsRoot.GetComponentsInChildren<BedInteraction>(true))
+            if (bed != null) InteractionGlow.AddObjectMarker(bed.transform, fixtureColor);
     }
 
     private static void EnsureBarrelCollision(GameObject room)
@@ -2246,6 +2272,8 @@ public class MapGenerator : MonoBehaviour
                 new Vector3(0f, 0.165f, 0f), new Vector3(0.31f, 0.025f, 0.31f),
                 new Color(0.76f, 0.15f, 0.13f));
         }
+        InteractionGlow.AddPickupRing(clue.transform, clue.GetComponentsInChildren<Renderer>(true),
+            new Color(1f, 0.72f, 0.22f));
         SphereCollider collider = clue.AddComponent<SphereCollider>();
         collider.radius = 0.65f;
         collider.isTrigger = true;
@@ -2277,7 +2305,7 @@ public class MapGenerator : MonoBehaviour
         if (label == "Signal base" || label == "Evidence seal")
         {
             material.EnableKeyword("_EMISSION");
-            material.SetColor("_EmissionColor", color * 0.45f);
+            material.SetColor("_EmissionColor", color * 0.85f);
         }
         part.GetComponent<Renderer>().material = material;
     }

@@ -100,7 +100,7 @@ public static class InteractionGlow
         ring.useWorldSpace = false;
         ring.loop = true;
         ring.positionCount = 32;
-        ring.widthMultiplier = 0.024f;
+        ring.widthMultiplier = 0.045f;
         ring.numCornerVertices = 2;
         ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         ring.receiveShadows = false;
@@ -118,6 +118,42 @@ public static class InteractionGlow
                 bounds.min.y + 0.035f - bounds.center.y, Mathf.Sin(angle) * radius);
             ring.SetPosition(i, parent.InverseTransformPoint(worldPoint));
         }
+    }
+
+    public static void AddObjectMarker(Transform target, Color color, Vector3 doorOutward = default)
+    {
+        if (target == null || target.Find("Interaction marker") != null) return;
+        Renderer[] renderers = target.GetComponentsInChildren<Renderer>(true);
+        Bounds bounds = new Bounds();
+        bool found = false;
+        foreach (Renderer renderer in renderers)
+        {
+            if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy ||
+                renderer is LineRenderer) continue;
+            if (!found) { bounds = renderer.bounds; found = true; }
+            else bounds.Encapsulate(renderer.bounds);
+        }
+        if (!found) return;
+        GameObject marker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        marker.name = "Interaction marker";
+        marker.transform.SetParent(target, false);
+        Vector3 position = new Vector3(bounds.center.x, bounds.max.y + 0.12f, bounds.center.z);
+        if (doorOutward.sqrMagnitude > 0.5f)
+        {
+            position.y = bounds.min.y + 1.5f;
+            if (Mathf.Abs(doorOutward.x) > Mathf.Abs(doorOutward.z))
+                position.x = doorOutward.x > 0f ? bounds.max.x + 0.08f : bounds.min.x - 0.08f;
+            else position.z = doorOutward.z > 0f ? bounds.max.z + 0.08f : bounds.min.z - 0.08f;
+        }
+        marker.transform.position = position;
+        marker.transform.localScale = Vector3.one * 0.15f;
+        Object.Destroy(marker.GetComponent<Collider>());
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (shader == null) shader = Shader.Find("Unlit/Color");
+        Material material = new Material(shader);
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+        else material.color = color;
+        marker.GetComponent<Renderer>().material = material;
     }
 
     public static void Apply(Renderer[] renderers, Color tint, float strength)

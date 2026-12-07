@@ -138,7 +138,7 @@ public class PowerRestoration : MonoBehaviour
             light.name = "Repair status light";
             light.transform.SetParent(root.transform, false);
             light.transform.localPosition = new Vector3(0f, 0.3f, 0.18f);
-            light.transform.localScale = Vector3.one * 0.12f;
+            light.transform.localScale = Vector3.one * 0.18f;
             Destroy(light.GetComponent<Collider>());
             stateLights[index - 3] = light.GetComponent<Renderer>();
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
@@ -159,7 +159,7 @@ public class PowerRestoration : MonoBehaviour
         if (material.HasProperty("_EmissionColor"))
         {
             material.EnableKeyword("_EMISSION");
-            material.SetColor("_EmissionColor", color * 0.85f);
+            material.SetColor("_EmissionColor", color * 1.35f);
         }
     }
 
