@@ -6,7 +6,7 @@ public class FLT : MonoBehaviour
 {
     public GameObject flashlight;
     [Header("Flashlight look")]
-    [SerializeField] private float beamRange = 19f;
+    [SerializeField] private float beamRange = 26f;
     [SerializeField] private float beamIntensity = 85f;
     [SerializeField] private float outerAngle = 58f;
     [SerializeField] private float innerAngle = 32f;
