@@ -47,6 +47,11 @@ public class MapGenerator : MonoBehaviour
     [Min(0.5f)] public float spawnHeight = 1.8f;
     [Range(1, 50)] public int maxGenerationAttempts = 12;
 
+    [Header("복도 랜덤 소품")]
+    [Min(0)] public int corridorPropCount = 12;
+    public GameObject[] corridorPropPrefabs;
+    [Min(0f)] public float corridorPropWallClearance = 0.5f;
+
     [Header("Runtime Navigation")]
     public NavMeshSurface navMeshSurface;
 
@@ -181,6 +186,7 @@ public class MapGenerator : MonoBehaviour
             SpawnPrefabsSafely();
             Physics.SyncTransforms();
             if (!RepairBlockedEmptyOpenings()) { openingFailures++; continue; }
+            SpawnCorridorProps();
             if (!CollectReachableSpawnPoints() || validSpawnPoints.Count < 12)
             { spawnFailures++; continue; }
             RebuildNavMesh();
@@ -546,6 +552,71 @@ public class MapGenerator : MonoBehaviour
         GameObject group = new GameObject(label);
         group.transform.SetParent(parent, false);
         return group.transform;
+    }
+
+    void SpawnCorridorProps()
+    {
+        if (corridorPropCount <= 0 || corridorPropPrefabs == null || corridorPropPrefabs.Length == 0) return;
+        Transform root = CreateGroup("Corridor Props", transform);
+        float offset = -(mapSize * tileSize) / 2f + tileSize / 2f;
+        List<Vector2Int> cells = new List<Vector2Int>();
+        for (int x = 0; x < mapSize; x++)
+            for (int z = 0; z < mapSize; z++)
+                if (map[x, z] == 1) cells.Add(new Vector2Int(x, z));
+        // Fisher-Yates: the map seed already initialized Unity's random state.
+        for (int i = cells.Count - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            Vector2Int temp = cells[i]; cells[i] = cells[j]; cells[j] = temp;
+        }
+        int placed = 0;
+        foreach (Vector2Int cell in cells)
+        {
+            if (placed >= corridorPropCount) break;
+            GameObject prefab = corridorPropPrefabs[Random.Range(0, corridorPropPrefabs.Length)];
+            if (prefab == null) continue;
+            Vector3 center = new Vector3(offset + cell.x * tileSize, 0f, offset + cell.y * tileSize);
+            GameObject prop = Instantiate(prefab, center, Quaternion.Euler(0f, 90f * Random.Range(0, 4), 0f), root);
+            Renderer[] renderers = prop.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) { DisposeGeneratedObject(prop); continue; }
+            Bounds bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            prop.transform.position += Vector3.up * -bounds.min.y;
+            Physics.SyncTransforms();
+            bounds.center += Vector3.up * -bounds.min.y;
+            float margin = corridorPropWallClearance;
+            Vector3 half = bounds.extents + new Vector3(margin, 0f, margin);
+            bool clear = true;
+            for (int dx = -1; dx <= 1 && clear; dx += 2)
+                for (int dz = -1; dz <= 1; dz += 2)
+                {
+                    int cx = Mathf.RoundToInt((bounds.center.x + dx * half.x - offset) / tileSize);
+                    int cz = Mathf.RoundToInt((bounds.center.z + dz * half.z - offset) / tileSize);
+                    if (cx < 0 || cz < 0 || cx >= mapSize || cz >= mapSize || map[cx, cz] != 1) clear = false;
+                }
+            if (clear)
+            {
+                Vector3 checkCenter = new Vector3(bounds.center.x, Mathf.Max(0.3f, bounds.center.y), bounds.center.z);
+                Vector3 checkHalf = new Vector3(half.x, Mathf.Max(0.15f, bounds.extents.y - 0.15f), half.z);
+                foreach (Collider hit in Physics.OverlapBox(checkCenter, checkHalf, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (hit.transform.IsChildOf(prop.transform)) continue;
+                    if (hit.bounds.max.y <= 0.2f) continue; // floor
+                    clear = false; break;
+                }
+            }
+            if (!clear)
+            {
+                // Destroy is deferred during play; prevent a rejected prop from
+                // blocking the next candidate in this same generation pass.
+                prop.SetActive(false);
+                DisposeGeneratedObject(prop);
+                continue;
+            }
+            placed++;
+        }
+        if (placed < corridorPropCount)
+            Debug.LogWarning($"[MapGenerator] Corridor props: placed {placed}/{corridorPropCount} without overlaps.");
     }
 
     void CreateGameplayGroups()

@@ -2682,6 +2682,11 @@ MonoBehaviour:
   spawnRadius: 0.45
   spawnHeight: 1.8
   maxGenerationAttempts: 12
+  corridorPropCount: 12
+  corridorPropPrefabs:
+  - {fileID: 3122748357119037045, guid: 6e1759554be924dd8b8dd44943c80b5c, type: 3}
+  - {fileID: 4932564072197957843, guid: 1183b40588ade4a3190e331007492cb6, type: 3}
+  corridorPropWallClearance: 0.5
   navMeshSurface: {fileID: 0}
 --- !u!4 &1503130391
 Transform:
