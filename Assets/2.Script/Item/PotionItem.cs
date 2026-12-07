@@ -124,6 +124,13 @@ public class PotionItem : MonoBehaviour
 
     public bool CanInteract(PlayerController player)
     {
+        if (player != null && hasInteractionPosition && proximityInteractionRadius > 0f)
+        {
+            Vector3 delta = player.transform.position - interactionPosition;
+            if (delta.x * delta.x + delta.z * delta.z >
+                    proximityInteractionRadius * proximityInteractionRadius || Mathf.Abs(delta.y) > 2f)
+                return false;
+        }
         return player != null && player == nearbyLocalPlayer && player.isLocalPlayer &&
             player.gameObject.activeInHierarchy && !player.IsDeadState && gameObject.activeInHierarchy &&
             itemData != null && !isPicked && !isRequestingPickup &&

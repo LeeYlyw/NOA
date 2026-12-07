@@ -1776,10 +1776,12 @@ public class MapGenerator : MonoBehaviour
                     if (!float.IsPositiveInfinity(visualBottom))
                         itemObject.transform.position += Vector3.up * (floor.y + 0.02f - visualBottom);
 
+                    Vector3 interactionPoint = floor + towardRoom * 0.6f + Vector3.up * 0.8f;
+                    pickup.SetInteractionPosition(interactionPoint);
+                    pickup.SetProximityInteraction(1.15f);
                     SphereCollider reach = itemObject.AddComponent<SphereCollider>();
                     reach.isTrigger = true;
-                    reach.center = itemObject.transform.InverseTransformPoint(
-                        floor + towardRoom * 0.6f + Vector3.up * 0.8f);
+                    reach.center = itemObject.transform.InverseTransformPoint(interactionPoint);
                     Vector3 scale = itemObject.transform.lossyScale;
                     float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
                     reach.radius = 1.15f / Mathf.Max(0.01f, maxScale);
