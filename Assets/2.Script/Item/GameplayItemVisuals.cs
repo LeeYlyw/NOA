@@ -83,3 +83,21 @@ public static class GameplayItemVisualBuilder
         return visual;
     }
 }
+
+// Keeps pickup surfaces visible in low light without adding realtime lights.
+public static class InteractionGlow
+{
+    public static void Apply(Renderer[] renderers, Color tint, float strength)
+    {
+        foreach (Renderer renderer in renderers)
+        {
+            if (renderer == null) continue;
+            foreach (Material material in renderer.materials)
+            {
+                if (material == null || !material.HasProperty("_EmissionColor")) continue;
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", tint * strength);
+            }
+        }
+    }
+}

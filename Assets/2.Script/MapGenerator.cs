@@ -2274,6 +2274,11 @@ public class MapGenerator : MonoBehaviour
         if (shader == null) shader = Shader.Find("Standard");
         Material material = new Material(shader);
         material.color = color;
+        if (label == "Signal base" || label == "Evidence seal")
+        {
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", color * 0.45f);
+        }
         part.GetComponent<Renderer>().material = material;
     }
 

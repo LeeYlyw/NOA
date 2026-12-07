@@ -113,6 +113,9 @@ public class PowerRestoration : MonoBehaviour
             Destroy(fallback.GetComponent<Collider>());
             fallback.GetComponent<Renderer>().material.color = isFuse ? Color.yellow : Color.red;
         }
+        if (isFuse)
+            InteractionGlow.Apply(root.GetComponentsInChildren<Renderer>(true),
+                new Color(0.95f, 0.68f, 0.2f), 0.34f);
         if (!isFuse)
         {
             Renderer[] cabinetRenderers = root.GetComponentsInChildren<Renderer>(true);
@@ -149,6 +152,11 @@ public class PowerRestoration : MonoBehaviour
         Material material = light.material;
         if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
         else material.color = color;
+        if (material.HasProperty("_EmissionColor"))
+        {
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", color * 0.85f);
+        }
     }
 
     public Vector3 Position(int index) => objects[index].transform.position;

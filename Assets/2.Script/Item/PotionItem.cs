@@ -54,6 +54,9 @@ public class PotionItem : MonoBehaviour
         foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
             renderer.enabled = false;
         GameObject visual = GameplayItemVisualBuilder.Attach(prefab, transform, 0.64f);
+        if (visual != null)
+            InteractionGlow.Apply(visual.GetComponentsInChildren<Renderer>(true),
+                new Color(0.38f, 0.68f, 0.76f), 0.28f);
         if (visual != null && itemData.type == ItemData.ItemType.Resurrection)
             foreach (Renderer renderer in visual.GetComponentsInChildren<Renderer>(true))
                 foreach (Material material in renderer.materials)

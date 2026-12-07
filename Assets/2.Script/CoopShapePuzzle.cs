@@ -136,6 +136,11 @@ public class CoopShapePuzzle : MonoBehaviour
         if (shader == null) shader = Shader.Find("Standard");
         Material material = new Material(shader);
         material.color = color;
+        if (material.HasProperty("_EmissionColor"))
+        {
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", color * 0.35f);
+        }
         obj.GetComponent<Renderer>().material = material;
         return obj;
     }
