@@ -611,7 +611,7 @@ public class NetworkClient : MonoBehaviour
         {
             if (item != null && item.itemId == itemId)
             {
-                if (!item.gameObject.activeInHierarchy) return;
+                if (!item.gameObject.activeInHierarchy || !item.PickupUnlocked) return;
                 bool wasPicked = item.IsPicked;
                 item.ApplyServerPickup(1);
                 // Offline pickup is confirmed immediately; do not replay for an already picked item.

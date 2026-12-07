@@ -84,7 +84,8 @@ public class PowerRestoration : MonoBehaviour
             GameObject clue = lockedClues[i];
             if (clue == null) continue;
             PotionItem pickup = clue.GetComponent<PotionItem>();
-            clue.SetActive(repaired[i] && (pickup == null || !pickup.IsPicked));
+            if (pickup != null) pickup.SetPickupUnlocked(repaired[i]);
+            clue.SetActive(pickup == null || !pickup.IsPicked);
         }
     }
     public int RepairedCount => (repaired[0] ? 1 : 0) + (repaired[1] ? 1 : 0) + (repaired[2] ? 1 : 0);
@@ -361,7 +362,7 @@ public class PowerRestoration : MonoBehaviour
         foreach (PotionItem item in clueItems)
         {
             if (item == null || item.itemId < 1 || item.itemId > 4 ||
-                item.IsPicked || !item.gameObject.activeInHierarchy) continue;
+                item.IsPicked || !item.PickupUnlocked || !item.gameObject.activeInHierarchy) continue;
             float candidate = Vector3.Distance(position, item.transform.position);
             if (candidate >= distance) continue;
             nearest = item;

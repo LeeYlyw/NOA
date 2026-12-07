@@ -7,6 +7,8 @@ public class PotionItem : MonoBehaviour
     private bool isPicked = false;
     // 캐비닛을 다시 열 때 이미 획득한 아이템이 나타나지 않도록 상태만 공개한다.
     public bool IsPicked => isPicked;
+    // Locked mission clues remain in the world for role-based detection.
+    public bool PickupUnlocked { get; private set; } = true;
     private bool isRequestingPickup = false;
     private InventoryManager requestingInventory;
     private float nextPickupAttemptAt;
@@ -21,6 +23,16 @@ public class PotionItem : MonoBehaviour
     public ItemData itemData;
     public PlayerController NearbyLocalPlayer => nearbyLocalPlayer;
     public Vector3 ServerPickupPosition => hasInteractionPosition ? interactionPosition : transform.position;
+
+    public void SetPickupUnlocked(bool unlocked)
+    {
+        PickupUnlocked = unlocked;
+        if (!unlocked)
+        {
+            nearbyLocalPlayer = null;
+            ItemPickupInteraction.Unregister(this);
+        }
+    }
 
     public void SetInteractionPosition(Vector3 position)
     {
@@ -91,7 +103,7 @@ public class PotionItem : MonoBehaviour
             ? network.localPlayerTransform.GetComponent<PlayerController>() : null;
         Vector3 delta = player != null ? player.transform.position - interactionPosition : Vector3.zero;
         bool inRange = player != null && player.isLocalPlayer && !player.IsDeadState &&
-            itemData != null && !isPicked &&
+            itemData != null && !isPicked && PickupUnlocked &&
             delta.x * delta.x + delta.z * delta.z <=
                 proximityInteractionRadius * proximityInteractionRadius && Mathf.Abs(delta.y) <= 2f;
         if (inRange)
@@ -114,7 +126,7 @@ public class PotionItem : MonoBehaviour
             player = other.GetComponentInParent<PlayerController>();
         // CharacterController belongs to the player root, even when the
         // imported character prefab does not carry the Player tag.
-        if (player == null || !player.isLocalPlayer || player.IsDeadState || itemData == null || isPicked)
+        if (player == null || !player.isLocalPlayer || player.IsDeadState || itemData == null || isPicked || !PickupUnlocked)
             return;
 
         nearbyLocalPlayer = player;
@@ -133,7 +145,7 @@ public class PotionItem : MonoBehaviour
         }
         return player != null && player == nearbyLocalPlayer && player.isLocalPlayer &&
             player.gameObject.activeInHierarchy && !player.IsDeadState && gameObject.activeInHierarchy &&
-            itemData != null && !isPicked && !isRequestingPickup &&
+            itemData != null && !isPicked && PickupUnlocked && !isRequestingPickup &&
             Time.unscaledTime - lastContactAt < 0.2f;
     }
 

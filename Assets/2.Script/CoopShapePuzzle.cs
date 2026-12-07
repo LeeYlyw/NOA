@@ -319,7 +319,8 @@ public class CoopShapePuzzle : MonoBehaviour
     {
         if (lockedClue == null) return;
         PotionItem pickup = lockedClue.GetComponent<PotionItem>();
-        lockedClue.SetActive(solved && (pickup == null || !pickup.IsPicked));
+        if (pickup != null) pickup.SetPickupUnlocked(solved);
+        lockedClue.SetActive(pickup == null || !pickup.IsPicked);
     }
 
     void CreatePuzzlePanel()
