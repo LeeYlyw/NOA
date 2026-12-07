@@ -2096,6 +2096,9 @@ public class MapGenerator : MonoBehaviour
                     if (pickup == null) { DisposeGeneratedObject(reward); continue; }
                     pickup.itemId = 5000 + rewardRoomIndex++;
                     wardrobe.SetReward(reward);
+                    // The visual pivot can move when its bottom is aligned to the shelf.
+                    // Validate pickup against the reachable shelf point instead.
+                    pickup.SetInteractionPosition(wardrobe.RewardPosition);
                     spawnedEntities.Add(reward);
                     spawnedPotions.Add(pickup);
                 }
