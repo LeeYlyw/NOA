@@ -186,12 +186,24 @@ public class MapGenerator : MonoBehaviour
             SpawnPrefabsSafely();
             Physics.SyncTransforms();
             if (!RepairBlockedEmptyOpenings()) { openingFailures++; continue; }
-            SpawnCorridorProps();
             if (!CollectReachableSpawnPoints() || validSpawnPoints.Count < 12)
             { spawnFailures++; continue; }
             RebuildNavMesh();
             if (!ValidateNavMeshConnectivity() || !ValidatePuzzleRoomAccess() ||
                 !ValidatePowerBreakerAccess()) { navigationFailures++; continue; }
+            // First accept the unchanged layout. Decorative props must never
+            // turn a valid map into a failed generation attempt.
+            Transform corridorProps = SpawnCorridorProps();
+            if (corridorProps != null && corridorProps.childCount > 0)
+            {
+                RebuildNavMesh();
+                while (!ValidateDecoratedNavigation() && corridorProps.childCount > 0)
+                {
+                    DisposeGeneratedObject(corridorProps.GetChild(corridorProps.childCount - 1).gameObject);
+                    RebuildNavMesh();
+                }
+                ValidateDecoratedNavigation();
+            }
             // Reserve two player locations and two genuinely clear monster
             // locations before accepting a layout. Never fall back into a wall.
             int clearMonster1Points = 0;
@@ -443,6 +455,14 @@ public class MapGenerator : MonoBehaviour
         }
     }
 
+    bool ValidateDecoratedNavigation()
+    {
+        corridorMonsterSpawns.Clear();
+        return CollectReachableSpawnPoints() && validSpawnPoints.Count >= 12 &&
+            ValidateNavMeshConnectivity() && ValidatePuzzleRoomAccess() &&
+            ValidatePowerBreakerAccess();
+    }
+
     bool ValidateNavMeshConnectivity()
     {
         if (walkableCenters.Count == 0) return false;
@@ -554,9 +574,9 @@ public class MapGenerator : MonoBehaviour
         return group.transform;
     }
 
-    void SpawnCorridorProps()
+    Transform SpawnCorridorProps()
     {
-        if (corridorPropCount <= 0 || corridorPropPrefabs == null || corridorPropPrefabs.Length == 0) return;
+        if (corridorPropCount <= 0 || corridorPropPrefabs == null || corridorPropPrefabs.Length == 0) return null;
         Transform root = CreateGroup("Corridor Props", transform);
         float offset = -(mapSize * tileSize) / 2f + tileSize / 2f;
         List<Vector2Int> cells = new List<Vector2Int>();
@@ -575,7 +595,10 @@ public class MapGenerator : MonoBehaviour
             if (placed >= corridorPropCount) break;
             GameObject prefab = corridorPropPrefabs[Random.Range(0, corridorPropPrefabs.Length)];
             if (prefab == null) continue;
-            Vector3 center = new Vector3(offset + cell.x * tileSize, 0f, offset + cell.y * tileSize);
+            // Leave the cell center free for existing player/monster spawn and
+            // navigation validation points.
+            Vector3 center = new Vector3(offset + cell.x * tileSize + tileSize * 0.25f * (Random.value < 0.5f ? -1f : 1f),
+                                         0f, offset + cell.y * tileSize + tileSize * 0.25f * (Random.value < 0.5f ? -1f : 1f));
             GameObject prop = Instantiate(prefab, center, Quaternion.Euler(0f, 90f * Random.Range(0, 4), 0f), root);
             Renderer[] renderers = prop.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) { DisposeGeneratedObject(prop); continue; }
@@ -617,6 +640,7 @@ public class MapGenerator : MonoBehaviour
         }
         if (placed < corridorPropCount)
             Debug.LogWarning($"[MapGenerator] Corridor props: placed {placed}/{corridorPropCount} without overlaps.");
+        return root;
     }
 
     void CreateGameplayGroups()
