@@ -10,7 +10,7 @@ public class BedInteraction : MonoBehaviour
     private static int closestFrame = -1;
     private static BedInteraction closestThisFrame;
 
-    [Min(0.5f)] public float interactionRange = 2.5f;
+    [Min(0.5f)] public float interactionRange = 1.5f;
     [Min(0f)] public float rewardTopGap = 0.08f;
     public int NetworkId { get; set; }
     public int RewardId => reward != null ? reward.GetComponent<PotionItem>()?.itemId ?? 0 : 0;
@@ -28,6 +28,7 @@ public class BedInteraction : MonoBehaviour
     {
         visualBounds = bounds;
         hasVisualBounds = true;
+        interactionRange = Mathf.Min(interactionRange, 1.5f);
     }
 
     private void OnEnable()
@@ -157,10 +158,25 @@ public class BedInteraction : MonoBehaviour
         {
             if (bed == null || !bed.isActiveAndEnabled || bed.inspected || !bed.hasVisualBounds) continue;
             float distance = (bed.visualBounds.ClosestPoint(player.position) - player.position).sqrMagnitude;
-            if (distance > bed.interactionRange * bed.interactionRange || distance >= nearest) continue;
+            if (distance > bed.interactionRange * bed.interactionRange || distance >= nearest ||
+                !HasClearPath(player, bed)) continue;
             nearest = distance;
             closestThisFrame = bed;
         }
         return closestThisFrame;
+    }
+
+    private static bool HasClearPath(Transform player, BedInteraction bed)
+    {
+        Vector3 origin = player.position + Vector3.up * 1.2f;
+        Vector3 target = bed.visualBounds.ClosestPoint(origin);
+        Vector3 direction = target - origin;
+        float length = direction.magnitude;
+        if (length < 0.01f) return true;
+        foreach (RaycastHit hit in Physics.RaycastAll(origin, direction / length, length,
+                     ~0, QueryTriggerInteraction.Ignore))
+            if (!hit.collider.transform.IsChildOf(player) &&
+                !hit.collider.transform.IsChildOf(bed.transform)) return false;
+        return true;
     }
 }
