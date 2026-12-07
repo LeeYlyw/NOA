@@ -10,10 +10,12 @@ public class PotionItem : MonoBehaviour
     private bool isRequestingPickup = false;
     private InventoryManager requestingInventory;
     private float nextPickupAttemptAt;
+    private float pickupRequestSentAt;
     private PlayerController nearbyLocalPlayer;
     private float lastContactAt = -100f;
     private bool hasInteractionPosition;
     private Vector3 interactionPosition;
+    private float proximityInteractionRadius;
 
     [Header("Item Data")]
     public ItemData itemData;
@@ -24,6 +26,11 @@ public class PotionItem : MonoBehaviour
     {
         interactionPosition = position;
         hasInteractionPosition = true;
+    }
+
+    public void SetProximityInteraction(float radius)
+    {
+        proximityInteractionRadius = Mathf.Max(0f, radius);
     }
 
     private void Awake()
@@ -74,6 +81,30 @@ public class PotionItem : MonoBehaviour
         if (isRequestingPickup && (network == null ||
             (!network.offlineMode && !network.IsConnected)))
             DenyPickup();
+        else if (isRequestingPickup && Time.unscaledTime - pickupRequestSentAt > 3f)
+        {
+            Debug.LogWarning("[Item] Pickup response timed out for item " + itemId);
+            DenyPickup();
+        }
+        if (proximityInteractionRadius <= 0f || !hasInteractionPosition) return;
+        PlayerController player = network != null && network.localPlayerTransform != null
+            ? network.localPlayerTransform.GetComponent<PlayerController>() : null;
+        Vector3 delta = player != null ? player.transform.position - interactionPosition : Vector3.zero;
+        bool inRange = player != null && player.isLocalPlayer && !player.IsDeadState &&
+            itemData != null && !isPicked &&
+            delta.x * delta.x + delta.z * delta.z <=
+                proximityInteractionRadius * proximityInteractionRadius && Mathf.Abs(delta.y) <= 2f;
+        if (inRange)
+        {
+            nearbyLocalPlayer = player;
+            lastContactAt = Time.unscaledTime;
+            ItemPickupInteraction.Register(this);
+        }
+        else if (nearbyLocalPlayer != null)
+        {
+            nearbyLocalPlayer = null;
+            ItemPickupInteraction.Unregister(this);
+        }
     }
 
     private void TrackNearbyPlayer(Collider other)
@@ -126,6 +157,7 @@ public class PotionItem : MonoBehaviour
                 return false;
             }
             isRequestingPickup = true;
+            pickupRequestSentAt = Time.unscaledTime;
             if (!NetworkClient.Instance.SendItemPickupRequest(itemId, itemData))
             {
                 DenyPickup();

@@ -573,6 +573,8 @@ public class NetworkClient : MonoBehaviour
             playerId, itemId, itemType
         );
         if (restoringSession || !isConnected || !HasAssignedPlayerId || stream == null) return false;
+        Debug.Log("[Item] Sending pickup request: player=" + playerId + " item=" + itemId +
+            " type=" + itemType);
         SendMessageToServer(message, "아이템 획득 요청 전송 실패");
         return isConnected;
     }
@@ -1161,6 +1163,7 @@ public class NetworkClient : MonoBehaviour
         if (parts.Length < 3) return;
         if (int.TryParse(parts[1], out int itemId) && int.TryParse(parts[2], out int pickedPlayerId))
         {
+            Debug.Log("[Item] Server accepted pickup: item=" + itemId + " player=" + pickedPlayerId);
             if (parts.Length >= 4 && parts[3] == "Clue" && ClueManager.instance != null)
             {
                 ClueManager.instance.RecordClue(itemId);
@@ -1318,6 +1321,7 @@ public class NetworkClient : MonoBehaviour
     void ProcessItemPickupDeniedPacket(string[] parts)
     {
         if (parts.Length < 2 || !int.TryParse(parts[1], out int itemId)) return;
+        Debug.LogWarning("[Item] Server denied pickup: item=" + itemId);
         if (potionItems == null || potionItems.Length == 0)
             potionItems = FindObjectsOfType<PotionItem>(true);
         foreach (PotionItem item in potionItems)

@@ -97,7 +97,7 @@ public class ItemPickupInteraction : MonoBehaviour
         foreach (PotionItem item in Nearby)
         {
             if (item == null || !item.CanInteract(localPlayer)) continue;
-            float distance = (item.transform.position - localPlayer.transform.position).sqrMagnitude;
+            float distance = (item.ServerPickupPosition - localPlayer.transform.position).sqrMagnitude;
             if (distance >= bestDistance) continue;
             bestDistance = distance;
             closest = item;

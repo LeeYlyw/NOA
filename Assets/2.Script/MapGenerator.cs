@@ -1768,7 +1768,7 @@ public class MapGenerator : MonoBehaviour
                         floor, Quaternion.identity, itemsRoot);
                     PotionItem pickup = itemObject.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
-                    pickup.itemId = 121 + i;
+                    pickup.itemId = 130 + i;
                     float visualBottom = float.PositiveInfinity;
                     foreach (Renderer renderer in itemObject.GetComponentsInChildren<Renderer>(true))
                         if (renderer.enabled && renderer.gameObject.activeInHierarchy)
@@ -1819,7 +1819,7 @@ public class MapGenerator : MonoBehaviour
                         surface, Quaternion.identity, itemsRoot);
                     PotionItem pickup = itemObject.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
-                    pickup.itemId = 122 + i;
+                    pickup.itemId = 140 + i;
                     Bounds visualBounds = default;
                     bool hasVisual = false;
                     foreach (Renderer renderer in itemObject.GetComponentsInChildren<Renderer>(true))
@@ -1857,12 +1857,7 @@ public class MapGenerator : MonoBehaviour
                         surface.x, bookshelf.position.y + 1.1f, surface.z) -
                         bookshelf.forward * 0.9f;
                     pickup.SetInteractionPosition(interactionPosition);
-                    SphereCollider reach = itemObject.AddComponent<SphereCollider>();
-                    reach.isTrigger = true;
-                    reach.center = itemObject.transform.InverseTransformPoint(interactionPosition);
-                    Vector3 scale = itemObject.transform.lossyScale;
-                    float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
-                    reach.radius = 1.3f / Mathf.Max(0.01f, maxScale);
+                    pickup.SetProximityInteraction(1.6f);
                     spawnedEntities.Add(itemObject);
                     spawnedPotions.Add(pickup);
                 }
@@ -2105,6 +2100,15 @@ public class MapGenerator : MonoBehaviour
             }
             else Debug.LogWarning("[MapGenerator] No eligible item prefab for cabinet rewards.");
         }
+
+        HashSet<int> itemIds = new HashSet<int>();
+        foreach (PotionItem item in spawnedPotions)
+            if (item != null && !itemIds.Add(item.itemId))
+            {
+                Debug.LogError("[MapGenerator] Duplicate item ID " + item.itemId +
+                    " prevents reliable online pickups.");
+                return false;
+            }
 
         if (NetworkClient.Instance != null)
         {
