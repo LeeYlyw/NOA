@@ -665,8 +665,6 @@ public class MapGenerator : MonoBehaviour
                             if (body != null) room313Bookshelves.Add(body);
                         }
                     }
-                    if (room.prefab.name == "Room111")
-                        MissionRoom111.Dress(roomInstance, tileSize, powerRoomCount == 0);
                     PrepareWardrobes(roomInstance);
                     BedInteraction[] roomBeds = CollectBedVisualBounds(roomInstance);
                     if (roomBeds.Length > 0) bedRooms.Add(roomBeds);
