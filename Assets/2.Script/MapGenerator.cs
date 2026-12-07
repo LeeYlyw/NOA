@@ -50,6 +50,7 @@ public class MapGenerator : MonoBehaviour
     [Header("복도 랜덤 소품")]
     [Min(0)] public int corridorPropCount = 36;
     public GameObject[] corridorPropPrefabs;
+    [Min(0.5f)] public float corridorPropMinSize = 1.6f;
     [Min(0f)] public float corridorPropWallClearance = 0.5f;
 
     [Header("Runtime Navigation")]
@@ -605,6 +606,15 @@ public class MapGenerator : MonoBehaviour
             if (renderers.Length == 0) { DisposeGeneratedObject(prop); continue; }
             Bounds bounds = renderers[0].bounds;
             for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            float largestSize = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+            if (largestSize < 0.01f) { DisposeGeneratedObject(prop); continue; }
+            if (largestSize < corridorPropMinSize)
+            {
+                prop.transform.localScale *= Mathf.Min(3f, corridorPropMinSize / largestSize);
+                Physics.SyncTransforms();
+                bounds = renderers[0].bounds;
+                for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            }
             prop.transform.position += Vector3.up * -bounds.min.y;
             Physics.SyncTransforms();
             bounds.center += Vector3.up * -bounds.min.y;
