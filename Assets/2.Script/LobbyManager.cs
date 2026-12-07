@@ -129,6 +129,13 @@ public class LobbyManager : MonoBehaviour
         }
 
         // 2단계 — 대기실(Hub): 참가자·게임 정보를 보고, 직업/준비 후 방장이 게임을 생성해 입장한다.
+        // Handle wheel input at the window level so a disabled action button
+        // cannot prevent guests from scrolling the lobby information.
+        if (Event.current.type == EventType.ScrollWheel)
+        {
+            hubScroll.y = Mathf.Max(0f, hubScroll.y + Event.current.delta.y * 20f);
+            Event.current.Use();
+        }
         hubScroll = GUILayout.BeginScrollView(hubScroll);
         int participantCount = 0;
         for (int i = 1; i <= 4; i++) if (connected[i]) participantCount++;
@@ -189,6 +196,7 @@ public class LobbyManager : MonoBehaviour
             GUILayout.Label(descriptions[selectedRole], labelStyle);
         GUI.enabled = net.IsConnected && net.HasAssignedPlayerId && HasCompatibleServerState && !net.GameStarted && roles[Mathf.Clamp(net.playerId,1,4)] >= 0;
         if (GUILayout.Button(localReady ? "준비 취소" : "준비", buttonStyle, GUILayout.Height(40))) net.SetReady(!localReady);
+        GUI.enabled = true;
         int connectedCount = 0;
         int readyCount = 0;
         bool allReady = true;
@@ -218,6 +226,7 @@ public class LobbyManager : MonoBehaviour
                 ? "방장이 게임을 생성하기를 기다리는 중입니다."
                 : "모두 준비되면 방장이 게임을 생성해 함께 입장합니다.", labelStyle);
         }
+        GUI.enabled = true;
         GUILayout.EndScrollView();
     }
 }

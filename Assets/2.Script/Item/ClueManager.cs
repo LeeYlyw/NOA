@@ -27,8 +27,9 @@ public class ClueManager : MonoBehaviour
     private GUIStyle resultButtonStyle;
     private string cluePickupNotice;
     private float cluePickupNoticeUntil;
-    private readonly bool[] recordedClues = new bool[5];
+    private readonly bool[] recordedClues = new bool[7];
     private readonly List<int> clueOrder = new List<int>();
+    private readonly List<int> optionalClueOrder = new List<int>();
     private Canvas evidenceCanvas;
     private Font evidenceFont;
     private Text evidenceText;
@@ -103,30 +104,35 @@ public class ClueManager : MonoBehaviour
 
     public void RecordClue(int itemId)
     {
-        if (itemId < 1 || itemId > 4 || recordedClues[itemId]) return;
+        if (itemId < 1 || itemId > 6 || recordedClues[itemId]) return;
         recordedClues[itemId] = true;
-        clueOrder.Add(itemId);
+        if (itemId <= 4) clueOrder.Add(itemId);
+        else optionalClueOrder.Add(itemId);
         RefreshEvidenceJournal();
     }
 
     public void ShowCluePickupNotice(int itemId, int pickedPlayerId, int sharedCount)
     {
-        if (itemId < 1 || itemId > 4) return;
+        if (itemId < 1 || itemId > 6) return;
         NetworkClient network = NetworkClient.Instance;
         string who = network != null && pickedPlayerId == network.playerId ? "단서 획득" : "동료가 단서 획득";
-        cluePickupNotice = who + " · " + EvidenceNames[itemId] + "  (" + sharedCount + " / " + needClueCount + ")";
+        cluePickupNotice = who + " · " + EvidenceNames[itemId] + (itemId <= 4
+            ? "  (" + sharedCount + " / " + needClueCount + ")" : "  (추가 기록)");
         cluePickupNoticeUntil = Time.unscaledTime + 2.5f;
     }
 
     static readonly string[] EvidenceNames = {
-        "", "1번 전력실 문서", "2번 전력실 녹음 기록", "3번 전력실 증거", "협동 퀴즈 기록"
+        "", "1번 전력실 문서", "2번 전력실 녹음 기록", "3번 전력실 증거", "협동 퀴즈 기록",
+        "복도 비밀 기록 A", "복도 비밀 기록 B"
     };
     static readonly string[] EvidenceDetails = {
         "",
         "첫 번째 차단기를 복구한 방에서 발견됐다.",
         "두 번째 차단기를 복구한 방에서 발견됐다.",
         "세 번째 차단기를 복구한 방에서 발견됐다.",
-        "두 사람이 협동 퀴즈를 풀어 확보했다."
+        "두 사람이 협동 퀴즈를 풀어 확보했다.",
+        "감지자가 복도에서 찾아낸 추가 기록이다.",
+        "감지자가 복도에서 찾아낸 추가 기록이다."
     };
 
     void CreateEvidenceJournal()
@@ -148,7 +154,7 @@ public class ClueManager : MonoBehaviour
         panel.SetParent(root.transform, false);
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1f, 1f);
         panel.anchoredPosition = new Vector2(-28f, -28f);
-        panel.sizeDelta = new Vector2(430f, 340f);
+        panel.sizeDelta = new Vector2(430f, 490f);
         Image background = panel.gameObject.AddComponent<Image>();
         background.color = new Color(0.025f, 0.045f, 0.065f, 0.95f);
         background.raycastTarget = false;
@@ -180,6 +186,12 @@ public class ClueManager : MonoBehaviour
         foreach (int id in clueOrder)
             text.Append(clueOrder.IndexOf(id) + 1).Append(". ").Append(EvidenceNames[id])
                 .Append("\n   ").Append(EvidenceDetails[id]).Append("\n\n");
+        if (optionalClueOrder.Count > 0)
+        {
+            text.Append("추가 기록  ").Append(optionalClueOrder.Count).Append(" / 2\n");
+            foreach (int id in optionalClueOrder)
+                text.Append("- ").Append(EvidenceNames[id]).Append("\n   ").Append(EvidenceDetails[id]).Append("\n");
+        }
         evidenceText.text = text.ToString();
     }
 

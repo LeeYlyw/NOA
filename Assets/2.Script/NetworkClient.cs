@@ -445,6 +445,7 @@ public class NetworkClient : MonoBehaviour
                 string doorPacket = string.Format(CultureInfo.InvariantCulture,
                     "C_NAV_DOOR|{0}|{1}|{2:F2}|{3:F2}|{4:F2}|{5}\n",
                     playerId, door.NetworkId, anchor.x, anchor.y, anchor.z,
+                    door.RequiresPuzzleCompletion ? 4 :
                     door.RequiredBreakerIndex >= 0 ? door.RequiredBreakerIndex + 1 : 0);
                 SendMessageToServer(doorPacket, "Navigation door upload failed");
             }
@@ -611,7 +612,7 @@ public class NetworkClient : MonoBehaviour
         {
             if (item != null && item.itemId == itemId)
             {
-                if (!item.gameObject.activeInHierarchy) return;
+                if (!item.gameObject.activeInHierarchy || !item.PickupUnlocked) return;
                 bool wasPicked = item.IsPicked;
                 item.ApplyServerPickup(1);
                 // Offline pickup is confirmed immediately; do not replay for an already picked item.
@@ -619,7 +620,7 @@ public class NetworkClient : MonoBehaviour
                 if (item.itemData != null && item.itemData.type == ItemData.ItemType.Clue && ClueManager.instance != null)
                 {
                     ClueManager.instance.RecordClue(itemId);
-                    ClueManager.instance.AddClue();
+                    if (itemId <= 4) ClueManager.instance.AddClue();
                     ClueManager.instance.ShowCluePickupNotice(itemId, 1, ClueManager.instance.clueCount);
                 }
                 return;
