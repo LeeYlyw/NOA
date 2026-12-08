@@ -712,10 +712,19 @@ public class MapGenerator : MonoBehaviour
                         }
                     }
 
+                    bool isRoom212 = room.prefab.name == "Room212 1" || room.prefab.name == "Room212 2";
                     int doorX = rx + (room.sizeX / 2);
                     int doorZ = rz - 1;
                     map[doorX, doorZ] = 3;
                     roomDoors.Add(new Vector2Int(doorX, doorZ));
+                    // Both 212 prefabs have their entrance at local +X. After a
+                    // 90-degree turn it faces south, centered between the two
+                    // southern cells of their 2x2 footprint.
+                    if (isRoom212 && room.sizeX == 2)
+                    {
+                        map[rx, doorZ] = 3;
+                        roomDoors.Add(new Vector2Int(rx, doorZ));
+                    }
                     if (room.sizeX == 1 && room.sizeZ == 1)
                         oneByOneRoomCells.Add(new Vector2Int(rx, rz));
 
@@ -732,7 +741,8 @@ public class MapGenerator : MonoBehaviour
                         powerRoomCount++;
                     }
                     GameObject roomInstance = Instantiate(room.prefab, new Vector3(posX, 0, posZ),
-                                                          Quaternion.identity, roomsRoot);
+                                                          isRoom212 ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity,
+                                                          roomsRoot);
                     Transform room212ItemSpawn = roomInstance.transform.Find("Random Item Spawn - Broken Grower");
                     if (room212ItemSpawn != null)
                     {
