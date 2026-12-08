@@ -27,7 +27,7 @@ public class ClueManager : MonoBehaviour
     private GUIStyle resultButtonStyle;
     private string cluePickupNotice;
     private float cluePickupNoticeUntil;
-    private readonly bool[] recordedClues = new bool[7];
+    private readonly bool[] recordedClues = new bool[8];
     private readonly List<int> clueOrder = new List<int>();
     private readonly List<int> optionalClueOrder = new List<int>();
     private int codeSeed;
@@ -108,7 +108,7 @@ public class ClueManager : MonoBehaviour
 
     public void RecordClue(int itemId)
     {
-        if (itemId < 1 || itemId > 6 || recordedClues[itemId]) return;
+        if (itemId < 1 || itemId > 7 || recordedClues[itemId]) return;
         recordedClues[itemId] = true;
         if (itemId <= 3) clueOrder.Add(itemId);
         else optionalClueOrder.Add(itemId);
@@ -117,7 +117,7 @@ public class ClueManager : MonoBehaviour
 
     public void ShowCluePickupNotice(int itemId, int pickedPlayerId, int sharedCount)
     {
-        if (itemId < 1 || itemId > 6) return;
+        if (itemId < 1 || itemId > 7) return;
         NetworkClient network = NetworkClient.Instance;
         string who = network != null && pickedPlayerId == network.playerId ? "단서 획득" : "동료가 단서 획득";
         cluePickupNotice = who + " · " + EvidenceNames[itemId] + (itemId <= 3
@@ -127,7 +127,7 @@ public class ClueManager : MonoBehaviour
 
     static readonly string[] EvidenceNames = {
         "", "1번 전력실 문서", "2번 전력실 녹음 기록", "3번 전력실 증거", "협동 퀴즈 기록",
-        "복도 비밀 기록 A", "복도 비밀 기록 B"
+        "복도 빨강 숫자", "복도 초록 숫자", "복도 파랑 숫자"
     };
     static readonly string[] EvidenceDetails = {
         "",
@@ -135,6 +135,7 @@ public class ClueManager : MonoBehaviour
         "두 번째 차단기를 복구한 방에서 발견됐다.",
         "세 번째 차단기를 복구한 방에서 발견됐다.",
         "두 사람이 협동 퀴즈를 풀어 확보했다.",
+        "감지자가 복도에서 찾아낸 추가 기록이다.",
         "감지자가 복도에서 찾아낸 추가 기록이다.",
         "감지자가 복도에서 찾아낸 추가 기록이다."
     };
@@ -193,9 +194,10 @@ public class ClueManager : MonoBehaviour
                 .Append(" 숫자: ").Append(CodeDigit(id)).Append("\n\n");
         if (optionalClueOrder.Count > 0)
         {
-            text.Append("추가 기록  ").Append(optionalClueOrder.Count).Append(" / 2\n");
+            text.Append("추가 기록  ").Append(optionalClueOrder.Count).Append(" / 3\n");
             foreach (int id in optionalClueOrder)
-                text.Append("- ").Append(EvidenceNames[id]).Append("\n   ").Append(EvidenceDetails[id]).Append("\n");
+                text.Append("- ").Append(EvidenceNames[id]).Append("  ")
+                    .Append(CodeDigit(id - 4)).Append("\n");
         }
         evidenceText.text = text.ToString();
     }

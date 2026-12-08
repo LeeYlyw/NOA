@@ -62,22 +62,32 @@ try {
         }
         foreach($peer in $peers){$null=Wait-Packet $peer '^S_NAV_READY$'}
         Send-Packet $peers[0] 'MOVE|1|1|0|1|0|0|0|0|1|0'
-        for($item=1;$item -le 3;$item++){Send-Packet $peers[0] "C_ITEM_PICKUP|1|$item|Clue"}
+        if ($WithExitDoor -and $count -eq 4) { Send-Packet $peers[1] 'MOVE|2|1|0|1|0|0|0|0|1|0' }
         if ($WithExitDoor) {
-            foreach($peer in $peers){$null=Wait-Packet $peer '^S_CLUE_COUNT\|3\|3$'}
             $code = "$(($seed % 10 + 7) % 10)$((([math]::Floor($seed / 10) + 14) % 10))$((([math]::Floor($seed / 100) + 21) % 10))"
             $wrong = if ($code -eq '000') { '001' } else { '000' }
-            Send-Packet $peers[0] "C_PROP_USE|1|ExitDoor|1|1|$wrong"
-            $null=Wait-Packet $peers[0] '^S_PROP_DENIED\|CODE$'
+            $wrongPeer = if ($count -eq 2) { $peers[0] } else { $peers[1] }
+            $wrongPlayer = if ($count -eq 2) { 1 } else { 2 }
+            Send-Packet $wrongPeer "C_PROP_USE|$wrongPlayer|ExitDoor|1|1|$wrong"
+            $null=Wait-Packet $wrongPeer '^S_PROP_DENIED\|CODE$'
+            Send-Packet $wrongPeer "C_PROP_USE|$wrongPlayer|ExitDoor|1|1|$code"
+            $null=Wait-Packet $wrongPeer '^S_PROP_DENIED\|CODE_WAIT$'
+            if ($count -eq 2) {
+                Start-Sleep -Seconds 10
+                Start-Sleep -Milliseconds 150
+            }
             Send-Packet $peers[0] "C_PROP_USE|1|ExitDoor|1|1|$code"
             foreach($peer in $peers){$null=Wait-Packet $peer '^S_PROP_STATE\|ExitDoor\|1\|1\|0$'}
+        }
+        else {
+            for($item=1;$item -le 3;$item++){Send-Packet $peers[0] "C_ITEM_PICKUP|1|$item|Clue"}
         }
         foreach($peer in $peers){$null=Wait-Packet $peer '^S_GAME_CLEAR$'}
         for($id=1;$id -le $count;$id++){Send-Packet $peers[$id-1] "C_RESTART|$id"}
         foreach($peer in $peers){$null=Wait-Packet $peer '^S_RESTART$'; $peer.Client.Close()}
         Start-Sleep -Milliseconds 200
         if($server.HasExited){throw 'Server exited after restart'}
-        Write-Output "PASS: $count players, navigation, three clues without puzzle, clear, restart vote"
+        Write-Output "PASS: $count players, navigation, $(if ($WithExitDoor) {'early exit code and cooldown'} else {'three clues without puzzle'}), clear, restart vote"
     }
     Write-Output 'PASS: second complete match on the same server; items reset'
 } finally {

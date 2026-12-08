@@ -158,7 +158,7 @@ public class PotionItem : MonoBehaviour
         return player != null && player == nearbyLocalPlayer && player.isLocalPlayer &&
             player.gameObject.activeInHierarchy && !player.IsDeadState && gameObject.activeInHierarchy &&
             itemData != null && !isPicked && PickupUnlocked && !isRequestingPickup &&
-            (itemId < 5 || itemId > 6 ||
+            (itemId < 5 || itemId > 7 ||
                 (player.GetComponent<PlayerRoleSetup>() != null && player.GetComponent<PlayerRoleSetup>().IsDetector)) &&
             Time.unscaledTime - lastContactAt < 0.2f;
     }

@@ -908,8 +908,15 @@ public class NetworkClient : MonoBehaviour
             case "S_ITEM_PICKUP": ProcessItemPickupPacket(parts); break;
             case "S_PROP_STATE": ProcessPropStatePacket(parts); break;
             case "S_PROP_DENIED":
+                if (parts.Length > 1 && parts[1] == "CODE")
+                {
+                    SlidingDoorInteraction exitDoor = FindObjectOfType<SlidingDoorInteraction>();
+                    if (exitDoor != null) exitDoor.ApplyWrongCodeCooldown();
+                }
                 ConnectionStatus = parts.Length > 1 && parts[1] == "CODE"
-                    ? "탈출 코드가 틀렸습니다. 다시 입력하세요."
+                    ? "탈출 코드가 틀렸습니다. 10초 후 다시 입력할 수 있습니다."
+                    : parts.Length > 1 && parts[1] == "CODE_WAIT"
+                    ? "탈출 코드를 다시 입력할 때까지 기다려 주세요."
                     : parts.Length > 1 && parts[1] == "CONDITIONS"
                     ? "단서 3개와 전원 복구 상태를 확인하세요."
                     : "조작할 수 없습니다. 가까이 다가가 다시 시도하세요.";

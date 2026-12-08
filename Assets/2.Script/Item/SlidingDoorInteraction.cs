@@ -177,8 +177,7 @@ public class SlidingDoorInteraction : MonoBehaviour
 
     private void Update()
     {
-        // 단서·전원·협동 잠금 조건을 모두 충족해야 개방을 요청한다.
-        if (!CanUse() || isOpen || !HasAllClues() || !Input.GetKeyDown(KeyCode.F) ||
+        if (!CanUse() || isOpen || !Input.GetKeyDown(KeyCode.F) ||
             lastUseFrame == Time.frameCount ||
             ItemPickupInteraction.BlocksDoorInteraction || CassetteInteraction.BlocksOtherInteraction ||
             BarrelInteraction.BlocksOtherInteraction || BedInteraction.BlocksOtherInteraction ||
@@ -203,13 +202,6 @@ public class SlidingDoorInteraction : MonoBehaviour
         if (openingClip != null) openingAudio.PlayOneShot(openingClip, openingVolume);
         if (motion != null) StopCoroutine(motion);
         motion = StartCoroutine(Slide());
-    }
-
-    private static bool HasAllClues()
-    {
-        ClueManager clues = ClueManager.instance;
-        return clues != null && clues.needClueCount > 0 && clues.clueCount >= clues.needClueCount &&
-            (PowerRestoration.Instance == null || PowerRestoration.Instance.IsComplete);
     }
 
     private IEnumerator Slide()
@@ -239,16 +231,7 @@ public class SlidingDoorInteraction : MonoBehaviour
     {
         if (codeEntryOpen) { DrawCodeEntry(); return; }
         if (!CanUse() || isOpen || ItemPickupInteraction.BlocksDoorInteraction) return;
-        // 부족한 동안에는 F 배지 없이 안내만 표시한다.
-        if (HasAllClues()) InteractionPrompt.Draw("F", "탈출 코드 입력");
-        else
-        {
-            ClueManager clues = ClueManager.instance;
-            string missing = clues == null || clues.clueCount < clues.needClueCount ? "단서 수집 필요" : "";
-            if (PowerRestoration.Instance != null && !PowerRestoration.Instance.IsComplete)
-                missing += (missing.Length > 0 ? " · " : "") + "전원 복구 필요";
-            InteractionPrompt.Draw("", missing);
-        }
+        InteractionPrompt.Draw("F", "탈출 코드 입력");
     }
 
     private void DrawCodeEntry()
@@ -258,12 +241,15 @@ public class SlidingDoorInteraction : MonoBehaviour
         Rect box = new Rect(Screen.width * 0.5f - 170f, Screen.height * 0.5f - 95f, 340f, 190f);
         GUI.Box(box, "탈출 코드 · 빨강 → 초록 → 파랑");
         GUI.Label(new Rect(box.x + 25f, box.y + 48f, 290f, 30f), enteredCode.PadRight(3, '_'));
-        if (Time.unscaledTime < wrongCodeUntil)
-            GUI.Label(new Rect(box.x + 25f, box.y + 78f, 290f, 25f), "번호가 다릅니다. 다시 입력하세요.");
+        bool coolingDown = Time.unscaledTime < wrongCodeUntil;
+        if (coolingDown)
+            GUI.Label(new Rect(box.x + 25f, box.y + 78f, 290f, 25f),
+                "오답 · " + Mathf.CeilToInt(wrongCodeUntil - Time.unscaledTime) + "초 후 재입력 가능");
         Event e = Event.current;
         if (e.type == EventType.KeyDown)
         {
             if (e.keyCode == KeyCode.Escape) { codeEntryOpen = false; e.Use(); return; }
+            if (coolingDown) { e.Use(); return; }
             if (e.keyCode == KeyCode.Backspace && enteredCode.Length > 0)
             { enteredCode = enteredCode.Substring(0, enteredCode.Length - 1); e.Use(); }
             else if (e.character >= '0' && e.character <= '9' && enteredCode.Length < 3)
@@ -271,7 +257,7 @@ public class SlidingDoorInteraction : MonoBehaviour
             else if ((e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) && enteredCode.Length == 3)
             { SubmitCode(); e.Use(); }
         }
-        if (GUI.Button(new Rect(box.x + 25f, box.y + 112f, 135f, 42f), "확인") && enteredCode.Length == 3)
+        if (GUI.Button(new Rect(box.x + 25f, box.y + 112f, 135f, 42f), "확인") && !coolingDown && enteredCode.Length == 3)
             SubmitCode();
         if (GUI.Button(new Rect(box.x + 180f, box.y + 112f, 135f, 42f), "취소")) codeEntryOpen = false;
     }
@@ -279,14 +265,20 @@ public class SlidingDoorInteraction : MonoBehaviour
     private void SubmitCode()
     {
         NetworkClient network = NetworkClient.Instance;
-        if (network == null || !CanUse() || !HasAllClues()) return;
+        if (network == null || !CanUse() || Time.unscaledTime < wrongCodeUntil) return;
         if (network.offlineMode)
         {
             if (ClueManager.instance != null && enteredCode == ClueManager.instance.EscapeCode)
             { codeEntryOpen = false; ApplyServerOpen(); }
-            else wrongCodeUntil = Time.unscaledTime + 2f;
+            else ApplyWrongCodeCooldown();
         }
         else network.SendEscapeCode(enteredCode);
+        enteredCode = "";
+    }
+
+    public void ApplyWrongCodeCooldown()
+    {
+        wrongCodeUntil = Time.unscaledTime + 10f;
         enteredCode = "";
     }
 

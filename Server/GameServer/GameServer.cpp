@@ -117,6 +117,7 @@ static double nextHealAt[MaxPlayers + 1] = {};
 static int matchResult = 0; // 0 playing, 1 clear, 2 defeat
 static int escapeCodeSeed = 0;
 static int previousEscapeCode = -1;
+static double nextEscapeCodeAttemptAt[MaxPlayers + 1] = {};
 static int EscapeDigit(int id) { return (escapeCodeSeed / (id == 1 ? 1 : id == 2 ? 10 : 100) + id * 7) % 10; }
 static std::string matchEndReason;
 static double matchStartedAt = 0.0;
@@ -212,6 +213,7 @@ void ResetSession()
     matchResult = 0;
     matchEndReason.clear();
     matchStartedAt = 0.0;
+    std::fill(std::begin(nextEscapeCodeAttemptAt), std::end(nextEscapeCodeAttemptAt), 0.0);
     restartRequested = false;
     puzzlePadsReady = puzzleStarted = puzzleSolved = false;
     puzzleAnswer = -1;
@@ -1104,7 +1106,7 @@ void ProcessItemPickupPacket(
         std::fabs(players[playerId].position.y - trusted->second.position.y) > 2.5f ||
         (itemId >= 1 && itemId <= 3 && powerQuestEnabled && !breakerRepaired[itemId - 1]) ||
         (itemId == 4 && powerQuestEnabled && !puzzleSolved) ||
-        ((itemId == 5 || itemId == 6) && trusted != trustedItemSpawns.end() &&
+        ((itemId >= 5 && itemId <= 7) && trusted != trustedItemSpawns.end() &&
             trusted->second.type == "Clue" && matchRoles[playerId] != 0))
     {
         std::cout << "[ITEM DENY] Item map, range, puzzle, or player state invalid. player "
@@ -1320,7 +1322,7 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
             !TryParseInt(parts[2], itemId) || itemId < 1 ||
             !(itemId <= 256 || (itemId >= 1000 && itemId < 6000)) ||
             (itemId <= 3 && parts[3] != "Clue") ||
-            (itemId > 6 && parts[3] == "Clue") ||
+            (itemId > 7 && parts[3] == "Clue") ||
             (StringToItemType(parts[3]) == ItemType::Unknown &&
              !((itemId >= 240 && itemId <= 242 && parts[3] == "PowerFuse") ||
                (itemId >= 243 && itemId <= 245 && parts[3] == "PowerBreaker"))) ||
@@ -1616,16 +1618,17 @@ void ProcessClientPacket(
         }
         else if (found->second.kind == "ExitDoor")
         {
-            if (clueCount < needClueCount || !PowerRestored())
+            if (state.active) return;
+            if (GetTimeSeconds() < nextEscapeCodeAttemptAt[playerId])
             {
-                SendPacket(matchSockets[playerId], "S_PROP_DENIED|CONDITIONS");
+                SendPacket(matchSockets[playerId], "S_PROP_DENIED|CODE_WAIT");
                 return;
             }
-            if (state.active) return;
             const std::string expected = std::to_string(EscapeDigit(1)) +
                 std::to_string(EscapeDigit(2)) + std::to_string(EscapeDigit(3));
             if (parts.size() != 6 || parts[5] != expected)
             {
+                nextEscapeCodeAttemptAt[playerId] = GetTimeSeconds() + 10.0;
                 SendPacket(matchSockets[playerId], "S_PROP_DENIED|CODE");
                 return;
             }
@@ -2008,7 +2011,7 @@ void ProcessClientPacket(
             bool reportsClue = parts[3] == "Clue";
             if (reportsClue != (requestedId >= 1 && requestedId <= 3 ||
                 (requestedId == 4 && powerQuestEnabled) ||
-                ((requestedId == 5 || requestedId == 6) &&
+                ((requestedId >= 5 && requestedId <= 7) &&
                     trustedItemSpawns.count(requestedId) != 0 &&
                     trustedItemSpawns.at(requestedId).type == "Clue")) ||
                 (requestedId >= 1 && requestedId <= 3 && powerQuestEnabled && !breakerRepaired[requestedId - 1]) ||

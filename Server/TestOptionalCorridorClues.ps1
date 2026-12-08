@@ -1,4 +1,4 @@
-# Run after BuildServer.ps1. The two corridor records are role-gated bonuses.
+# Run after BuildServer.ps1. The three corridor records are role-gated bonuses.
 $ErrorActionPreference = 'Stop'
 if (Get-NetTCPConnection -LocalPort 7777 -State Listen -ErrorAction SilentlyContinue) { throw 'Port 7777 is occupied.' }
 function Send-Packet($peer, $line) {
@@ -54,7 +54,7 @@ try {
         Send-Packet $peer "C_NAV_PAD|$id|1|1|0|1"
         Send-Packet $peer "C_NAV_PAD|$id|2|3|0|1"
         for ($item = 1; $item -le 3; $item++) { Send-Packet $peer "C_NAV_ITEM|$id|$item|Clue|1|0.85|1" }
-        for ($item = 5; $item -le 6; $item++) { Send-Packet $peer "C_NAV_ITEM|$id|$item|Clue|1|0.85|1" }
+        for ($item = 5; $item -le 7; $item++) { Send-Packet $peer "C_NAV_ITEM|$id|$item|Clue|1|0.85|1" }
         Send-Packet $peer "C_NAV_CHUNK|$id|0|$mask"
         Send-Packet $peer "C_NAV_END|$id"
     }
@@ -68,7 +68,11 @@ try {
     $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP\|5\|1\|Clue\|0$'
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|6|Clue'
     $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP\|6\|1\|Clue\|0$'
-    Write-Output 'PASS: other role denied; detector collected both optional clues; required clue count remained zero.'
+    Send-Packet $peers[1] 'C_ITEM_PICKUP|2|7|Clue'
+    $null = Wait-Packet $peers[1] '^S_ITEM_PICKUP_DENIED\|7$'
+    Send-Packet $peers[0] 'C_ITEM_PICKUP|1|7|Clue'
+    $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP\|7\|1\|Clue\|0$'
+    Write-Output 'PASS: other role denied; detector collected all three optional clues; required clue count remained zero.'
 } finally {
     foreach ($peer in $peers) { $peer.Client.Close() }
     if (!$server.HasExited) { Stop-Process -Id $server.Id }

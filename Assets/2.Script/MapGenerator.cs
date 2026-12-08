@@ -1760,22 +1760,22 @@ public class MapGenerator : MonoBehaviour
             spawnedPotions.Add(powerClues[powerIndex]);
         }
 
-        // Two optional records appear in separated corridor cells. The three
+        // Three optional records appear in separated corridor cells. The three
         // power-room clues are the only required evidence.
         List<Vector3> corridorClueCandidates = new List<Vector3>(corridorMonsterSpawns);
-        Vector3 firstOptionalClue = Vector3.zero;
-        for (int id = 5; id <= 6; id++)
+        List<Vector3> chosenOptionalClues = new List<Vector3>();
+        for (int id = 5; id <= 7; id++)
         {
             List<Vector3> preferred = corridorClueCandidates.FindAll(point =>
                 Vector3.Distance(point, p1Pos) >= tileSize * 1.5f &&
                 Vector3.Distance(point, p2Pos) >= tileSize * 1.5f &&
-                (id == 5 || Vector3.Distance(point, firstOptionalClue) >= tileSize * 2f));
+                chosenOptionalClues.TrueForAll(previous => Vector3.Distance(point, previous) >= tileSize * 2f));
             if (preferred.Count == 0)
                 preferred = corridorClueCandidates.FindAll(point =>
-                    id == 5 || Vector3.Distance(point, firstOptionalClue) > .1f);
+                    chosenOptionalClues.TrueForAll(previous => Vector3.Distance(point, previous) > .1f));
             if (preferred.Count == 0) return false;
             Vector3 corridorPoint = preferred[Random.Range(0, preferred.Count)];
-            if (id == 5) firstOptionalClue = corridorPoint;
+            chosenOptionalClues.Add(corridorPoint);
             corridorClueCandidates.Remove(corridorPoint);
             PotionItem optionalClue = CreateCluePickup(
                 new Vector3(corridorPoint.x, 0f, corridorPoint.z), clueData, id);
@@ -2383,17 +2383,18 @@ public class MapGenerator : MonoBehaviour
         }
         InteractionGlow.AddPickupRing(clue.transform, clue.GetComponentsInChildren<Renderer>(true),
             new Color(1f, 0.72f, 0.22f));
-        if (id >= 1 && id <= 3 && ClueManager.instance != null)
+        if ((id >= 1 && id <= 3 || id >= 5 && id <= 7) && ClueManager.instance != null)
         {
             GameObject number = new GameObject("Escape code digit");
             number.transform.SetParent(clue.transform, false);
             number.transform.localPosition = new Vector3(0f, 0.55f, 0f);
             TextMesh label = number.AddComponent<TextMesh>();
-            label.text = (id == 1 ? "빨강 " : id == 2 ? "초록 " : "파랑 ") + ClueManager.instance.CodeDigit(id);
+            int digitId = id >= 5 ? id - 4 : id;
+            label.text = (digitId == 1 ? "빨강 " : digitId == 2 ? "초록 " : "파랑 ") + ClueManager.instance.CodeDigit(digitId);
             label.fontSize = 80;
             label.characterSize = 0.025f;
             label.anchor = TextAnchor.MiddleCenter;
-            label.color = id == 1 ? Color.red : id == 2 ? Color.green : Color.cyan;
+            label.color = digitId == 1 ? Color.red : digitId == 2 ? Color.green : Color.cyan;
         }
         SphereCollider collider = clue.AddComponent<SphereCollider>();
         collider.radius = 0.65f;
