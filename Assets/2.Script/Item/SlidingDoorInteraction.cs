@@ -22,6 +22,9 @@ public class SlidingDoorInteraction : MonoBehaviour
     private AudioSource openingAudio;
     private AudioClip openingClip;
     private bool isOpen;
+    private bool codeEntryOpen;
+    private string enteredCode = "";
+    private float wrongCodeUntil;
     public Vector3 NetworkAnchor => interactionPoint;
     private static int lastUseFrame = -1;
 
@@ -75,6 +78,58 @@ public class SlidingDoorInteraction : MonoBehaviour
         openingAudio.dopplerLevel = 0f;
         EnsureSolidCollider(leftLeaf, leftBounds);
         EnsureSolidCollider(rightLeaf, rightBounds);
+        CreateKeypad(leftBounds, rightBounds);
+    }
+
+    private void CreateKeypad(Bounds leftBounds, Bounds rightBounds)
+    {
+        // Put a readable panel on each side of the frame so the same exit can
+        // be approached from either side. These are visual only; F opens input.
+        Vector3 side = slideAxis;
+        Vector3 normal = Vector3.Cross(Vector3.up, side).normalized;
+        Vector3 basePoint = interactionPoint - side *
+            (Vector3.Distance(leftBounds.center, rightBounds.center) * 0.5f + 0.65f);
+        basePoint.y = Mathf.Min(leftBounds.min.y, rightBounds.min.y) + 1.45f;
+        for (int face = -1; face <= 1; face += 2)
+        {
+            GameObject root = new GameObject(face < 0 ? "Exit keypad back" : "Exit keypad front");
+            root.transform.SetParent(transform, true);
+            root.transform.position = basePoint + normal * (0.18f * face);
+            root.transform.rotation = Quaternion.LookRotation(normal * face, Vector3.up);
+            KeypadPart(root.transform, "Keypad body", new Vector3(0f, 0f, 0f),
+                new Vector3(0.42f, 0.68f, 0.1f), new Color(0.07f, 0.12f, 0.14f));
+            KeypadPart(root.transform, "Display", new Vector3(0f, 0.21f, 0.06f),
+                new Vector3(0.34f, 0.13f, 0.015f), new Color(0.17f, 0.55f, 0.49f));
+            for (int row = 0; row < 4; row++)
+                for (int column = 0; column < 3; column++)
+                    KeypadPart(root.transform, "Key " + row + "-" + column,
+                        new Vector3((column - 1) * 0.105f, 0.075f - row * 0.105f, 0.065f),
+                        new Vector3(0.075f, 0.075f, 0.025f), new Color(0.25f, 0.32f, 0.34f));
+            TextMesh hint = new GameObject("RGB code order").AddComponent<TextMesh>();
+            hint.transform.SetParent(root.transform, false);
+            hint.transform.localPosition = new Vector3(0f, 0.36f, 0.06f);
+            hint.text = "R  G  B";
+            hint.anchor = TextAnchor.MiddleCenter;
+            hint.fontSize = 48;
+            hint.characterSize = 0.012f;
+            hint.color = Color.white;
+        }
+    }
+
+    private static void KeypadPart(Transform parent, string name, Vector3 position, Vector3 scale, Color color)
+    {
+        GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        part.name = name;
+        part.transform.SetParent(parent, false);
+        part.transform.localPosition = position;
+        part.transform.localScale = scale;
+        Destroy(part.GetComponent<Collider>());
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (shader == null) shader = Shader.Find("Unlit/Color");
+        Material material = new Material(shader);
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+        else material.color = color;
+        part.GetComponent<Renderer>().material = material;
     }
 
     private static Bounds VisualBounds(Transform leaf)
@@ -129,12 +184,8 @@ public class SlidingDoorInteraction : MonoBehaviour
             BarrelInteraction.BlocksOtherInteraction || BedInteraction.BlocksOtherInteraction ||
             ChairInteraction.BlocksDoorInteraction || CabinetInteraction.BlocksOtherInteraction) return;
         lastUseFrame = Time.frameCount;
-        if (!NetworkClient.Instance.offlineMode)
-        {
-            NetworkClient.Instance.SendPropUse("ExitDoor", 1);
-            return;
-        }
-        ApplyServerOpen();
+        codeEntryOpen = true;
+        enteredCode = "";
     }
 
     public void ApplyServerOpen(bool restoring = false)
@@ -186,9 +237,10 @@ public class SlidingDoorInteraction : MonoBehaviour
 
     private void OnGUI()
     {
+        if (codeEntryOpen) { DrawCodeEntry(); return; }
         if (!CanUse() || isOpen || ItemPickupInteraction.BlocksDoorInteraction) return;
         // 부족한 동안에는 F 배지 없이 안내만 표시한다.
-        if (HasAllClues()) InteractionPrompt.Draw("F", "문 열기");
+        if (HasAllClues()) InteractionPrompt.Draw("F", "탈출 코드 입력");
         else
         {
             ClueManager clues = ClueManager.instance;
@@ -197,6 +249,45 @@ public class SlidingDoorInteraction : MonoBehaviour
                 missing += (missing.Length > 0 ? " · " : "") + "전원 복구 필요";
             InteractionPrompt.Draw("", missing);
         }
+    }
+
+    private void DrawCodeEntry()
+    {
+        if (!codeEntryOpen || isOpen) return;
+        if (!CanUse()) { codeEntryOpen = false; return; }
+        Rect box = new Rect(Screen.width * 0.5f - 170f, Screen.height * 0.5f - 95f, 340f, 190f);
+        GUI.Box(box, "탈출 코드 · 빨강 → 초록 → 파랑");
+        GUI.Label(new Rect(box.x + 25f, box.y + 48f, 290f, 30f), enteredCode.PadRight(3, '_'));
+        if (Time.unscaledTime < wrongCodeUntil)
+            GUI.Label(new Rect(box.x + 25f, box.y + 78f, 290f, 25f), "번호가 다릅니다. 다시 입력하세요.");
+        Event e = Event.current;
+        if (e.type == EventType.KeyDown)
+        {
+            if (e.keyCode == KeyCode.Escape) { codeEntryOpen = false; e.Use(); return; }
+            if (e.keyCode == KeyCode.Backspace && enteredCode.Length > 0)
+            { enteredCode = enteredCode.Substring(0, enteredCode.Length - 1); e.Use(); }
+            else if (e.character >= '0' && e.character <= '9' && enteredCode.Length < 3)
+            { enteredCode += e.character; e.Use(); }
+            else if ((e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) && enteredCode.Length == 3)
+            { SubmitCode(); e.Use(); }
+        }
+        if (GUI.Button(new Rect(box.x + 25f, box.y + 112f, 135f, 42f), "확인") && enteredCode.Length == 3)
+            SubmitCode();
+        if (GUI.Button(new Rect(box.x + 180f, box.y + 112f, 135f, 42f), "취소")) codeEntryOpen = false;
+    }
+
+    private void SubmitCode()
+    {
+        NetworkClient network = NetworkClient.Instance;
+        if (network == null || !CanUse() || !HasAllClues()) return;
+        if (network.offlineMode)
+        {
+            if (ClueManager.instance != null && enteredCode == ClueManager.instance.EscapeCode)
+            { codeEntryOpen = false; ApplyServerOpen(); }
+            else wrongCodeUntil = Time.unscaledTime + 2f;
+        }
+        else network.SendEscapeCode(enteredCode);
+        enteredCode = "";
     }
 
     public static bool BlocksOtherInteraction => lastUseFrame == Time.frameCount;

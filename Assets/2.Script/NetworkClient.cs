@@ -553,6 +553,13 @@ public class NetworkClient : MonoBehaviour
         SendMessageToServer($"C_PROP_USE|{playerId}|{kind}|{id}|{(opening ? 1 : 0)}\n", "Prop interaction failed");
     }
 
+    public void SendEscapeCode(string code)
+    {
+        if (offlineMode || restoringSession || !isConnected || !GameStarted ||
+            code == null || code.Length != 3) return;
+        SendMessageToServer($"C_PROP_USE|{playerId}|ExitDoor|1|1|{code}\n", "Escape code failed");
+    }
+
     public void SendDoorToggle(int doorId, int openingDirection)
     {
         if (offlineMode || doorId <= 0) return;
@@ -901,8 +908,10 @@ public class NetworkClient : MonoBehaviour
             case "S_ITEM_PICKUP": ProcessItemPickupPacket(parts); break;
             case "S_PROP_STATE": ProcessPropStatePacket(parts); break;
             case "S_PROP_DENIED":
-                ConnectionStatus = parts.Length > 1 && parts[1] == "CONDITIONS"
-                    ? "단서·전원 복구·협동 잠금 조건을 확인하세요."
+                ConnectionStatus = parts.Length > 1 && parts[1] == "CODE"
+                    ? "탈출 코드가 틀렸습니다. 다시 입력하세요."
+                    : parts.Length > 1 && parts[1] == "CONDITIONS"
+                    ? "단서 3개와 전원 복구 상태를 확인하세요."
                     : "조작할 수 없습니다. 가까이 다가가 다시 시도하세요.";
                 connectionNoticeUntil = Time.unscaledTime + 3f;
                 break;

@@ -118,6 +118,7 @@ public class MapGenerator : MonoBehaviour
     [ContextMenu("Generate Map")]
     public void GenerateMap(int seed)
     {
+        if (ClueManager.instance != null) ClueManager.instance.SetCodeSeed(seed);
         if (mapAmbience != null) mapAmbience.Stop();
         if (mapSize < 5 || tileSize <= 0f || roomsToSpawn == null || roomsToSpawn.Count == 0)
         {
@@ -2382,6 +2383,18 @@ public class MapGenerator : MonoBehaviour
         }
         InteractionGlow.AddPickupRing(clue.transform, clue.GetComponentsInChildren<Renderer>(true),
             new Color(1f, 0.72f, 0.22f));
+        if (id >= 1 && id <= 3 && ClueManager.instance != null)
+        {
+            GameObject number = new GameObject("Escape code digit");
+            number.transform.SetParent(clue.transform, false);
+            number.transform.localPosition = new Vector3(0f, 0.55f, 0f);
+            TextMesh label = number.AddComponent<TextMesh>();
+            label.text = (id == 1 ? "빨강 " : id == 2 ? "초록 " : "파랑 ") + ClueManager.instance.CodeDigit(id);
+            label.fontSize = 80;
+            label.characterSize = 0.025f;
+            label.anchor = TextAnchor.MiddleCenter;
+            label.color = id == 1 ? Color.red : id == 2 ? Color.green : Color.cyan;
+        }
         SphereCollider collider = clue.AddComponent<SphereCollider>();
         collider.radius = 0.65f;
         collider.isTrigger = true;

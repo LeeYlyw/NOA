@@ -115,6 +115,9 @@ static bool navigationFailed = false;
 static int matchRoles[MaxPlayers + 1] = {-1, -1, -1, -1, -1};
 static double nextHealAt[MaxPlayers + 1] = {};
 static int matchResult = 0; // 0 playing, 1 clear, 2 defeat
+static int escapeCodeSeed = 0;
+static int previousEscapeCode = -1;
+static int EscapeDigit(int id) { return (escapeCodeSeed / (id == 1 ? 1 : id == 2 ? 10 : 100) + id * 7) % 10; }
 static std::string matchEndReason;
 static double matchStartedAt = 0.0;
 static constexpr double MatchDurationSeconds = 10.0 * 60.0;
@@ -1577,7 +1580,7 @@ void ProcessClientPacket(
     if (type == "C_PROP_USE")
     {
         int playerId = 0, propId = 0;
-        if ((parts.size() != 4 && parts.size() != 5) || !navigation.ready ||
+        if ((parts.size() != 4 && parts.size() != 5 && parts.size() != 6) || !navigation.ready ||
             !TryParseInt(parts[1], playerId) || playerId != senderPlayerId ||
             !TryParseInt(parts[3], propId) || propId < 1 || propId > 512) return;
         const std::string key = parts[2] + ":" + std::to_string(propId);
@@ -1585,7 +1588,7 @@ void ProcessClientPacket(
         if (found == trustedPropSpawns.end()) return;
         const PlayerState& player = players[playerId];
         int requested = -1;
-        if (parts.size() == 5 && (!TryParseInt(parts[4], requested) || requested < 0 || requested > 1)) return;
+        if (parts.size() >= 5 && (!TryParseInt(parts[4], requested) || requested < 0 || requested > 1)) return;
         if (!player.hasState || player.isDead || restoring[playerId] ||
             Distance2D(player.position, found->second.position) >
                 (found->second.kind == "Chair" ? 4.8f : 3.5f) ||
@@ -1619,6 +1622,13 @@ void ProcessClientPacket(
                 return;
             }
             if (state.active) return;
+            const std::string expected = std::to_string(EscapeDigit(1)) +
+                std::to_string(EscapeDigit(2)) + std::to_string(EscapeDigit(3));
+            if (parts.size() != 6 || parts[5] != expected)
+            {
+                SendPacket(matchSockets[playerId], "S_PROP_DENIED|CODE");
+                return;
+            }
             state.active = true;
             state.startedAt = GetTimeSeconds();
         }
@@ -2518,6 +2528,15 @@ int main()
     clientSocket1=matchSockets[1]; clientSocket2=matchSockets[2];
     std::random_device rd;
     int mapSeed=1+rd()%999999;
+    escapeCodeSeed = mapSeed;
+    int nextEscapeCode = EscapeDigit(1) * 100 + EscapeDigit(2) * 10 + EscapeDigit(3);
+    while (nextEscapeCode == previousEscapeCode)
+    {
+        mapSeed = 1 + rd() % 999999;
+        escapeCodeSeed = mapSeed;
+        nextEscapeCode = EscapeDigit(1) * 100 + EscapeDigit(2) * 10 + EscapeDigit(3);
+    }
+    previousEscapeCode = nextEscapeCode;
     std::string start="START|"+std::to_string(mapSeed)+"|"+std::to_string(matchPlayerCount);
     for(int id=1; id<=matchPlayerCount; ++id) start+="|"+std::to_string(matchRoles[id]);
     for (int id=1; id<=matchPlayerCount; ++id) {

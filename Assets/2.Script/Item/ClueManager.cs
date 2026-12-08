@@ -30,6 +30,10 @@ public class ClueManager : MonoBehaviour
     private readonly bool[] recordedClues = new bool[7];
     private readonly List<int> clueOrder = new List<int>();
     private readonly List<int> optionalClueOrder = new List<int>();
+    private int codeSeed;
+    public void SetCodeSeed(int seed) { codeSeed = seed; RefreshEvidenceJournal(); }
+    public int CodeDigit(int id) => ((codeSeed / (id == 1 ? 1 : id == 2 ? 10 : 100)) + id * 7) % 10;
+    public string EscapeCode => CodeDigit(1).ToString() + CodeDigit(2) + CodeDigit(3);
     private Canvas evidenceCanvas;
     private Font evidenceFont;
     private Text evidenceText;
@@ -185,7 +189,8 @@ public class ClueManager : MonoBehaviour
         if (clueOrder.Count == 0) text.Append("아직 확보한 단서가 없습니다.\n");
         foreach (int id in clueOrder)
             text.Append(clueOrder.IndexOf(id) + 1).Append(". ").Append(EvidenceNames[id])
-                .Append("\n   ").Append(EvidenceDetails[id]).Append("\n\n");
+                .Append("\n   ").Append(id == 1 ? "빨강" : id == 2 ? "초록" : "파랑")
+                .Append(" 숫자: ").Append(CodeDigit(id)).Append("\n\n");
         if (optionalClueOrder.Count > 0)
         {
             text.Append("추가 기록  ").Append(optionalClueOrder.Count).Append(" / 2\n");

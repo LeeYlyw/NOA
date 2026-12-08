@@ -65,7 +65,11 @@ try {
         for($item=1;$item -le 3;$item++){Send-Packet $peers[0] "C_ITEM_PICKUP|1|$item|Clue"}
         if ($WithExitDoor) {
             foreach($peer in $peers){$null=Wait-Packet $peer '^S_CLUE_COUNT\|3\|3$'}
-            Send-Packet $peers[0] 'C_PROP_USE|1|ExitDoor|1'
+            $code = "$(($seed % 10 + 7) % 10)$((([math]::Floor($seed / 10) + 14) % 10))$((([math]::Floor($seed / 100) + 21) % 10))"
+            $wrong = if ($code -eq '000') { '001' } else { '000' }
+            Send-Packet $peers[0] "C_PROP_USE|1|ExitDoor|1|1|$wrong"
+            $null=Wait-Packet $peers[0] '^S_PROP_DENIED\|CODE$'
+            Send-Packet $peers[0] "C_PROP_USE|1|ExitDoor|1|1|$code"
             foreach($peer in $peers){$null=Wait-Packet $peer '^S_PROP_STATE\|ExitDoor\|1\|1\|0$'}
         }
         foreach($peer in $peers){$null=Wait-Packet $peer '^S_GAME_CLEAR$'}
