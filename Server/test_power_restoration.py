@@ -31,9 +31,8 @@ def upload_with_power(peer, player_id, seed):
             packet = "|".join(parts)
         elif packet.startswith("C_NAV_DOOR|"):
             packet = f"C_NAV_DOOR|{player_id}|1|4|0|1|1"
-        elif packet.startswith(f"C_NAV_ITEM|{player_id}|4|Stealth|"):
-            packet = f"C_NAV_ITEM|{player_id}|4|Clue|1|0.85|1"
         if packet.startswith("C_NAV_END|"):
+            original_send(f"C_NAV_PROP|{player_id}|ExitDoor|1|0|1|0|1")
             original_send(f"C_NAV_DOOR|{player_id}|2|5|0|1|2")
             original_send(f"C_NAV_DOOR|{player_id}|3|6|0|1|3")
             for index in range(6):
@@ -99,16 +98,6 @@ def run():
         peer.wait("S_NAV_READY")
     group[0].send("MOVE|1|1|0|1|0|0|0|0|1|0")
     group[1].send("MOVE|2|3|0|1|0|0|0|0|1|0")
-    group[0].send("C_PUZZLE_PAD|1|1|1")
-    group[1].send("C_PUZZLE_PAD|2|2|1")
-    for round_number in range(1, 4):
-        answer = group[0].wait(f"S_PUZZLE_CLUE|{round_number}").split("|")[2]
-        options = group[1].wait(f"S_PUZZLE_CHOICES|{round_number}").split("|")[2:]
-        group[1].send(f"C_PUZZLE_CHOOSE|2|{options.index(answer)}")
-    group[0].wait("S_PUZZLE_SOLVED")
-    group[0].send("C_ITEM_PICKUP|1|4|Clue")
-    group[0].wait("S_ITEM_PICKUP|4|1|Clue")
-    group[0].wait("S_CLUE_COUNT|1|4")
     group[0].send("C_ITEM_PICKUP|1|3|Clue")
     group[0].wait("S_ITEM_PICKUP_DENIED|3")
     group[0].send("C_DOOR_TOGGLE|1|1|1")
@@ -128,9 +117,7 @@ def run():
     group[1].wait("S_CONNECTION|1|0")
     group[0] = resume(tokens[0])
     restore(group[0])
-    group[0].wait("S_SNAPSHOT_ITEM|4|1|Clue")
-    group[0].wait("S_CLUE_COUNT|1|4")
-    group[0].wait("S_PUZZLE_SOLVED")
+    group[0].wait("S_CLUE_COUNT|0|3")
     group[0].wait("S_POWER|1|0|0|0|0|0")
     group[0].send("MOVE|1|4|0|1|0|0|0|0|1|0")
     group[0].send("C_POWER|1|243")
@@ -178,9 +165,12 @@ def run():
         group[0].send(f"C_ITEM_PICKUP|1|{clue_id}|Clue")
         group[0].wait(f"S_ITEM_PICKUP|{clue_id}|1|Clue")
     for peer in group:
-        peer.wait("S_CLUE_COUNT|4|4")
+        peer.wait("S_CLUE_COUNT|3|3")
+    group[0].send("C_PROP_USE|1|ExitDoor|1")
+    for peer in group:
+        peer.wait("S_PROP_STATE|ExitDoor|1|1|0")
         peer.wait("S_GAME_CLEAR")
-    print("PASS two clients, three locked doors, four clues, reconnect and clear", flush=True)
+    print("PASS two clients, three locked doors, three clues, exit, reconnect and clear", flush=True)
 
 
 def run_cancel():

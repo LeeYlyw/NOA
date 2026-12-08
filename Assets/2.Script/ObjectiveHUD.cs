@@ -39,13 +39,13 @@ public class ObjectiveHUD : MonoBehaviour
         scaler.referenceResolution = new Vector2(1440, 810);
         scaler.matchWidthOrHeight = 0.5f;
 
-        RectTransform panel = Rect(root.transform, "Objective panel", 28, 28, 350, 454);
+        RectTransform panel = Rect(root.transform, "Objective panel", 28, 28, 350, 385);
         objectivePanel = panel;
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1, 1);
         panel.anchoredPosition = new Vector2(-28, -28);
         panel.gameObject.AddComponent<Image>().color = new Color(0.025f, 0.045f, 0.065f, 0.9f);
         panel.GetComponent<Image>().raycastTarget = false;
-        Bar(panel, "Accent", 0, 0, 3, 454, accent);
+        Bar(panel, "Accent", 0, 0, 3, 385, accent);
         Label(panel, "임무 목록  ·  [J] 수집 기록", 20, 16, 310, 23, 14, accent);
         objective = Label(panel, "", 20, 43, 310, 54, 21, Color.white);
         instruction = Label(panel, "", 20, 99, 310, 54, 15, muted);
@@ -55,10 +55,10 @@ public class ObjectiveHUD : MonoBehaviour
         roundMarks = Marks(panel, "Round", 243);
         bluePad = Label(panel, "", 20, 254, 150, 24, 14, muted);
         orangePad = Label(panel, "", 175, 254, 155, 24, 14, muted);
-        clues = Label(panel, "", 20, 289, 310, 25, 17, Color.white);
-        clueMarks = Marks(panel, "Clue", 320, 4);
-        teammateStatus = Label(panel, "", 20, 338, 310, 70, 14, Color.white);
-        roleHint = Label(panel, "", 20, 414, 310, 36, 14, muted);
+        clues = Label(panel, "", 20, 217, 310, 25, 17, Color.white);
+        clueMarks = Marks(panel, "Clue", 248, 3);
+        teammateStatus = Label(panel, "", 20, 273, 310, 70, 14, Color.white);
+        roleHint = Label(panel, "", 20, 345, 310, 36, 14, muted);
         canvas.enabled = false;
         Debug.Log("[ObjectiveHUD] Created mission panel; timer renders independently.");
     }
@@ -80,88 +80,33 @@ public class ObjectiveHUD : MonoBehaviour
         if (inventoryUI == null) inventoryUI = FindFirstObjectByType<InventoryUI>();
         RefreshInventoryVisibility(inventoryUI != null && inventoryUI.IsOpen);
 
-        CoopShapePuzzle lockPuzzle = CoopShapePuzzle.Instance;
         int count = Mathf.Clamp(manager.clueCount, 0, manager.needClueCount);
-        bool solved = lockPuzzle != null && lockPuzzle.IsSolved;
         PowerRestoration restoration = PowerRestoration.Instance;
-        bool powered = restoration == null || restoration.IsComplete;
         int powerCount = restoration != null ? restoration.RepairedCount : 3;
         int heldFuses = restoration != null ? restoration.LocalHeldFuses : 0;
         power.text = restoration == null ? "1 · 전력실 차단기    확인 중" :
             $"1 · 전력실 차단기 수리   {powerCount}/3";
-        int completed = lockPuzzle == null ? 0 : lockPuzzle.CompletedRounds;
-        int rounds = lockPuzzle == null ? 3 : lockPuzzle.TotalRounds;
-        clues.text = "3 · 단서 모으기    " + count + " / " + manager.needClueCount;
-        puzzle.text = solved ? "2 · 협동 퀴즈    완료" : "2 · 협동 퀴즈    " + completed + " / " + rounds;
-        for (int i = 0; i < 3; i++)
-        {
-            roundMarks[i].color = i < completed ? accent : new Color(0.17f, 0.22f, 0.27f);
+        clues.text = "2 · 단서 모으기    " + count + " / " + manager.needClueCount;
+        puzzle.gameObject.SetActive(false);
+        bluePad.gameObject.SetActive(false);
+        orangePad.gameObject.SetActive(false);
+        foreach (Image mark in roundMarks) mark.gameObject.SetActive(false);
+        for (int i = 0; i < powerMarks.Length; i++)
             powerMarks[i].color = i < powerCount ? accent : new Color(0.17f, 0.22f, 0.27f);
-        }
         for (int i = 0; i < clueMarks.Length; i++)
             clueMarks[i].color = i < count ? accent : new Color(0.17f, 0.22f, 0.27f);
-        bool blue = lockPuzzle != null && lockPuzzle.BluePadOccupied;
-        bool orange = lockPuzzle != null && lockPuzzle.OrangePadOccupied;
-        bluePad.text = solved ? "퀴즈방 단서 확인" : "파란 발판 · " + (blue ? "준비" : "대기");
-        orangePad.text = solved ? "" : "주황 발판 · " + (orange ? "준비" : "대기");
-        bluePad.color = blue || solved ? new Color(0.3f, 0.75f, 1f) : muted;
-        orangePad.color = orange ? new Color(1f, 0.66f, 0.3f) : muted;
-
-        if (manager.IsEnding)
+        if (count >= manager.needClueCount)
         {
-            objective.text = "임무 완료";
-            instruction.text = "모든 단서를 모았습니다.";
-        }
-        else if (count >= manager.needClueCount)
-        {
-            objective.text = "4 · 단서 완료, 탈출문으로";
-            instruction.text = network.offlineMode || FindObjectOfType<SlidingDoorInteraction>() != null ? "탈출문으로 가서 문을 여세요." :
-                "임무 완료를 확인하고 있습니다.";
-        }
-        else if (solved)
-        {
-            objective.text = "남은 전력실 단서를 찾으세요";
-            instruction.text = powered ? "열린 방의 단서를 확인하세요." :
-                heldFuses > 0 ? "퓨즈로 문 앞 차단기를 수리하세요.\n방 안 단서를 챙기세요." :
-                "퓨즈를 찾아 문 앞 차단기를 수리하세요.";
-        }
-        else if (blue && orange)
-        {
-            objective.text = "동료와 도형을 맞추세요";
-            int activeRound = Mathf.Clamp(completed + 1, 1, 3);
-            string detail = activeRound == 1 ? "외곽 모양을" :
-                activeRound == 2 ? "모양과 색을" : "모양·색·중앙 표시를";
-            instruction.text = network.playerId == lockPuzzle.BluePadOwner
-                ? detail + "\n동료에게 설명하세요."
-                : network.playerId == lockPuzzle.OrangePadOwner
-                    ? detail + " 듣고\n숫자 1~4로 선택하세요."
-                    : "발판 위 동료들이 잠금 장치를 풉니다.\n주변을 지키고 단서를 찾으세요.";
+            objective.text = "단서 완료 · 탈출문으로";
+            instruction.text = "탈출문으로 가서 문을 여세요.";
         }
         else
         {
-            objective.text = "전력실과 협동 퀴즈를 진행하세요";
-            if (network.offlineMode)
-                instruction.text = "파란 발판에서 문양을 확인한 뒤\n주황 발판에서 숫자 1~4로 선택하세요.";
-            else if (lockPuzzle != null && network.localPlayerTransform != null)
-            {
-                int targetPad = blue ? 2 : orange ? 1 :
-                    Vector3.Distance(network.localPlayerTransform.position, lockPuzzle.GetAssignedPad(1)) <=
-                    Vector3.Distance(network.localPlayerTransform.position, lockPuzzle.GetAssignedPad(2)) ? 1 : 2;
-                float distance = Vector3.Distance(network.localPlayerTransform.position,
-                    lockPuzzle.GetAssignedPad(targetPad));
-                instruction.text = (targetPad == 1 ? "파란" : "주황") + " 발판까지 " + distance.ToString("F0") +
-                    "m\n둘이 올라 잠긴 방을 여세요.";
-            }
-            else instruction.text = "전력실 3곳의 단서와 퀴즈방 단서를 찾으세요.";
+            objective.text = "전력실 3곳의 단서를 찾으세요";
+            instruction.text = heldFuses > 0 ? "문 앞 차단기를 수리하고\n방 안 단서를 챙기세요." :
+                "퓨즈를 찾아 문 앞 차단기를 수리하세요.";
         }
-
         UpdateTeamStatus(network);
-        if (!solved && !powered && !(blue && orange))
-        {
-            objective.text = "전력실 3곳과 퀴즈방 조사";
-            instruction.text = heldFuses > 0 ? "문 앞 차단기를 수리해 방의 단서를 찾으세요.\n동료와 발판 퀴즈도 완료하세요." :
-                "퓨즈를 찾아 문 앞 차단기를 수리하세요.\n동료와 발판 퀴즈도 완료하세요.";
-        }
     }
 
     void OnGUI()

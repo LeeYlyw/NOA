@@ -61,28 +61,6 @@ try {
             Send-Packet $peer "C_NAV_END|$id"
         }
         foreach($peer in $peers){$null=Wait-Packet $peer '^S_NAV_READY$'}
-        $blue=$count-1; $orange=$count
-        Send-Packet $peers[$blue-1] "MOVE|$blue|1|0|1|0|0|0|0|1|0"
-        Send-Packet $peers[$orange-1] "MOVE|$orange|3|0|1|0|0|0|0|1|0"
-        Send-Packet $peers[$blue-1] "C_PUZZLE_PAD|$blue|1|1"
-        Send-Packet $peers[$orange-1] "C_PUZZLE_PAD|$orange|2|1"
-        for($round=1;$round -le 3;$round++) {
-            $clue=Wait-Packet $peers[$blue-1] "^S_PUZZLE_CLUE\|$round\|"
-            $options=Wait-Packet $peers[$orange-1] "^S_PUZZLE_CHOICES\|$round\|"
-            $answer=$clue.Split('|')[2]; $values=$options.Split('|')
-            $choice=[Array]::IndexOf($values,$answer,2)-2
-            if($choice -lt 0){throw 'Answer missing from choices'}
-            Send-Packet $peers[$orange-1] "C_PUZZLE_CHOOSE|$orange|$choice"
-        }
-        foreach($peer in $peers){$null=Wait-Packet $peer '^S_PUZZLE_SOLVED$'}
-        # No mimic fires in this test. Each solved match must open the server gate on its own.
-        $expectedGateCount = if ($count -eq 2) { 1 } else { 2 }
-        $deadline = [DateTime]::UtcNow.AddSeconds(5)
-        do {
-            Start-Sleep -Milliseconds 100
-            $gateCount = @(Select-String -LiteralPath (Join-Path $PSScriptRoot 'match-check.log') -SimpleMatch '[Navigation] Puzzle gate open').Count
-        } while ($gateCount -lt $expectedGateCount -and [DateTime]::UtcNow -lt $deadline)
-        if ($gateCount -ne $expectedGateCount) { throw 'Puzzle completion did not open the server gate once per match' }
         Send-Packet $peers[0] 'MOVE|1|1|0|1|0|0|0|0|1|0'
         for($item=1;$item -le 3;$item++){Send-Packet $peers[0] "C_ITEM_PICKUP|1|$item|Clue"}
         if ($WithExitDoor) {
@@ -95,9 +73,9 @@ try {
         foreach($peer in $peers){$null=Wait-Packet $peer '^S_RESTART$'; $peer.Client.Close()}
         Start-Sleep -Milliseconds 200
         if($server.HasExited){throw 'Server exited after restart'}
-        Write-Output "PASS: $count players, navigation, three puzzle rounds, three clues, clear, restart vote"
+        Write-Output "PASS: $count players, navigation, three clues without puzzle, clear, restart vote"
     }
-    Write-Output 'PASS: second complete match on the same server; puzzle and items reset'
+    Write-Output 'PASS: second complete match on the same server; items reset'
 } finally {
     foreach($peer in $peers){$peer.Client.Close()}
     if(!$server.HasExited){Stop-Process -Id $server.Id}

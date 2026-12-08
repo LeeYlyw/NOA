@@ -1151,7 +1151,7 @@ void ProcessItemPickupPacket(
     item.isPicked = true;
     item.pickedByPlayerId = playerId;
 
-    if (item.type == ItemType::Clue && itemId <= 4)
+    if (item.type == ItemType::Clue && itemId <= 3)
         clueCount++;
 
     std::ostringstream oss;
@@ -1163,7 +1163,7 @@ void ProcessItemPickupPacket(
 
     BroadcastPacket(clientSocket1, clientSocket2, oss.str());
 
-    if (item.type == ItemType::Clue && itemId <= 4)
+    if (item.type == ItemType::Clue && itemId <= 3)
     {
         std::ostringstream clueOss;
         clueOss << "S_CLUE_COUNT|" << clueCount << "|" << needClueCount;
@@ -1389,7 +1389,7 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
                 layoutsMatch = false;
         }
     }
-    const int requiredClues = source.items.count(240) != 0 ? 4 : 3;
+    const int requiredClues = 3;
     for (int clueId = 1; clueId <= requiredClues; ++clueId)
     {
         auto clue = source.items.find(clueId);
@@ -1421,12 +1421,6 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
     propStates.clear();
     for (const auto& entry : source.props) propStates.emplace(entry.first, PropState{});
     powerQuestEnabled = source.items.count(240) != 0;
-    if (powerQuestEnabled && (puzzleRoomDoorId == 0 || source.doors.count(puzzleRoomDoorId) == 0))
-    {
-        navigationFailed = true;
-        BroadcastPacket(clientSocket1, clientSocket2, "S_NAV_ERROR|Puzzle room door missing");
-        return;
-    }
     for (int i = 0; i < 3; ++i)
     {
         powerRoomDoorIds[i] = source.powerRoomDoorIds[i];
@@ -1546,7 +1540,7 @@ void ProcessClientPacket(
         return;
 
     const std::string& type = parts[0];
-    needClueCount = powerQuestEnabled ? 4 : 3;
+    needClueCount = 3;
     if (type == "C_RESTART")
     {
         int playerId = 0;
@@ -1619,7 +1613,7 @@ void ProcessClientPacket(
         }
         else if (found->second.kind == "ExitDoor")
         {
-            if (clueCount < needClueCount || !puzzleSolved || !PowerRestored())
+            if (clueCount < needClueCount || !PowerRestored())
             {
                 SendPacket(matchSockets[playerId], "S_PROP_DENIED|CONDITIONS");
                 return;

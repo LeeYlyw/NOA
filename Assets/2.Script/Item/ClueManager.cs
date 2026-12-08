@@ -9,7 +9,7 @@ public class ClueManager : MonoBehaviour
 
     [Header("Clue")]
     public int clueCount = 0;
-    public int needClueCount = 4;
+    public int needClueCount = 3;
 
     [Header("UI")]
     public Image clueIcon;
@@ -48,7 +48,7 @@ public class ClueManager : MonoBehaviour
     private Text resultHeadingText;
     private Text resultDescriptionText;
     private Text resultClueHeadingText;
-    private readonly Text[] resultEvidenceLines = new Text[4];
+    private readonly Text[] resultEvidenceLines = new Text[3];
     private Image resultAccent;
     private bool journalOpen;
     public bool IsEnding => isEnding;
@@ -58,7 +58,7 @@ public class ClueManager : MonoBehaviour
     void Awake()
     {
         instance = this;
-        needClueCount = 4;
+        needClueCount = 3;
         GamePresentation.Ensure();
 
         if (clueIcon != null)
@@ -106,7 +106,7 @@ public class ClueManager : MonoBehaviour
     {
         if (itemId < 1 || itemId > 6 || recordedClues[itemId]) return;
         recordedClues[itemId] = true;
-        if (itemId <= 4) clueOrder.Add(itemId);
+        if (itemId <= 3) clueOrder.Add(itemId);
         else optionalClueOrder.Add(itemId);
         RefreshEvidenceJournal();
     }
@@ -116,7 +116,7 @@ public class ClueManager : MonoBehaviour
         if (itemId < 1 || itemId > 6) return;
         NetworkClient network = NetworkClient.Instance;
         string who = network != null && pickedPlayerId == network.playerId ? "단서 획득" : "동료가 단서 획득";
-        cluePickupNotice = who + " · " + EvidenceNames[itemId] + (itemId <= 4
+        cluePickupNotice = who + " · " + EvidenceNames[itemId] + (itemId <= 3
             ? "  (" + sharedCount + " / " + needClueCount + ")" : "  (추가 기록)");
         cluePickupNoticeUntil = Time.unscaledTime + 2.5f;
     }
@@ -388,13 +388,13 @@ public class ClueManager : MonoBehaviour
         AddText(card, "NOA  /  조사 기록", 21, new Color(0.40f, 0.88f, 0.81f),
             46f, 38f, 720f, 35f);
         resultHeadingText = AddText(card, "탈출한 건가?", 48, Color.white, 46f, 83f, 720f, 75f);
-        resultDescriptionText = AddText(card, "단서 네 개를 확보했습니다. 그러나 이곳의 모든 진실이 밝혀진 것은 아닙니다.",
+        resultDescriptionText = AddText(card, "단서 세 개를 확보했습니다. 그러나 이곳의 모든 진실이 밝혀진 것은 아닙니다.",
             22, new Color(0.78f, 0.84f, 0.85f), 48f, 173f, 720f, 58f);
         AddBar(card, 46f, 247f, 728f, 2f, new Color(0.22f, 0.42f, 0.44f));
         resultClueHeadingText = AddText(card, "확보한 단서    " + clueCount + " / " + needClueCount,
             24, Color.white, 46f, 264f, 720f, 40f);
 
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 3; i++)
         {
             int id = i < clueOrder.Count ? clueOrder[i] : i + 1;
             resultEvidenceLines[i] = AddText(card, (i + 1).ToString("00") + "   " + EvidenceNames[id] +

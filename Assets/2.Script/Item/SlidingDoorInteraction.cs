@@ -158,7 +158,6 @@ public class SlidingDoorInteraction : MonoBehaviour
     {
         ClueManager clues = ClueManager.instance;
         return clues != null && clues.needClueCount > 0 && clues.clueCount >= clues.needClueCount &&
-            (CoopShapePuzzle.Instance == null || CoopShapePuzzle.Instance.IsSolved) &&
             (PowerRestoration.Instance == null || PowerRestoration.Instance.IsComplete);
     }
 
@@ -196,8 +195,6 @@ public class SlidingDoorInteraction : MonoBehaviour
             string missing = clues == null || clues.clueCount < clues.needClueCount ? "단서 수집 필요" : "";
             if (PowerRestoration.Instance != null && !PowerRestoration.Instance.IsComplete)
                 missing += (missing.Length > 0 ? " · " : "") + "전원 복구 필요";
-            if (CoopShapePuzzle.Instance != null && !CoopShapePuzzle.Instance.IsSolved)
-                missing += (missing.Length > 0 ? " · " : "") + "협동 잠금 해제 필요";
             InteractionPrompt.Draw("", missing);
         }
     }

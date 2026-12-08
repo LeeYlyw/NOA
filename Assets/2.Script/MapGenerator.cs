@@ -334,9 +334,9 @@ public class MapGenerator : MonoBehaviour
             ReportGenerationFailure("Navigation map could not be built");
             return;
         }
-        Vector3 gate = puzzleRoomCenter + Vector3.back * (tileSize * 0.5f);
+        Vector3 gate = Vector3.zero;
         network.SendNavigationMap(seed, width, height, origin, origin, step,
-                                  gate.x, gate.z, tileSize * 0.5f - 0.2f,
+                                  gate.x, gate.z, 0f,
                                   monsterPositions, edgeMask, spawnedDoors.ToArray());
     }
 
@@ -504,7 +504,7 @@ public class MapGenerator : MonoBehaviour
 
     bool ValidatePuzzleRoomAccess()
     {
-        if (!hasPuzzleRoom) return false;
+        if (!hasPuzzleRoom) return true;
         Vector3 approach = puzzleRoomCenter + Vector3.back * (tileSize * 0.75f);
         if (walkableCenters.Count == 0 ||
             !NavMesh.SamplePosition(walkableCenters[0], out NavMeshHit outside, 1.5f, NavMesh.AllAreas) ||
@@ -684,7 +684,7 @@ public class MapGenerator : MonoBehaviour
         RoomData room111 = roomsToSpawn.Find(room => room != null && room.prefab != null && room.prefab.name == "Room111");
         if (room111 != null)
             for (int count = roomsToSpawn.FindAll(room => room != null && room.prefab != null && room.prefab.name == "Room111").Count;
-                count < 4; count++) layoutRooms.Add(room111);
+                count < 3; count++) layoutRooms.Add(room111);
         for (int i = 0; i < layoutRooms.Count; i++)
         {
             var room = layoutRooms[i];
@@ -738,12 +738,7 @@ public class MapGenerator : MonoBehaviour
 
                     float posX = startOffset + (rx * tileSize) + ((room.sizeX - 1) * tileSize / 2f);
                     float posZ = startOffset + (rz * tileSize) + ((room.sizeZ - 1) * tileSize / 2f);
-                    if (!hasPuzzleRoom && room.prefab.name == "Room111")
-                    {
-                        puzzleRoomCenter = new Vector3(posX, 0f, posZ);
-                        hasPuzzleRoom = true;
-                    }
-                    else if (powerRoomCount < 3 && room.prefab.name == "Room111")
+                    if (powerRoomCount < 3 && room.prefab.name == "Room111")
                     {
                         powerRoomCenters[powerRoomCount] = new Vector3(posX, 0f, posZ);
                         powerRoomCount++;
@@ -796,9 +791,6 @@ public class MapGenerator : MonoBehaviour
                     foreach (DoorInteraction door in roomInstance.GetComponentsInChildren<DoorInteraction>(true))
                     {
                         door.SetNetworkId(nextDoorId++);
-                        if (room.prefab.name == "Room111" && hasPuzzleRoom &&
-                            Vector3.Distance(roomInstance.transform.position, puzzleRoomCenter) < 0.1f)
-                            door.RequiresPuzzleCompletion = true;
                         if (room.prefab.name == "Room111" && door.useSlidingDoor && door.rightLeaf == null &&
                             door.doorHinge != null)
                         {
@@ -1752,9 +1744,9 @@ public class MapGenerator : MonoBehaviour
                 else
                     ordinaryItemPrefabs.Add(itemPrefab);
             }
-        if (clueData == null || !hasPuzzleRoom || powerRoomCount != 3 || validSpawnPoints.Count < 2)
+        if (clueData == null || powerRoomCount != 3 || validSpawnPoints.Count < 2)
         {
-            Debug.LogError("[MapGenerator] Four clues require a clue prefab, four Room111 missions, and free spawn points.");
+            Debug.LogError("[MapGenerator] Three clues require a clue prefab, three Room111 missions, and free spawn points.");
             return false;
         }
 
@@ -1767,16 +1759,8 @@ public class MapGenerator : MonoBehaviour
             spawnedPotions.Add(powerClues[powerIndex]);
         }
 
-        GameObject puzzle = CoopShapePuzzle.Create(p1Pos, p2Pos, puzzleRoomCenter, tileSize);
-        puzzle.transform.SetParent(puzzleRoot, true);
-        spawnedEntities.Add(puzzle);
-        PotionItem lockedClue = CreateCluePickup(puzzleRoomCenter, clueData, 4);
-        spawnedEntities.Add(lockedClue.gameObject);
-        spawnedPotions.Add(lockedClue);
-        puzzle.GetComponent<CoopShapePuzzle>().SetLockedClue(lockedClue.gameObject);
-
-        // Two optional records appear in separated corridor cells. The four
-        // mission clues and the exit requirement remain unchanged.
+        // Two optional records appear in separated corridor cells. The three
+        // power-room clues are the only required evidence.
         List<Vector3> corridorClueCandidates = new List<Vector3>(corridorMonsterSpawns);
         Vector3 firstOptionalClue = Vector3.zero;
         for (int id = 5; id <= 6; id++)
