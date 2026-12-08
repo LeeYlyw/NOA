@@ -53,8 +53,9 @@ public class FLT : MonoBehaviour
             beam.range = beamRange;
             beam.spotAngle = outerAngle;
             beam.innerSpotAngle = innerAngle;
-            beam.shadows = LightShadows.Soft;
-            beam.shadowStrength = 0.65f;
+            // A 100 m spot light spreads its shadow map over the entire corridor,
+            // causing jagged bands on the wall panels. Keep the beam without shadows.
+            beam.shadows = LightShadows.None;
             beam.cookie = GetSoftCookie();
         }
 
