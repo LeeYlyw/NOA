@@ -159,7 +159,8 @@ public class InventoryUI : MonoBehaviour
             bool filled = slot.item != null;
             if (filled) occupied++;
             string name = filled ? slot.item.itemName : "빈 슬롯";
-            slotNames[i].text = string.IsNullOrEmpty(name) ? "아이템" : name;
+            slotNames[i].text = (string.IsNullOrEmpty(name) ? "아이템" : name) +
+                (filled && slot.StackCount > 1 ? " ×" + slot.StackCount : "");
             slotNames[i].color = filled ? Color.white : new Color(0.55f, 0.65f, 0.67f);
         }
         if (capacity != null) capacity.text = occupied + " / " + slotNames.Length;

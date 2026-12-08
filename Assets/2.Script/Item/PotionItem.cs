@@ -173,7 +173,7 @@ public class PotionItem : MonoBehaviour
         if (itemData.type != ItemData.ItemType.Clue)
         {
             requestingInventory = FindObjectOfType<InventoryManager>();
-            if (requestingInventory == null || !requestingInventory.TryReservePickup(itemId))
+            if (requestingInventory == null || !requestingInventory.TryReservePickup(itemId, itemData))
             {
                 Debug.Log("[Item] Inventory is full; pickup remains in the world.");
                 return false;

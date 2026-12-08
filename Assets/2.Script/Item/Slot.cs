@@ -1,12 +1,17 @@
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.AI;
+using System.Collections.Generic;
 
 public class Slot : MonoBehaviour
 {
     public ItemData item;
     public Image iconImage;
     public int ItemId { get; private set; }
+    private readonly List<int> stackIds = new List<int>();
+    public int StackCount => item == null ? 0 : stackIds.Count;
+    public bool ContainsItemId(int id) => stackIds.Contains(id);
+    public void PushItem(int id) { stackIds.Add(id); ItemId = stackIds[0]; }
     private bool pendingUse;
 
     public void SetItem(ItemData newItem) { SetItem(newItem, 0); }
@@ -15,6 +20,8 @@ public class Slot : MonoBehaviour
     {
         item = newItem;
         ItemId = itemId;
+        stackIds.Clear();
+        stackIds.Add(itemId);
         pendingUse = false;
         if (iconImage != null)
         {
@@ -27,6 +34,7 @@ public class Slot : MonoBehaviour
     {
         item = null;
         ItemId = 0;
+        stackIds.Clear();
         pendingUse = false;
         if (iconImage != null)
         {
@@ -40,7 +48,9 @@ public class Slot : MonoBehaviour
         if (item == null) return;
         // Called only after local use or an accepted server result.
         GamePresentation.Ensure().PlayItemUseSound();
-        ClearSlot();
+        if (stackIds.Count > 0) stackIds.RemoveAt(0);
+        if (stackIds.Count == 0) ClearSlot();
+        else { ItemId = stackIds[0]; pendingUse = false; }
     }
     public void CancelUse() { pendingUse = false; }
 
