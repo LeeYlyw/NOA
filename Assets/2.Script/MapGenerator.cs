@@ -40,7 +40,7 @@ public class MapGenerator : MonoBehaviour
     public float minMonsterDistance = 30f;
 
     [Header("Map ambience")]
-    [Range(0f, 1f)] public float ambienceVolume = 0.2f;
+    [Range(0f, 1f)] public float ambienceVolume = 0.24f;
 
     [Header("Spawn Clearance")]
     [Min(0.1f)] public float spawnRadius = 0.45f;

@@ -179,7 +179,7 @@ public class CabinetInteraction : MonoBehaviour
             reward.SetActive(false);
         bool playSound = IsWardrobe && changed && !restoring;
         if (playSound && opening && wardrobeOpenSound != null)
-            wardrobeAudio.PlayOneShot(wardrobeOpenSound, 0.65f);
+            wardrobeAudio.PlayOneShot(wardrobeOpenSound, 0.75f);
         doorMotion = StartCoroutine(AnimateDoors(isOpen, playSound));
     }
 
@@ -216,7 +216,7 @@ public class CabinetInteraction : MonoBehaviour
         if (!opening)
         {
             if (playSound && wardrobeCloseSound != null)
-                wardrobeAudio.PlayOneShot(wardrobeCloseSound, 0.65f);
+                wardrobeAudio.PlayOneShot(wardrobeCloseSound, 0.75f);
             yield break;
         }
 
