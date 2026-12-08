@@ -102,7 +102,7 @@ public class ChairInteraction : MonoBehaviour
         if (pulled != isPulled && !restoring)
         {
             AudioClip clip = isPulled ? pullClip : pushClip;
-            if (clip != null) movementAudio.PlayOneShot(clip, 0.48f);
+            if (clip != null) movementAudio.PlayOneShot(clip, 0.55f);
         }
         pulled = isPulled;
         revealPending |= revealed;

@@ -6,6 +6,7 @@ public class InventoryUI : MonoBehaviour
     public GameObject inventoryPanel;
     private bool activeInventory;
     public bool IsOpen => activeInventory && inventoryPanel != null && inventoryPanel.activeInHierarchy;
+    private CanvasGroup inventoryVisibility;
     private InventoryManager inventory;
     private Text capacity;
     private Text[] slotNames;
@@ -30,7 +31,9 @@ public class InventoryUI : MonoBehaviour
         toggleSpeaker.spatialBlend = 0f;
         toggleSpeaker.volume = 0.45f;
         BuildPresentation();
-        inventoryPanel.SetActive(false);
+        inventoryVisibility = inventoryPanel.GetComponent<CanvasGroup>();
+        if (inventoryVisibility == null) inventoryVisibility = inventoryPanel.AddComponent<CanvasGroup>();
+        SetInventoryVisible(false);
     }
 
     void Update()
@@ -40,15 +43,15 @@ public class InventoryUI : MonoBehaviour
         bool playing = network != null && (network.offlineMode || (network.GameStarted && network.IsConnected));
         if (inventoryPanel == null || ending || !playing)
         {
-            inventoryPanel?.SetActive(false);
             activeInventory = false;
+            SetInventoryVisible(false);
             RefreshMissionVisibility();
             return;
         }
         if (Input.GetKeyDown(KeyCode.Tab))
         {
             activeInventory = !activeInventory;
-            inventoryPanel.SetActive(activeInventory);
+            SetInventoryVisible(activeInventory);
             RefreshMissionVisibility();
             AudioClip clip = activeInventory ? openClip : closeClip;
             if (clip != null) toggleSpeaker.PlayOneShot(clip);
@@ -61,6 +64,15 @@ public class InventoryUI : MonoBehaviour
             UpdateCardScale();
             RefreshLabels();
         }
+    }
+
+    void SetInventoryVisible(bool visible)
+    {
+        if (inventoryPanel == null || inventoryVisibility == null) return;
+        if (!inventoryPanel.activeSelf) inventoryPanel.SetActive(true);
+        inventoryVisibility.alpha = visible ? 1f : 0f;
+        inventoryVisibility.interactable = visible;
+        inventoryVisibility.blocksRaycasts = visible;
     }
 
     void RefreshMissionVisibility()

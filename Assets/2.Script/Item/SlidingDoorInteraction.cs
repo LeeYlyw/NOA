@@ -9,7 +9,7 @@ public class SlidingDoorInteraction : MonoBehaviour
     [Min(1f)] public float interactionRange = 3f;
     [Min(0.05f)] public float slideDuration = 0.65f;
     [Min(0.1f)] public float slideDistance = 2.5f;
-    [Range(0f, 1f)] public float openingVolume = 0.9f;
+    [Range(0f, 1f)] public float openingVolume = 1f;
     public Transform leftLeaf;
     public Transform rightLeaf;
     public Transform frame;

@@ -185,7 +185,7 @@ public class ObjectiveHUD : MonoBehaviour
         }
         timerStyle.normal.textColor = secondsLeft <= 60 ?
             new Color(1f, 0.45f, 0.38f) : Color.white;
-        Rect timerRect = new Rect((Screen.width - 174f) * 0.5f, 28f, 174f, 54f);
+        Rect timerRect = new Rect((Screen.width - 174f) * 0.5f, 12f, 174f, 54f);
         Color previousColor = GUI.color;
         GUI.color = new Color(0.025f, 0.045f, 0.065f, 0.9f);
         GUI.DrawTexture(timerRect, Texture2D.whiteTexture);

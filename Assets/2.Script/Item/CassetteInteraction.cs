@@ -15,7 +15,7 @@ public class CassetteInteraction : MonoBehaviour
     [Min(0.5f)] public float interactionRange = 2.5f;
     [Min(0.1f)] public float rewardAfterSeconds = 3f;
     [Min(0.3f)] public float rewardDistance = 0.9f;
-    [Range(0f, 1f)] public float playbackVolume = 0.8f;
+    [Range(0f, 1f)] public float playbackVolume = 0.9f;
     public int NetworkId { get; set; }
     public int RewardId => reward != null ? reward.GetComponent<PotionItem>()?.itemId ?? 0 : 0;
 
