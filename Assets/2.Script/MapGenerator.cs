@@ -2395,6 +2395,14 @@ public class MapGenerator : MonoBehaviour
             label.characterSize = 0.025f;
             label.anchor = TextAnchor.MiddleCenter;
             label.color = digitId == 1 ? Color.red : digitId == 2 ? Color.green : Color.cyan;
+            Shader textShader = Resources.Load<Shader>("ClueWorldText");
+            if (textShader != null && label.font != null)
+            {
+                Material textMaterial = new Material(textShader);
+                textMaterial.mainTexture = label.font.material.mainTexture;
+                number.GetComponent<Renderer>().material = textMaterial;
+            }
+            else Debug.LogError("[MapGenerator] Clue text depth shader or font missing.");
         }
         SphereCollider collider = clue.AddComponent<SphereCollider>();
         collider.radius = 0.65f;
