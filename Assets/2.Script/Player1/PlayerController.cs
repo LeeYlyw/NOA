@@ -169,6 +169,16 @@ public class PlayerController : MonoBehaviour
 
     void HandleStamina()
     {
+        NetworkClient network = NetworkClient.Instance;
+        OfflineTestLighting testMode = network != null && network.offlineMode
+            ? network.GetComponent<OfflineTestLighting>() : null;
+        if (testMode != null && testMode.IsActive)
+        {
+            currentStamina = maxStamina;
+            canRun = true;
+            UpdateUI();
+            return;
+        }
         if (isRunning)
         {
             currentStamina -= staminaDrainPerSecond * Time.deltaTime;

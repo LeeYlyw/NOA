@@ -8,6 +8,7 @@ public sealed class OfflineTestLighting : MonoBehaviour
     Color originalAmbient;
     float originalIntensity;
     bool bright;
+    public bool IsActive => bright;
 
     void Awake()
     {
