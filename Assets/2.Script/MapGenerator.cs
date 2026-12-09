@@ -274,7 +274,7 @@ public class MapGenerator : MonoBehaviour
             mapAmbience.loop = true;
             mapAmbience.spatialBlend = 0f; // The same background is heard across the whole map.
             mapAmbience.clip = Resources.Load<AudioClip>(
-                "Audio/universfield-horror-background-atmosphere-06-199279");
+                "Audio/xtremefreddy-scary-ambience-4-traullis-213057");
         }
         if (mapAmbience.clip == null)
         {

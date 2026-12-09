@@ -22,6 +22,7 @@ public class LobbyManager : MonoBehaviour
     GUIStyle labelStyle;
     GUIStyle buttonStyle;
     GUIStyle windowStyle;
+    AudioSource lobbyAmbience;
     static readonly string[] names = { "감지자", "탐색자", "치유자", "러너" };
     static readonly string[] descriptions = {
         "감지자: 단서에 가까워질수록 신호음이 강해집니다. 누구나 획득할 수 있습니다.",
@@ -37,10 +38,33 @@ public class LobbyManager : MonoBehaviour
         "진행: 대기실에서 닉네임·직업을 정하고 준비하면, 방장이 게임을 생성해 함께 입장합니다."
     };
     void Awake() { Instance = this; }
-    void Start() { if (startButton != null) startButton.onClick.AddListener(StartGame); }
+    void Start()
+    {
+        if (startButton != null) startButton.onClick.AddListener(StartGame);
+        GameObject ambienceObject = new GameObject("Lobby ambience");
+        ambienceObject.transform.SetParent(transform, false);
+        lobbyAmbience = ambienceObject.AddComponent<AudioSource>();
+        lobbyAmbience.playOnAwake = false;
+        lobbyAmbience.loop = true;
+        lobbyAmbience.spatialBlend = 0f;
+        lobbyAmbience.volume = 0.24f;
+        lobbyAmbience.clip = Resources.Load<AudioClip>(
+            "Audio/universfield-horror-background-atmosphere-06-199279");
+        if (lobbyAmbience.clip == null)
+            Debug.LogWarning("[LobbyManager] Lobby ambience clip is missing from Resources/Audio.", this);
+    }
+    void Update()
+    {
+        if (lobbyAmbience == null || lobbyAmbience.clip == null) return;
+        NetworkClient network = NetworkClient.Instance;
+        bool inLobby = network != null && !network.offlineMode && !network.GameStarted;
+        if (inLobby && !lobbyAmbience.isPlaying) lobbyAmbience.Play();
+        else if (!inLobby && lobbyAmbience.isPlaying) lobbyAmbience.Stop();
+    }
     void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        if (lobbyAmbience != null) lobbyAmbience.Stop();
         if (uiFont != null) Destroy(uiFont);
     }
     public void SetPlayerCount(int count) { if (statusText != null) statusText.text = count + " / 4"; }
