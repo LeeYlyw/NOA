@@ -186,6 +186,12 @@ public class PowerRestoration : MonoBehaviour
         int[] values = new int[6];
         for (int i = 0; i < values.Length; i++)
             if (!int.TryParse(parts[i + 1], out values[i])) return;
+        NetworkClient network = NetworkClient.Instance;
+        bool localFusePicked = false;
+        if (network != null && network.playerId > 0 && !network.IsRestoringSession)
+            for (int i = 0; i < owners.Length; i++)
+                if (owners[i] == 0 && values[i] == network.playerId)
+                    localFusePicked = true;
         for (int i = 0; i < 3; i++)
         {
             owners[i] = values[i];
@@ -193,6 +199,7 @@ public class PowerRestoration : MonoBehaviour
             objects[i].SetActive(owners[i] == 0);
             SetStatusLight(i, repaired[i]);
         }
+        if (localFusePicked) GamePresentation.Ensure().PlayPickupSound();
         if (CoopShapePuzzle.Instance != null) CoopShapePuzzle.Instance.RefreshLockedClue();
         RefreshLockedClues();
     }
@@ -307,9 +314,9 @@ public class PowerRestoration : MonoBehaviour
         if (!network.offlineMode) network.SendPowerRequest(240 + i);
         else
         {
-            owners[i] = network.playerId;
             string[] state = { "S_POWER", owners[0].ToString(), owners[1].ToString(), owners[2].ToString(),
                 repaired[0] ? "1" : "0", repaired[1] ? "1" : "0", repaired[2] ? "1" : "0" };
+            state[i + 1] = network.playerId.ToString();
             ApplyState(state);
         }
     }
