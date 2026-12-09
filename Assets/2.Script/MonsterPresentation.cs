@@ -49,7 +49,7 @@ public class MonsterPresentation : MonoBehaviour
             movementLoop.minDistance = 2f;
             movementLoop.maxDistance = 18f;
             movementLoop.dopplerLevel = 0f;
-            movementLoop.volume = 0.42f;
+            movementLoop.volume = 0.48f;
             movementLoop.clip = Resources.Load<AudioClip>(kind == 1
                 ? "Audio/Monster/monster2 sound"
                 : "Audio/Monster/monster1 sound");
