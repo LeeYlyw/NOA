@@ -2430,14 +2430,18 @@ public class MapGenerator : MonoBehaviour
         if (collider != null) { collider.enabled = false; Destroy(collider); }
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = Shader.Find("Standard");
-        Material material = new Material(shader);
+        Renderer partRenderer = part.GetComponent<Renderer>();
+        if (shader == null && partRenderer.sharedMaterial != null)
+            shader = partRenderer.sharedMaterial.shader;
+        Material material = shader != null ? new Material(shader) : partRenderer.material;
         material.color = color;
-        if (label == "Signal base" || label == "Evidence seal")
+        if ((label == "Signal base" || label == "Evidence seal") &&
+            material.HasProperty("_EmissionColor"))
         {
             material.EnableKeyword("_EMISSION");
             material.SetColor("_EmissionColor", color * 0.85f);
         }
-        part.GetComponent<Renderer>().material = material;
+        partRenderer.material = material;
     }
 
     Vector3 GetNearbySpawnPoint(Vector3 origin)

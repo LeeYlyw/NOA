@@ -134,14 +134,17 @@ public class CoopShapePuzzle : MonoBehaviour
         if (collider != null) Destroy(collider);
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = Shader.Find("Standard");
-        Material material = new Material(shader);
+        Renderer primitiveRenderer = obj.GetComponent<Renderer>();
+        if (shader == null && primitiveRenderer.sharedMaterial != null)
+            shader = primitiveRenderer.sharedMaterial.shader;
+        Material material = shader != null ? new Material(shader) : primitiveRenderer.material;
         material.color = color;
         if (material.HasProperty("_EmissionColor"))
         {
             material.EnableKeyword("_EMISSION");
             material.SetColor("_EmissionColor", color * 0.35f);
         }
-        obj.GetComponent<Renderer>().material = material;
+        primitiveRenderer.material = material;
         return obj;
     }
 

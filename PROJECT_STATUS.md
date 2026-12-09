@@ -1,3 +1,9 @@
+## 2026-12-09 빌드 접속 후 셰이더 예외 조사
+
+- `BuildFixed`의 Player.log에서 서버가 Player 2를 배정하고 맵 생성이 시작된 뒤 `Value cannot be null. Parameter name: shader`가 발생해 클라이언트가 연결을 끊는 것을 확인했다. 포트 접속 자체는 성공한다.
+- 맵 단서·협동 퍼즐·아이템 표시의 런타임 머티리얼에서 `Shader.Find`가 빌드에서 null일 때 기존 Renderer 머티리얼의 셰이더를 사용하도록 했고, 네트워크 수신 오류에 전체 예외를 남기도록 했다.
+- 새 빌드의 Unity 컴파일과 실제 게임 시작 검증은 아직 필요하다. 기존 `BuildFixed` 실행 파일은 이 수정 이전 버전이다.
+
 ## 2026-12-09 로비·맵 배경음 교체
 
 - 기존 `universfield-horror-background-atmosphere-06-199279`를 온라인 대기실에서 2D 반복 재생하고 게임 시작과 함께 정지한다. 대기실로 돌아오면 다시 재생한다.

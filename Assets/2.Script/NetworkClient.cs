@@ -690,7 +690,7 @@ public class NetworkClient : MonoBehaviour
         }
         catch (Exception e)
         {
-            Debug.LogError("[Network] 수신 실패: " + e.Message);
+            Debug.LogError("[Network] 수신 실패: " + e);
             HandleConnectionLost();
         }
     }

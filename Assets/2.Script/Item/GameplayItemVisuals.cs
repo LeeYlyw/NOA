@@ -106,6 +106,9 @@ public static class InteractionGlow
         ring.receiveShadows = false;
         Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
         if (shader == null) shader = Shader.Find("Unlit/Color");
+        if (shader == null && modelRenderers[0].sharedMaterial != null)
+            shader = modelRenderers[0].sharedMaterial.shader;
+        if (shader == null) return;
         Material material = new Material(shader);
         if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
         else material.color = color;
@@ -156,10 +159,13 @@ public static class InteractionGlow
         Object.Destroy(marker.GetComponent<Collider>());
         Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
         if (shader == null) shader = Shader.Find("Unlit/Color");
-        Material material = new Material(shader);
+        Renderer markerRenderer = marker.GetComponent<Renderer>();
+        if (shader == null && markerRenderer.sharedMaterial != null)
+            shader = markerRenderer.sharedMaterial.shader;
+        Material material = shader != null ? new Material(shader) : markerRenderer.material;
         if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
         else material.color = color;
-        marker.GetComponent<Renderer>().material = material;
+        markerRenderer.material = material;
     }
 
     public static void Apply(Renderer[] renderers, Color tint, float strength)
