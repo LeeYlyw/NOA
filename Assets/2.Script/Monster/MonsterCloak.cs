@@ -12,6 +12,7 @@ public class MonsterCloak : MonoBehaviour
     ShadowCastingMode[] shadows;
     Material shimmer;
     bool revealed;
+    public bool IsRevealed => revealed;
     Vector3 previousPosition;
     float motionStrength = 0.25f;
     Camera viewerCamera;

@@ -8,6 +8,8 @@ public class MonsterPresentation : MonoBehaviour
     public AudioClip attackClip;
     public AudioClip footstepClip;
     AudioSource voice;
+    AudioSource movementLoop;
+    MonsterCloak cloak;
     RemoteMonster remote;
     MonsterChase vision;
     SoundMonsterAI sound;
@@ -18,6 +20,7 @@ public class MonsterPresentation : MonoBehaviour
     float lastSearch = -10;
     Vector3 previous;
     float walked;
+    float lastMovementAt = -10f;
 
     void Awake()
     {
@@ -25,6 +28,7 @@ public class MonsterPresentation : MonoBehaviour
         vision = GetComponent<MonsterChase>();
         sound = GetComponent<SoundMonsterAI>();
         mimic = GetComponent<MimicLaptop>();
+        cloak = GetComponent<MonsterCloak>();
         if (attackClip == null)
             attackClip = Resources.Load<AudioClip>("Audio/Combat/MonsterAttack");
         voice = gameObject.AddComponent<AudioSource>();
@@ -33,6 +37,25 @@ public class MonsterPresentation : MonoBehaviour
         voice.rolloffMode = AudioRolloffMode.Linear;
         voice.minDistance = 2; voice.maxDistance = 18;
         voice.dopplerLevel = 0;
+        MonsterNetworkSetup setup = GetComponent<MonsterNetworkSetup>();
+        int kind = setup != null ? (setup.monsterId - 1) % 3 : -1;
+        if (kind >= 0)
+        {
+            movementLoop = gameObject.AddComponent<AudioSource>();
+            movementLoop.playOnAwake = false;
+            movementLoop.loop = true;
+            movementLoop.spatialBlend = 1f;
+            movementLoop.rolloffMode = AudioRolloffMode.Linear;
+            movementLoop.minDistance = 2f;
+            movementLoop.maxDistance = 18f;
+            movementLoop.dopplerLevel = 0f;
+            movementLoop.volume = 0.42f;
+            movementLoop.clip = Resources.Load<AudioClip>(kind == 1
+                ? "Audio/Monster/monster2 sound"
+                : "Audio/Monster/monster1 sound");
+            if (movementLoop.clip == null)
+                Debug.LogWarning($"[MonsterPresentation] Movement clip missing for monster {setup.monsterId}.", this);
+        }
         previous = transform.position;
     }
 
@@ -40,7 +63,12 @@ public class MonsterPresentation : MonoBehaviour
     {
         NetworkClient network = NetworkClient.Instance;
         bool online = network != null && !network.offlineMode;
-        if (online && !network.GameStarted) { previous = transform.position; return; }
+        if (online && !network.GameStarted)
+        {
+            if (movementLoop != null && movementLoop.isPlaying) movementLoop.Stop();
+            previous = transform.position;
+            return;
+        }
         string state = mimic != null ? mimic.PresentationState : online && remote != null ? remote.PresentationState :
             vision != null ? vision.PresentationState : sound != null ? sound.PresentationState : "Idle";
         float attack = mimic != null ? mimic.PresentationAttackSequence : online && remote != null ? remote.PresentationAttackSequence :
@@ -55,10 +83,31 @@ public class MonsterPresentation : MonoBehaviour
         lastAttack = attack; lastState = state;
         float distance = Vector3.Distance(previous, transform.position);
         previous = transform.position;
-        if (distance > 3) { walked = 0; return; } // Spawn/teleport is not a footstep.
+        if (distance > 3)
+        {
+            UpdateMovementLoop(false);
+            walked = 0;
+            return; // Spawn/teleport is not movement audio.
+        }
+        if (distance > 0.003f) lastMovementAt = Time.time;
+        UpdateMovementLoop(Time.time - lastMovementAt < 0.2f &&
+            (cloak == null || cloak.IsRevealed));
+        if (movementLoop != null && movementLoop.clip != null) return;
         walked += distance;
         if (mimic == null && walked >= (aggressive ? 1.2f : 1f))
         { Play(footstepClip, "step", aggressive ? 0.28f : 0.16f); walked = 0; }
+    }
+
+    void UpdateMovementLoop(bool moving)
+    {
+        if (movementLoop == null || movementLoop.clip == null) return;
+        if (moving)
+        {
+            // Keep the clip position when walking changes to running.
+            if (!movementLoop.isPlaying) movementLoop.Play();
+        }
+        else if (movementLoop.isPlaying)
+            movementLoop.Stop();
     }
 
     void Play(AudioClip clip, string fallback, float volume)
