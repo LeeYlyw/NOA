@@ -11,6 +11,7 @@ public class PowerRestoration : MonoBehaviour
     readonly bool[] repaired = new bool[3];
     readonly GameObject[] lockedClues = new GameObject[3];
     GUIStyle label;
+    AudioSource repairAudio;
 
     int repairObject = -1, repairSequence, repairProgress, inputFrame = -1;
     float repairStart, repairTarget, repairWindow = 0.16f, repairDuration = 2.4f;
@@ -43,6 +44,8 @@ public class PowerRestoration : MonoBehaviour
         waitingForRepair = false;
         repairFeedback = parts[7] == "MISS" ? "실패! 진행도 감소 · 소음 발생" :
             parts[7] == "OK" ? "성공!" : "초록 구간에서 Space";
+        if (parts[7] == "OK" || parts[7] == "MISS")
+            PlayRepairResult(parts[7] == "OK");
     }
 
     public void EndRepair(string reason)
@@ -91,8 +94,20 @@ public class PowerRestoration : MonoBehaviour
     public int RepairedCount => (repaired[0] ? 1 : 0) + (repaired[1] ? 1 : 0) + (repaired[2] ? 1 : 0);
     public int LocalHeldFuses => NetworkClient.Instance != null ? HeldFuses(NetworkClient.Instance.playerId) : 0;
 
-    void Awake() { Instance = this; }
+    void Awake()
+    {
+        Instance = this;
+        repairAudio = gameObject.AddComponent<AudioSource>();
+        repairAudio.playOnAwake = false;
+        repairAudio.spatialBlend = 0f;
+    }
     void OnDestroy() { if (Instance == this) Instance = null; }
+
+    void PlayRepairResult(bool success)
+    {
+        repairAudio.PlayOneShot(GamePresentation.Ensure().Tone(
+            success ? "repairSuccess" : "repairMiss"), 0.55f);
+    }
 
     public void CreateObject(int index, Vector3 position)
     {
@@ -258,6 +273,7 @@ public class PowerRestoration : MonoBehaviour
                 elapsed / repairDuration <= repairTarget + repairWindow;
             repairProgress = success ? repairProgress + 1 : Mathf.Max(0, repairProgress - 1);
             repairFeedback = success ? "성공!" : "실패! 진행도 감소 · 소음 발생";
+            PlayRepairResult(success);
             if (!success) PlayerNoiseEmitter.OnNoiseEmitted?.Invoke(Position(repairObject), 10f, player.gameObject);
             if (repairProgress >= 3)
             {

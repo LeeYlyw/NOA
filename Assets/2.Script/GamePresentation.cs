@@ -238,6 +238,7 @@ public class GamePresentation : MonoBehaviour
         if (clips.TryGetValue(kind, out AudioClip cached)) return cached;
         const int rate = 22050;
         float duration = kind == "solved" ? 1.05f : kind == "alert" ? 0.65f :
+            kind == "repairSuccess" ? 0.5f : kind == "repairMiss" ? 0.42f :
             kind == "pickup" ? 0.22f : 0.3f;
         float[] samples = new float[(int)(rate * duration)];
         uint noiseState = 1027;
@@ -245,14 +246,21 @@ public class GamePresentation : MonoBehaviour
         for (int i = 0; i < samples.Length; i++)
         {
             float t = (float)i / rate, p = t / duration;
-            float frequency = kind == "wrong" ? 140 : kind == "step" ? 65 : kind == "attack" ? 95 :
+            float frequency = kind == "repairSuccess" ? (p < 0.33f ? 523.25f : p < 0.66f ? 659.25f : 783.99f) :
+                kind == "repairMiss" ? (p < 0.5f ? 330f : 220f) :
+                kind == "wrong" ? 140 : kind == "step" ? 65 : kind == "attack" ? 95 :
                 kind == "alert" ? 110 + 170 * p : kind == "search" ? 90 + 30 * Mathf.Sin(p * 6) :
                 kind == "pad" ? 440 : 520 + Mathf.Floor(p * 3) * 130;
             float envelope = Mathf.Min(t * 80, 1) * Mathf.Pow(1 - p, 2);
+            if (kind == "repairSuccess" || kind == "repairMiss")
+                envelope = Mathf.Min((p % (kind == "repairSuccess" ? 0.33f : 0.5f)) * 35f, 1f) *
+                    Mathf.Pow(1f - p, kind == "repairSuccess" ? 0.55f : 1.25f);
             float wave = Mathf.Sin(t * frequency * Mathf.PI * 2);
             noiseState ^= noiseState << 13; noiseState ^= noiseState >> 17; noiseState ^= noiseState << 5;
             float noise = (noiseState & 65535) / 32767.5f - 1f;
             filteredNoise = Mathf.Lerp(filteredNoise, noise, 0.12f);
+            if (kind == "repairSuccess") wave = wave * 0.8f + Mathf.Sin(t * frequency * Mathf.PI * 4f) * 0.2f;
+            else if (kind == "repairMiss") wave = wave * 0.65f + filteredNoise * 0.35f;
             if (kind == "step") wave = wave * 0.45f + filteredNoise * 1.8f;
             else if (kind == "attack") wave = filteredNoise * 2f + wave * 0.2f;
             else if (kind == "alert" || kind == "search")
