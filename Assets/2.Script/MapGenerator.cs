@@ -1794,7 +1794,7 @@ public class MapGenerator : MonoBehaviour
         for (int powerIndex = 0; powerIndex < 3; powerIndex++)
             power.SetLockedClue(powerIndex, powerClues[powerIndex].gameObject);
         for (int i = 0; i < 6; i++)
-            power.CreateObject(i, i >= 3 ? powerRoomBreakerPositions[i - 3] : GetRandomSpawnPoint(removePoint: true));
+            power.CreateObject(i, i >= 3 ? powerRoomBreakerPositions[i - 3] : GetFuseSpawnNearPowerRoom(i));
 
         // Room 212 has visible pickups beside the broken grower and inside the open box.
         if (room212ItemSpawns.Count > 0)
@@ -2469,6 +2469,37 @@ public class MapGenerator : MonoBehaviour
         if (best < 0) return GetRandomSpawnPoint(removePoint: true);
         Vector3 result = validSpawnPoints[best];
         validSpawnPoints.RemoveAt(best);
+        return result;
+    }
+
+    Vector3 GetFuseSpawnNearPowerRoom(int roomIndex)
+    {
+        Vector3 room = powerRoomCenters[roomIndex];
+        float startOffset = -(mapSize * tileSize) / 2f + tileSize / 2f;
+        int bestIndex = -1;
+        float bestScore = float.PositiveInfinity;
+        for (int i = 0; i < validSpawnPoints.Count; i++)
+        {
+            Vector3 point = validSpawnPoints[i];
+            int x = Mathf.RoundToInt((point.x - startOffset) / tileSize);
+            int z = Mathf.RoundToInt((point.z - startOffset) / tileSize);
+            if (x < 0 || z < 0 || x >= mapSize || z >= mapSize || map[x, z] != 1) continue;
+            float distance = Vector2.Distance(new Vector2(point.x, point.z), new Vector2(room.x, room.z));
+            // Prefer a nearby corridor, while avoiding the room centre and the doorway cell.
+            if (distance < tileSize * 1.25f) continue;
+            float score = distance + Random.Range(0f, tileSize * 0.3f);
+            if (score >= bestScore) continue;
+            bestScore = score;
+            bestIndex = i;
+        }
+        if (bestIndex < 0)
+        {
+            Debug.LogWarning($"[MapGenerator] No nearby corridor spawn for fuse {roomIndex + 1}; using a safe fallback.");
+            return GetRandomSpawnPoint(removePoint: true);
+        }
+        Vector3 result = validSpawnPoints[bestIndex];
+        validSpawnPoints.RemoveAt(bestIndex);
+        Debug.Log($"[MapGenerator] Fuse {roomIndex + 1} placed {Vector2.Distance(new Vector2(result.x, result.z), new Vector2(room.x, room.z)):F1}m from its power room.");
         return result;
     }
 
