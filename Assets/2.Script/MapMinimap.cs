@@ -1,0 +1,156 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+// A fixed north-up plan of generated rooms and corridors. Only player positions are dynamic.
+public class MapMinimap : MonoBehaviour
+{
+    const int PixelsPerCell = 8;
+    const float PanelSize = 206f;
+    static readonly Color32 Background = new Color32(12, 20, 26, 255);
+    static readonly Color32 Corridor = new Color32(48, 69, 75, 255);
+    static readonly Color32 Room = new Color32(82, 104, 111, 255);
+    static readonly Color32 Wall = new Color32(177, 198, 198, 255);
+
+    int[,] cells;
+    float tileSize;
+    Canvas canvas;
+    Texture2D texture;
+    RawImage image;
+    RectTransform[] markers = new RectTransform[5];
+
+    public void SetLayout(int[,] source, float worldTileSize)
+    {
+        ClearLayout();
+        if (source == null || worldTileSize <= 0f) return;
+        cells = (int[,])source.Clone();
+        tileSize = worldTileSize;
+        BuildTexture();
+        CreateUI();
+    }
+
+    public void ClearLayout()
+    {
+        cells = null;
+        if (canvas != null) Destroy(canvas.gameObject);
+        if (texture != null) Destroy(texture);
+        canvas = null;
+        texture = null;
+        image = null;
+        markers = new RectTransform[5];
+    }
+
+    void OnDestroy() { ClearLayout(); }
+
+    void Update()
+    {
+        if (canvas == null || cells == null) return;
+        NetworkClient network = NetworkClient.Instance;
+        bool visible = network != null && (network.offlineMode || network.GameStarted) &&
+            (ClueManager.instance == null || !ClueManager.instance.IsEnding);
+        canvas.enabled = visible;
+        if (!visible) return;
+
+        int size = cells.GetLength(0);
+        float worldSize = size * tileSize;
+        for (int id = 1; id < markers.Length; id++)
+        {
+            Transform player = network.GetPlayerTransform(id);
+            bool show = player != null && player.gameObject.activeInHierarchy &&
+                (network.offlineMode ? player == network.localPlayerTransform : true);
+            markers[id].gameObject.SetActive(show);
+            if (!show) continue;
+            Vector3 pos = transform.InverseTransformPoint(player.position);
+            float x = Mathf.Clamp01(pos.x / worldSize + 0.5f);
+            float z = Mathf.Clamp01(pos.z / worldSize + 0.5f);
+            markers[id].anchorMin = markers[id].anchorMax = new Vector2(x, z);
+            markers[id].anchoredPosition = Vector2.zero;
+            markers[id].GetComponent<Image>().color = id == network.playerId ?
+                new Color(0.25f, 1f, 0.78f) : new Color(1f, 0.72f, 0.29f);
+        }
+    }
+
+    void BuildTexture()
+    {
+        int size = cells.GetLength(0);
+        int pixels = size * PixelsPerCell;
+        texture = new Texture2D(pixels, pixels, TextureFormat.RGBA32, false);
+        texture.filterMode = FilterMode.Point;
+        texture.wrapMode = TextureWrapMode.Clamp;
+        Color32[] colors = new Color32[pixels * pixels];
+        for (int x = 0; x < size; x++)
+        for (int z = 0; z < size; z++)
+        {
+            int cell = cells[x, z];
+            Color32 fill = cell == 2 ? Room : cell == 1 || cell == 3 ? Corridor : Background;
+            for (int px = 0; px < PixelsPerCell; px++)
+            for (int pz = 0; pz < PixelsPerCell; pz++)
+            {
+                bool wall = cell != 0 &&
+                    ((px == 0 && IsWall(x, z, x - 1, z)) ||
+                     (px == PixelsPerCell - 1 && IsWall(x, z, x + 1, z)) ||
+                     (pz == 0 && IsWall(x, z, x, z - 1)) ||
+                     (pz == PixelsPerCell - 1 && IsWall(x, z, x, z + 1)));
+                colors[(z * PixelsPerCell + pz) * pixels + x * PixelsPerCell + px] = wall ? Wall : fill;
+            }
+        }
+        texture.SetPixels32(colors);
+        texture.Apply(false, true);
+    }
+
+    bool IsWall(int x, int z, int nx, int nz)
+    {
+        if (nx < 0 || nz < 0 || nx >= cells.GetLength(0) || nz >= cells.GetLength(1)) return true;
+        int a = cells[x, z], b = cells[nx, nz];
+        if (b == 0) return true;
+        // Room entrances occupy their own door cell; other room/corridor edges are walls.
+        return (a == 2 && b == 1) || (a == 1 && b == 2);
+    }
+
+    void CreateUI()
+    {
+        GameObject root = new GameObject("Map Minimap", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, gameObject.scene);
+        canvas = root.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 19;
+        CanvasScaler scaler = root.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1440, 810);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        RectTransform panel = new GameObject("Minimap panel", typeof(RectTransform), typeof(Image))
+            .GetComponent<RectTransform>();
+        panel.SetParent(root.transform, false);
+        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0, 1);
+        panel.anchoredPosition = new Vector2(20, -20);
+        panel.sizeDelta = new Vector2(PanelSize, PanelSize);
+        Image background = panel.GetComponent<Image>();
+        background.color = new Color(0.025f, 0.045f, 0.065f, 0.94f);
+        background.raycastTarget = false;
+
+        RectTransform mapRect = new GameObject("Map", typeof(RectTransform), typeof(RawImage))
+            .GetComponent<RectTransform>();
+        mapRect.SetParent(panel, false);
+        mapRect.anchorMin = mapRect.anchorMax = mapRect.pivot = new Vector2(0.5f, 0.5f);
+        mapRect.anchoredPosition = Vector2.zero;
+        mapRect.sizeDelta = new Vector2(PanelSize - 12, PanelSize - 12);
+        image = mapRect.GetComponent<RawImage>();
+        image.texture = texture;
+        image.raycastTarget = false;
+
+        for (int id = 1; id < markers.Length; id++)
+        {
+            RectTransform marker = new GameObject("Player " + id, typeof(RectTransform), typeof(Image))
+                .GetComponent<RectTransform>();
+            marker.SetParent(mapRect, false);
+            marker.sizeDelta = new Vector2(9, 9);
+            marker.pivot = new Vector2(0.5f, 0.5f);
+            Image dot = marker.GetComponent<Image>();
+            dot.color = Color.white;
+            dot.raycastTarget = false;
+            markers[id] = marker;
+            marker.gameObject.SetActive(false);
+        }
+        canvas.enabled = false;
+    }
+}

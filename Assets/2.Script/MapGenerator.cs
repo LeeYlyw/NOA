@@ -255,6 +255,9 @@ public class MapGenerator : MonoBehaviour
             return;
         }
         AddInteractionMarkers();
+        MapMinimap minimap = GetComponent<MapMinimap>();
+        if (minimap == null) minimap = gameObject.AddComponent<MapMinimap>();
+        minimap.SetLayout(map, tileSize);
         // Every spawned role uses the same movement sound, including remote players.
         foreach (PlayerController player in playersRoot.GetComponentsInChildren<PlayerController>(true))
             if (player.GetComponent<PlayerFootsteps>() == null)
@@ -287,6 +290,8 @@ public class MapGenerator : MonoBehaviour
 
     void ReportGenerationFailure(string reason)
     {
+        MapMinimap minimap = GetComponent<MapMinimap>();
+        if (minimap != null) minimap.ClearLayout();
         foreach (GameObject entity in spawnedEntities)
             DisposeGeneratedObject(entity);
         spawnedEntities.Clear();
