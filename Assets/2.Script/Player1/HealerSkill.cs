@@ -157,14 +157,9 @@ public class HealerSkill : MonoBehaviour
         {
             float dx = x + 0.5f - 64f;
             float dy = y + 0.5f - 64f;
-            float cornerX = Mathf.Max(Mathf.Abs(dx) - 53f, 0f);
-            float cornerY = Mathf.Max(Mathf.Abs(dy) - 53f, 0f);
-            float alpha = Mathf.Clamp01(11f - Mathf.Sqrt(cornerX * cornerX + cornerY * cornerY));
             bool cross = (Mathf.Abs(dx) <= 10f && Mathf.Abs(dy) <= 43f) ||
                          (Mathf.Abs(dy) <= 10f && Mathf.Abs(dx) <= 43f);
-            Color pixel = cross ? new Color(0.16f, 0.18f, 0.19f) : new Color(0.91f, 0.91f, 0.91f);
-            pixel.a = alpha;
-            iconTexture.SetPixel(x, y, pixel);
+            iconTexture.SetPixel(x, y, cross ? new Color(0.86f, 0.88f, 0.90f, 0.9f) : Color.clear);
         }
         iconTexture.Apply();
         iconSprite = Sprite.Create(iconTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
@@ -216,6 +211,7 @@ public class HealerSkill : MonoBehaviour
         cooldownText.rectTransform.anchorMin = Vector2.zero;
         cooldownText.rectTransform.anchorMax = Vector2.one;
         cooldownText.rectTransform.offsetMin = cooldownText.rectTransform.offsetMax = Vector2.zero;
+        cooldownText.gameObject.AddComponent<Outline>().effectColor = Color.black;
     }
 
     Text CreateText(RectTransform parent, string value, int size)
