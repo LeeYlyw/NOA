@@ -1,11 +1,12 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// A fixed north-up plan of generated rooms and corridors. Only player positions are dynamic.
+// A north-up view of the nearby generated rooms and corridors.
 public class MapMinimap : MonoBehaviour
 {
     const int PixelsPerCell = 8;
     const float PanelSize = 206f;
+    const float VisibleCells = 8f;
     static readonly Color32 Background = new Color32(12, 20, 26, 255);
     static readonly Color32 Corridor = new Color32(48, 69, 75, 255);
     static readonly Color32 Room = new Color32(82, 104, 111, 255);
@@ -52,17 +53,30 @@ public class MapMinimap : MonoBehaviour
 
         int size = cells.GetLength(0);
         float worldSize = size * tileSize;
+        Transform localPlayer = network.localPlayerTransform;
+        if (localPlayer == null) return;
+        Vector3 localPosition = transform.InverseTransformPoint(localPlayer.position);
+        float viewFraction = Mathf.Min(1f, VisibleCells / size);
+        float viewX = Mathf.Clamp(localPosition.x / worldSize + 0.5f - viewFraction * 0.5f,
+            0f, 1f - viewFraction);
+        float viewZ = Mathf.Clamp(localPosition.z / worldSize + 0.5f - viewFraction * 0.5f,
+            0f, 1f - viewFraction);
+        image.uvRect = new Rect(viewX, viewZ, viewFraction, viewFraction);
         for (int id = 1; id < markers.Length; id++)
         {
             Transform player = network.GetPlayerTransform(id);
             bool show = player != null && player.gameObject.activeInHierarchy &&
                 (network.offlineMode ? player == network.localPlayerTransform : true);
+            if (!show) { markers[id].gameObject.SetActive(false); continue; }
+            Vector3 pos = transform.InverseTransformPoint(player.position);
+            float x = (pos.x / worldSize + 0.5f - viewX) / viewFraction;
+            float z = (pos.z / worldSize + 0.5f - viewZ) / viewFraction;
+            // A teammate outside the local view remains available in the distance HUD.
+            show = x >= 0f && x <= 1f && z >= 0f && z <= 1f;
             markers[id].gameObject.SetActive(show);
             if (!show) continue;
-            Vector3 pos = transform.InverseTransformPoint(player.position);
-            float x = Mathf.Clamp01(pos.x / worldSize + 0.5f);
-            float z = Mathf.Clamp01(pos.z / worldSize + 0.5f);
-            markers[id].anchorMin = markers[id].anchorMax = new Vector2(x, z);
+            markers[id].anchorMin = markers[id].anchorMax = new Vector2(
+                Mathf.Clamp(x, 0.025f, 0.975f), Mathf.Clamp(z, 0.025f, 0.975f));
             markers[id].anchoredPosition = Vector2.zero;
             markers[id].GetComponent<Image>().color = id == network.playerId ?
                 new Color(0.25f, 1f, 0.78f) : new Color(1f, 0.72f, 0.29f);
