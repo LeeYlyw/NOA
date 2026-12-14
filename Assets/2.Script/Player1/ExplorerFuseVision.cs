@@ -17,9 +17,7 @@ public class ExplorerFuseVision : MonoBehaviour
     float feedbackUntil;
     Texture2D eyeIcon;
     Texture2D fuseSilhouette;
-    Texture2D maskTexture;
     Sprite eyeSprite;
-    Sprite maskSprite;
     Font hudFont;
     GameObject skillHud;
     Image cooldownMask;
@@ -118,20 +116,19 @@ public class ExplorerFuseVision : MonoBehaviour
 
     void CreateIcon()
     {
-        eyeIcon = new Texture2D(96, 96, TextureFormat.RGBA32, false);
-        eyeIcon.filterMode = FilterMode.Bilinear;
-        for (int y = 0; y < 96; y++)
-        for (int x = 0; x < 96; x++)
+        Texture2D source = Resources.Load<Texture2D>("ExplorerEye");
+        if (source == null)
         {
-            float dx = x - 47.5f, dy = y - 47.5f;
-            float normalized = Mathf.Sqrt(dx * dx / (38f * 38f) + dy * dy / (23f * 23f));
-            bool eyeLine = normalized >= 0.77f && normalized <= 1f;
-            bool pupil = dx * dx + dy * dy <= 12f * 12f;
-            bool rounded = Mathf.Abs(dx) < 46f && Mathf.Abs(dy) < 46f;
-            eyeIcon.SetPixel(x, y, rounded ? eyeLine || pupil ?
-                new Color(0.15f, 0.17f, 0.18f) : new Color(0.91f, 0.91f, 0.91f) : Color.clear);
+            Debug.LogError("Explorer eye icon is missing from Resources.");
+            return;
         }
-        eyeIcon.Apply();
+        Color32[] pixels = source.GetPixels32();
+        for (int i = 0; i < pixels.Length; i++)
+            pixels[i] = new Color32(225, 228, 232, pixels[i].a);
+        eyeIcon = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false);
+        eyeIcon.filterMode = FilterMode.Bilinear;
+        eyeIcon.SetPixels32(pixels);
+        eyeIcon.Apply(false, true);
         fuseSilhouette = new Texture2D(48, 64, TextureFormat.RGBA32, false);
         fuseSilhouette.filterMode = FilterMode.Bilinear;
         for (int y = 0; y < 64; y++)
@@ -150,18 +147,8 @@ public class ExplorerFuseVision : MonoBehaviour
     void CreateSkillHud()
     {
         if (eyeIcon == null) CreateIcon();
-        maskTexture = new Texture2D(96, 96, TextureFormat.RGBA32, false);
-        maskTexture.filterMode = FilterMode.Bilinear;
-        for (int y = 0; y < 96; y++)
-        for (int x = 0; x < 96; x++)
-        {
-            float dx = x + 0.5f - 48f, dy = y + 0.5f - 48f;
-            float radius = Mathf.Sqrt(dx * dx + dy * dy);
-            maskTexture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(46f - radius)));
-        }
-        maskTexture.Apply();
-        eyeSprite = Sprite.Create(eyeIcon, new Rect(0f, 0f, 96f, 96f), new Vector2(0.5f, 0.5f));
-        maskSprite = Sprite.Create(maskTexture, new Rect(0f, 0f, 96f, 96f), new Vector2(0.5f, 0.5f));
+        if (eyeIcon == null) return;
+        eyeSprite = Sprite.Create(eyeIcon, new Rect(0f, 0f, eyeIcon.width, eyeIcon.height), new Vector2(0.5f, 0.5f));
         hudFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Arial" }, 20);
 
         skillHud = new GameObject("Explorer fuse vision HUD", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
@@ -180,7 +167,7 @@ public class ExplorerFuseVision : MonoBehaviour
         slot.sizeDelta = new Vector2(82f, 82f);
 
         skillIcon = CreateImage(slot, "Eye icon", eyeSprite, new Color(1f, 1f, 1f, 0.62f));
-        cooldownMask = CreateImage(slot, "Clockwise cooldown", maskSprite, new Color(0.08f, 0.08f, 0.08f, 0.78f));
+        cooldownMask = CreateImage(slot, "Clockwise cooldown", eyeSprite, new Color(0.08f, 0.08f, 0.08f, 0.78f));
         cooldownMask.type = Image.Type.Filled;
         cooldownMask.fillMethod = Image.FillMethod.Radial360;
         cooldownMask.fillOrigin = (int)Image.Origin360.Top;
@@ -269,8 +256,6 @@ public class ExplorerFuseVision : MonoBehaviour
     {
         if (skillHud != null) Destroy(skillHud);
         if (eyeSprite != null) Destroy(eyeSprite);
-        if (maskSprite != null) Destroy(maskSprite);
-        if (maskTexture != null) Destroy(maskTexture);
         if (hudFont != null) Destroy(hudFont);
         if (eyeIcon != null) Destroy(eyeIcon);
         if (fuseSilhouette != null) Destroy(fuseSilhouette);
