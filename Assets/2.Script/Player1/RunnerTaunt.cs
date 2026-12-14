@@ -61,6 +61,7 @@ public class RunnerTaunt : MonoBehaviour
             if (!nearby) { Show("근처에 도발할 몬스터가 없습니다"); return; }
             activeUntil = Time.time + Duration;
             readyAt = Time.time + Cooldown;
+            GamePresentation.Ensure().PlaySkillSound("skillTaunt");
             Show("도발! 몬스터의 주의를 끌었습니다");
         }
         else if (network.SendRunnerTauntRequest()) pendingUntil = Time.time + 3f;
@@ -71,6 +72,7 @@ public class RunnerTaunt : MonoBehaviour
         pendingUntil = 0f;
         readyAt = Time.time + Mathf.Max(0f, cooldown);
         activeUntil = Time.time + Mathf.Max(0f, duration);
+        if (result == 1) GamePresentation.Ensure().PlaySkillSound("skillTaunt");
         if (result != 2)
             Show(result == 1 ? "도발! 몬스터의 주의를 끌었습니다" :
                 "도발할 몬스터가 없거나 사용할 수 없습니다");

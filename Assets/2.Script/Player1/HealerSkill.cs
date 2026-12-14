@@ -111,7 +111,10 @@ public class HealerSkill : MonoBehaviour
         }
 
         if (healedAnyone)
+        {
             currentCooldown = skillCooldown;
+            GamePresentation.Ensure().PlaySkillSound("skillHeal");
+        }
         else ShowFeedback("회복할 플레이어가 없습니다");
     }
 
@@ -125,7 +128,10 @@ public class HealerSkill : MonoBehaviour
     {
         awaitingServerResult = false;
         if (accepted)
+        {
             currentCooldown = skillCooldown;
+            GamePresentation.Ensure().PlaySkillSound("skillHeal");
+        }
         else ShowFeedback("회복할 플레이어가 없습니다");
     }
 

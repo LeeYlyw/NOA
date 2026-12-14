@@ -205,6 +205,12 @@ public class GamePresentation : MonoBehaviour
         if (itemUseClip != null) speaker.PlayOneShot(itemUseClip, 1.4f);
     }
 
+    public void PlaySkillSound(string kind)
+    {
+        float volume = kind == "skillTaunt" ? 1.3f : kind == "skillHeal" ? 1.1f : 1.2f;
+        speaker.PlayOneShot(Tone(kind), volume);
+    }
+
     void Update()
     {
         ClueManager manager = ClueManager.instance;
@@ -239,6 +245,8 @@ public class GamePresentation : MonoBehaviour
         const int rate = 22050;
         float duration = kind == "solved" ? 1.05f : kind == "alert" ? 0.65f :
             kind == "repairSuccess" ? 0.5f : kind == "repairMiss" ? 0.42f :
+            kind == "skillTaunt" ? 0.42f : kind == "skillHeal" ? 0.65f :
+            kind == "skillVision" ? 0.58f :
             kind == "pickup" ? 0.22f : 0.3f;
         float[] samples = new float[(int)(rate * duration)];
         uint noiseState = 1027;
@@ -248,6 +256,9 @@ public class GamePresentation : MonoBehaviour
             float t = (float)i / rate, p = t / duration;
             float frequency = kind == "repairSuccess" ? (p < 0.33f ? 523.25f : p < 0.66f ? 659.25f : 783.99f) :
                 kind == "repairMiss" ? (p < 0.5f ? 330f : 220f) :
+                kind == "skillTaunt" ? 150f - 65f * p :
+                kind == "skillHeal" ? (p < 0.28f ? 392f : p < 0.58f ? 523.25f : 659.25f) :
+                kind == "skillVision" ? 700f + 500f * p :
                 kind == "wrong" ? 140 : kind == "step" ? 65 : kind == "attack" ? 95 :
                 kind == "alert" ? 110 + 170 * p : kind == "search" ? 90 + 30 * Mathf.Sin(p * 6) :
                 kind == "pad" ? 440 : 520 + Mathf.Floor(p * 3) * 130;
@@ -255,12 +266,27 @@ public class GamePresentation : MonoBehaviour
             if (kind == "repairSuccess" || kind == "repairMiss")
                 envelope = Mathf.Min((p % (kind == "repairSuccess" ? 0.33f : 0.5f)) * 35f, 1f) *
                     Mathf.Pow(1f - p, kind == "repairSuccess" ? 0.55f : 1.25f);
+            else if (kind == "skillTaunt")
+                envelope = Mathf.Min(t * 100f, 1f) * Mathf.Pow(1f - p, 1.4f);
+            else if (kind == "skillHeal")
+                envelope = Mathf.Min(t * 35f, 1f) * Mathf.Pow(1f - p, 0.8f);
+            else if (kind == "skillVision")
+                envelope = Mathf.Min(t * 90f, 1f) * Mathf.Pow(1f - p, 2f);
             float wave = Mathf.Sin(t * frequency * Mathf.PI * 2);
             noiseState ^= noiseState << 13; noiseState ^= noiseState >> 17; noiseState ^= noiseState << 5;
             float noise = (noiseState & 65535) / 32767.5f - 1f;
             filteredNoise = Mathf.Lerp(filteredNoise, noise, 0.12f);
             if (kind == "repairSuccess") wave = wave * 0.8f + Mathf.Sin(t * frequency * Mathf.PI * 4f) * 0.2f;
             else if (kind == "repairMiss") wave = wave * 0.65f + filteredNoise * 0.35f;
+            else if (kind == "skillTaunt")
+                wave = Mathf.Sin(t * frequency * Mathf.PI * 2f) * 0.85f +
+                    filteredNoise * (0.2f + 0.35f * Mathf.Exp(-t * 18f));
+            else if (kind == "skillHeal")
+                wave = Mathf.Sin(t * frequency * Mathf.PI * 2f) * 0.68f +
+                    Mathf.Sin(t * frequency * Mathf.PI * 4f) * 0.15f;
+            else if (kind == "skillVision")
+                wave = Mathf.Sin(t * frequency * Mathf.PI * 2f) * 0.75f +
+                    Mathf.Sin(t * frequency * Mathf.PI * 4f) * 0.12f;
             if (kind == "step") wave = wave * 0.45f + filteredNoise * 1.8f;
             else if (kind == "attack") wave = filteredNoise * 2f + wave * 0.2f;
             else if (kind == "alert" || kind == "search")

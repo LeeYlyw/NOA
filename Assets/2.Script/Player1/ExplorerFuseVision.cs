@@ -82,6 +82,7 @@ public class ExplorerFuseVision : MonoBehaviour
         revealedFuse = nearest;
         revealedPosition = power.Position(nearest);
         hasReveal = true;
+        GamePresentation.Ensure().PlaySkillSound("skillVision");
         Show("가장 가까운 퓨즈를 찾았습니다");
     }
 
@@ -103,7 +104,11 @@ public class ExplorerFuseVision : MonoBehaviour
                         Vector3.Distance(power.Position(i) - Vector3.up * 0.35f, position) < 0.5f)
                     { revealedFuse = i; break; }
             hasReveal = true;
-            if (result == 1) Show("가장 가까운 퓨즈를 찾았습니다");
+            if (result == 1)
+            {
+                GamePresentation.Ensure().PlaySkillSound("skillVision");
+                Show("가장 가까운 퓨즈를 찾았습니다");
+            }
         }
         else Show(wait > 0f ? "퓨즈 탐지까지 " + Mathf.CeilToInt(wait) + "초" :
             result == 2 ? "남은 퓨즈가 없습니다" : "지금은 사용할 수 없습니다");
