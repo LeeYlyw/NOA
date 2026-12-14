@@ -775,6 +775,30 @@ Vec3 PickMissionPatrolPoint(const MonsterState& monster)
     return point;
 }
 
+Vec3 PickSearchPoint(const MonsterState& monster, const Vec3& center)
+{
+    static std::mt19937 random(std::random_device{}());
+    int origin = navigation.ClosestCell(monster.position);
+    int around = navigation.ClosestCell(center);
+    if (origin < 0 || around < 0) return monster.position;
+    int cellRadius = std::max(1, static_cast<int>(std::ceil(9.0f / navigation.step)));
+    std::uniform_int_distribution<int> offset(-cellRadius, cellRadius);
+    for (int attempt = 0; attempt < 40; ++attempt)
+    {
+        int dx = offset(random), dz = offset(random);
+        if (dx * dx + dz * dz > cellRadius * cellRadius) continue;
+        int index = navigation.Index(around % navigation.width + dx,
+                                     around / navigation.width + dz);
+        if (index < 0 || navigation.edges[index] == 0) continue;
+        Vec3 point = navigation.Center(index);
+        if (Distance2D(point, monster.position) < 4.0f ||
+            navigation.FindPath(origin, index).empty()) continue;
+        point.y = monster.position.y;
+        return point;
+    }
+    return PickReachablePoint(monster, center, 9.0f);
+}
+
 void UpdatePatrol(MonsterState& monster, float deltaTime, double now)
 {
     monster.state = MonsterAIState::Idle;
@@ -830,7 +854,7 @@ void UpdateSearch(MonsterState& monster, float deltaTime, double now)
     }
     Vec3 center = monster.type == MonsterType::Vision
         ? monster.lastKnownPosition : monster.lastHeardPosition;
-    monster.targetPosition = PickReachablePoint(monster, center, 3.0f);
+    monster.targetPosition = PickSearchPoint(monster, center);
     monster.pathGoal = -1;
     ++monster.searchVisits;
 }
@@ -2259,7 +2283,7 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[0].chaseSpeed = 3.8f;
     monsters[0].searchSpeed = 2.3f;
     monsters[0].patrolRadius = 14.0f;
-    monsters[0].searchDuration = 7.0;
+    monsters[0].searchDuration = 12.0;
     monsters[0].loseSightDelay = 5.0;
     monsters[0].sightRange = 10.0f;
     monsters[0].sightAngle = 220.0f;
@@ -2281,7 +2305,7 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[1].chaseSpeed = 3.5f;
     monsters[1].searchSpeed = 2.0f;
     monsters[1].patrolRadius = 12.0f;
-    monsters[1].searchDuration = 6.0;
+    monsters[1].searchDuration = 10.0;
     monsters[1].loseSightDelay = 3.0;
     monsters[1].sightRange = 8.0f;
     monsters[1].sightAngle = 90.0f;
