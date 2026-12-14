@@ -614,11 +614,13 @@ PlayerState* FindVisiblePlayer(MonsterState& monster, PlayerState players[])
 
     for (int i = 1; i <= matchPlayerCount; ++i)
     {
-        if (!IsPlayerVisible(monster, players[i]))
-            continue;
-
+        if (!players[i].hasState || players[i].isDead || players[i].isStealth) continue;
         float distance = Distance2D(monster.position, players[i].position);
-        bool taunting = matchRoles[i] == 3 && now < tauntUntil[i] && distance <= 12.0f;
+        // Taunt has its own 12 m reach. The sound monster's normal 8 m / 90 degree
+        // sight check must not discard a valid taunting runner before priority is applied.
+        bool taunting = matchRoles[i] == 3 && now < tauntUntil[i] && distance <= 12.0f &&
+            navigation.HasLineOfSight(monster.position, players[i].position);
+        if (!taunting && !IsPlayerVisible(monster, players[i])) continue;
         if ((taunting && !bestTaunting) || (taunting == bestTaunting && distance < bestDistance))
         {
             bestDistance = distance;
