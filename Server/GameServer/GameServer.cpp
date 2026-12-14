@@ -114,6 +114,7 @@ static bool IsLockedPowerRoomDoor(int doorId)
 static bool navigationFailed = false;
 static int matchRoles[MaxPlayers + 1] = {-1, -1, -1, -1, -1};
 static double nextHealAt[MaxPlayers + 1] = {};
+static int fuseVisionUses[MaxPlayers + 1] = {};
 static double tauntUntil[MaxPlayers + 1] = {};
 static double nextTauntAt[MaxPlayers + 1] = {};
 static int matchResult = 0; // 0 playing, 1 clear, 2 defeat
@@ -229,6 +230,7 @@ void ResetSession()
         navigationUploads[i] = NavigationUpload{};
         matchRoles[i] = -1;
         nextHealAt[i] = 0.0;
+        fuseVisionUses[i] = 0;
         tauntUntil[i] = nextTauntAt[i] = 0.0;
         restartVotes[i] = false;
     }
@@ -1570,6 +1572,37 @@ void ProcessClientPacket(
     }
     if (type == "C_PING") { SendPacket(matchSockets[senderPlayerId], "S_PONG"); return; }
     if (matchResult != 0) return;
+    if (type == "C_FUSE_VISION")
+    {
+        int playerId = 0;
+        if (parts.size() != 2 || !TryParseInt(parts[1], playerId) || playerId != senderPlayerId) return;
+        double wait = std::max(0.0, matchStartedAt + 120.0 - GetTimeSeconds());
+        int result = 0;
+        Vec3 target{};
+        if (navigation.ready && powerQuestEnabled && matchRoles[playerId] == 1 &&
+            players[playerId].hasState && !players[playerId].isDead &&
+            fuseVisionUses[playerId] < 2 && wait <= 0.0)
+        {
+            float nearest = 1000000000.0f;
+            for (int fuse = 0; fuse < 3; ++fuse)
+            {
+                auto found = trustedItemSpawns.find(240 + fuse);
+                if (fuseOwner[fuse] != 0 || found == trustedItemSpawns.end()) continue;
+                float distance = Distance2D(players[playerId].position, found->second.position);
+                if (distance >= nearest) continue;
+                nearest = distance;
+                target = found->second.position;
+                result = 1;
+            }
+            if (result == 1) ++fuseVisionUses[playerId];
+            else result = 2;
+        }
+        std::ostringstream response;
+        response << "S_FUSE_VISION|" << result << "|" << fuseVisionUses[playerId]
+                 << "|" << wait << "|" << target.x << "|" << target.y << "|" << target.z;
+        SendPacket(matchSockets[playerId], response.str());
+        return;
+    }
     if (type == "C_RUNNER_TAUNT")
     {
         int playerId = 0;
@@ -2682,6 +2715,8 @@ int main()
         SendPacket(socket, "S_PUZZLE_PADS|" + std::to_string(puzzlePadOwner[1]) + "|" + std::to_string(puzzlePadOwner[2]));
         SendPacket(socket, "S_PUZZLE_PROGRESS|" + std::to_string(puzzleRound) + "|3");
         if (matchStartedAt > 0.0) SendPacket(socket, "S_TIME_LEFT|" + std::to_string(lastTimeLeftBroadcast));
+        if (matchRoles[recipient] == 1)
+            SendPacket(socket, "S_FUSE_VISION_STATE|" + std::to_string(fuseVisionUses[recipient]));
         if (matchRoles[recipient] == 3)
             SendPacket(socket, "S_RUNNER_TAUNT|2|" +
                 std::to_string(std::max(0.0, nextTauntAt[recipient] - GetTimeSeconds())) + "|" +

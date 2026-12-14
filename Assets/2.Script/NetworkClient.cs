@@ -620,6 +620,14 @@ public class NetworkClient : MonoBehaviour
         return isConnected;
     }
 
+    public bool SendFuseVisionRequest()
+    {
+        if (offlineMode || restoringSession || !isConnected || !GameStarted ||
+            !HasAssignedPlayerId || stream == null) return false;
+        SendMessageToServer("C_FUSE_VISION|" + playerId + "\n", "Fuse vision request failed");
+        return isConnected;
+    }
+
     void ApplyOfflineItemPickup(int itemId)
     {
         if (potionItems == null || potionItems.Length == 0)
@@ -921,6 +929,20 @@ public class NetworkClient : MonoBehaviour
                         CultureInfo.InvariantCulture, out float tauntDuration))
                     GetPlayerObject(playerId)?.GetComponent<RunnerTaunt>()?.ApplyServerResult(
                         tauntAccepted, tauntCooldown, tauntDuration);
+                break;
+            case "S_FUSE_VISION_STATE":
+                if (parts.Length == 2 && int.TryParse(parts[1], out int visionUses))
+                    GetPlayerObject(playerId)?.GetComponent<ExplorerFuseVision>()?.RestoreUses(visionUses);
+                break;
+            case "S_FUSE_VISION":
+                if (parts.Length == 7 && int.TryParse(parts[1], out int visionResult) &&
+                    int.TryParse(parts[2], out int visionCount) &&
+                    float.TryParse(parts[3], System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out float visionWait) &&
+                    float.TryParse(parts[4], System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out float visionX) &&
+                    float.TryParse(parts[5], System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out float visionY) &&
+                    float.TryParse(parts[6], System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out float visionZ))
+                    GetPlayerObject(playerId)?.GetComponent<ExplorerFuseVision>()?.ApplyResult(
+                        visionResult, visionCount, visionWait, new Vector3(visionX, visionY, visionZ));
                 break;
             case "S_ITEM_PICKUP": ProcessItemPickupPacket(parts); break;
             case "S_PROP_STATE": ProcessPropStatePacket(parts); break;
@@ -1575,6 +1597,8 @@ public class NetworkClient : MonoBehaviour
             player.AddComponent<HealerSkill>();
         if (role == PlayerRole.Runner && player.GetComponent<RunnerTaunt>() == null)
             player.AddComponent<RunnerTaunt>();
+        if (role == PlayerRole.Explorer && player.GetComponent<ExplorerFuseVision>() == null)
+            player.AddComponent<ExplorerFuseVision>();
         if (role != PlayerRole.Detector || player.GetComponent<ClueDetector>() != null) return;
 
         ClueDetector detector = player.AddComponent<ClueDetector>();
