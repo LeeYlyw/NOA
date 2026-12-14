@@ -751,6 +751,30 @@ Vec3 PickReachablePoint(const MonsterState& monster, const Vec3& center, float r
     return monster.position;
 }
 
+Vec3 PickMissionPatrolPoint(const MonsterState& monster)
+{
+    static std::mt19937 random(std::random_device{}());
+    int origin = navigation.ClosestCell(monster.position);
+    if (origin < 0) return monster.position;
+    std::vector<Vec3> candidates;
+    for (int id = 240; id <= 245; ++id)
+    {
+        if (id < 243 && fuseOwner[id - 240] != 0) continue;
+        if (id >= 243 && breakerRepaired[id - 243]) continue;
+        auto spawn = trustedItemSpawns.find(id);
+        if (spawn == trustedItemSpawns.end()) continue;
+        int destination = navigation.ClosestCell(spawn->second.position);
+        if (destination < 0 || Distance2D(monster.position, spawn->second.position) < 15.0f ||
+            navigation.FindPath(origin, destination).empty()) continue;
+        candidates.push_back(navigation.Center(destination));
+    }
+    if (candidates.empty()) return monster.position;
+    std::uniform_int_distribution<size_t> choice(0, candidates.size() - 1);
+    Vec3 point = candidates[choice(random)];
+    point.y = monster.position.y;
+    return point;
+}
+
 void UpdatePatrol(MonsterState& monster, float deltaTime, double now)
 {
     monster.state = MonsterAIState::Idle;
@@ -763,7 +787,11 @@ void UpdatePatrol(MonsterState& monster, float deltaTime, double now)
         return;
     }
     if (Distance2D(monster.position, monster.targetPosition) < 0.3f || monster.pathGoal < 0)
-        monster.targetPosition = PickReachablePoint(monster, monster.position, monster.patrolRadius);
+    {
+        monster.targetPosition = PickMissionPatrolPoint(monster);
+        if (Distance2D(monster.position, monster.targetPosition) < 0.3f)
+            monster.targetPosition = PickReachablePoint(monster, monster.position, monster.patrolRadius);
+    }
     bool arrived = MoveToward(monster, monster.targetPosition, deltaTime);
     if (arrived || monster.path.empty())
     {
