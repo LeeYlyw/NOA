@@ -612,6 +612,14 @@ public class NetworkClient : MonoBehaviour
         return isConnected;
     }
 
+    public bool SendRunnerTauntRequest()
+    {
+        if (offlineMode || restoringSession || !isConnected || !GameStarted ||
+            !HasAssignedPlayerId || stream == null) return false;
+        SendMessageToServer("C_RUNNER_TAUNT|" + playerId + "\n", "Runner taunt failed");
+        return isConnected;
+    }
+
     void ApplyOfflineItemPickup(int itemId)
     {
         if (potionItems == null || potionItems.Length == 0)
@@ -905,6 +913,15 @@ public class NetworkClient : MonoBehaviour
             case "S_PLAYER_DAMAGE": ProcessPlayerDamagePacket(parts); break;
             case "S_PLAYER_HP": ProcessPlayerHpPacket(parts); break;
             case "S_PLAYER_HEAL_RESULT": ProcessPlayerHealResultPacket(parts); break;
+            case "S_RUNNER_TAUNT":
+                if (parts.Length == 4 && int.TryParse(parts[1], out int tauntAccepted) &&
+                    float.TryParse(parts[2], System.Globalization.NumberStyles.Float,
+                        CultureInfo.InvariantCulture, out float tauntCooldown) &&
+                    float.TryParse(parts[3], System.Globalization.NumberStyles.Float,
+                        CultureInfo.InvariantCulture, out float tauntDuration))
+                    GetPlayerObject(playerId)?.GetComponent<RunnerTaunt>()?.ApplyServerResult(
+                        tauntAccepted, tauntCooldown, tauntDuration);
+                break;
             case "S_ITEM_PICKUP": ProcessItemPickupPacket(parts); break;
             case "S_PROP_STATE": ProcessPropStatePacket(parts); break;
             case "S_PROP_DENIED":
@@ -1556,6 +1573,8 @@ public class NetworkClient : MonoBehaviour
         if (player == null) return;
         if (role == PlayerRole.Healer && player.GetComponent<HealerSkill>() == null)
             player.AddComponent<HealerSkill>();
+        if (role == PlayerRole.Runner && player.GetComponent<RunnerTaunt>() == null)
+            player.AddComponent<RunnerTaunt>();
         if (role != PlayerRole.Detector || player.GetComponent<ClueDetector>() != null) return;
 
         ClueDetector detector = player.AddComponent<ClueDetector>();

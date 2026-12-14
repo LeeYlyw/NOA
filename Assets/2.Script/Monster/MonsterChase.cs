@@ -173,6 +173,7 @@ public class MonsterChase : MonoBehaviour
 
         Transform nearest = null;
         float nearestDistance = Mathf.Infinity;
+        bool nearestTaunting = false;
 
         foreach (GameObject playerObject in players)
         {
@@ -197,10 +198,13 @@ public class MonsterChase : MonoBehaviour
 
             float distance = Vector3.Distance(transform.position, playerObject.transform.position);
 
-            if (distance < nearestDistance)
+            RunnerTaunt taunt = playerObject.GetComponent<RunnerTaunt>();
+            bool taunting = taunt != null && taunt.IsActive && distance <= 12f;
+            if ((taunting && !nearestTaunting) || (taunting == nearestTaunting && distance < nearestDistance))
             {
                 nearestDistance = distance;
                 nearest = playerObject.transform;
+                nearestTaunting = taunting;
             }
         }
 

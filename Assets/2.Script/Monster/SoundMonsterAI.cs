@@ -460,15 +460,21 @@ public class SoundMonsterAI : MonoBehaviour
     {
         Transform nearest = null;
         float nearestDistance = Mathf.Infinity;
+        bool nearestTaunting = false;
         foreach (GameObject candidate in GameObject.FindGameObjectsWithTag("Player"))
         {
             PlayerController controller = candidate.GetComponent<PlayerController>();
             if (controller == null || controller.IsDeadState) continue;
             if (!CanSeePlayer(candidate.transform)) continue;
             float distance = Vector3.Distance(transform.position, candidate.transform.position);
-            if (distance >= nearestDistance) continue;
-            nearest = candidate.transform;
-            nearestDistance = distance;
+            RunnerTaunt taunt = candidate.GetComponent<RunnerTaunt>();
+            bool taunting = taunt != null && taunt.IsActive && distance <= 12f;
+            if ((taunting && !nearestTaunting) || (taunting == nearestTaunting && distance < nearestDistance))
+            {
+                nearest = candidate.transform;
+                nearestDistance = distance;
+                nearestTaunting = taunting;
+            }
         }
         return nearest;
     }
