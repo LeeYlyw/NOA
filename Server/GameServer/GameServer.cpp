@@ -2162,7 +2162,7 @@ void ProcessClientPacket(
             for (int targetId = 1; targetId <= matchPlayerCount; ++targetId)
             {
                 PlayerState& target = players[targetId];
-                if (!target.hasState || target.isDead || target.hp >= target.maxHp ||
+                if (targetId == reqPlayerId || !target.hasState || target.isDead || target.hp >= target.maxHp ||
                     Distance2D(players[reqPlayerId].position, target.position) > 5.0f ||
                     std::fabs(players[reqPlayerId].position.y - target.position.y) > 2.0f)
                     continue;

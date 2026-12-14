@@ -12,6 +12,8 @@ public class HealerSkill : MonoBehaviour
     private float currentCooldown;
     private bool awaitingServerResult;
     private float requestTimeout;
+    private string feedback;
+    private float feedbackUntil;
     public float RemainingCooldown => currentCooldown;
     private PlayerRoleSetup roleSetup;
     private PlayerController playerController;
@@ -53,8 +55,7 @@ public class HealerSkill : MonoBehaviour
             return;
         }
 
-        if (!awaitingServerResult && Input.GetKeyDown(KeyCode.E) &&
-            (PowerRestoration.Instance == null || !PowerRestoration.Instance.UsesInteraction))
+        if (!awaitingServerResult && Input.GetKeyDown(KeyCode.Q))
             UseHealSkill();
     }
 
@@ -64,6 +65,22 @@ public class HealerSkill : MonoBehaviour
             return;
 
         NetworkClient networkClient = NetworkClient.Instance;
+        bool teammateNearby = false;
+        if (networkClient != null)
+            for (int id = 1; id <= networkClient.PlayerCount; id++)
+            {
+                if (id == networkClient.playerId) continue;
+                GameObject teammate = networkClient.GetPlayerObject(id);
+                PlayerController other = teammate != null ? teammate.GetComponent<PlayerController>() : null;
+                if (other != null && !other.IsDeadState &&
+                    Vector3.Distance(transform.position, teammate.transform.position) <= healRadius)
+                { teammateNearby = true; break; }
+            }
+        if (!teammateNearby)
+        {
+            ShowFeedback("주위에 플레이어가 없습니다");
+            return;
+        }
         if (networkClient != null && !networkClient.offlineMode)
         {
             if (networkClient.SendPlayerHealRequest())
@@ -77,12 +94,10 @@ public class HealerSkill : MonoBehaviour
         HashSet<PlayerController> targets = new HashSet<PlayerController>();
         bool healedAnyone = false;
 
-        targets.Add(playerController);
-
         foreach (Collider hit in Physics.OverlapSphere(transform.position, healRadius))
         {
             PlayerController target = hit.GetComponentInParent<PlayerController>();
-            if (target == null || target.IsDeadState)
+            if (target == null || target == playerController || target.IsDeadState)
                 continue;
             targets.Add(target);
         }
@@ -97,6 +112,7 @@ public class HealerSkill : MonoBehaviour
 
         if (healedAnyone)
             currentCooldown = skillCooldown;
+        else ShowFeedback("회복할 플레이어가 없습니다");
     }
 
     public void RestoreCooldown(float seconds)
@@ -110,6 +126,20 @@ public class HealerSkill : MonoBehaviour
         awaitingServerResult = false;
         if (accepted)
             currentCooldown = skillCooldown;
+        else ShowFeedback("회복할 플레이어가 없습니다");
+    }
+
+    void ShowFeedback(string message)
+    {
+        feedback = message;
+        feedbackUntil = Time.time + 2f;
+    }
+
+    void OnGUI()
+    {
+        if (roleSetup == null || !roleSetup.IsLocalOwner || roleSetup.role != PlayerRole.Healer ||
+            Time.time >= feedbackUntil) return;
+        GUI.Label(new Rect(120, Screen.height - 82, 340, 28), feedback);
     }
 
     void CreateSkillHud()
@@ -142,7 +172,7 @@ public class HealerSkill : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920, 1080);
 
-        RectTransform slot = new GameObject("E Heal", typeof(RectTransform)).GetComponent<RectTransform>();
+        RectTransform slot = new GameObject("Q Heal", typeof(RectTransform)).GetComponent<RectTransform>();
         slot.SetParent(skillHud.transform, false);
         slot.anchorMin = slot.anchorMax = Vector2.zero;
         slot.pivot = Vector2.zero;
@@ -170,7 +200,7 @@ public class HealerSkill : MonoBehaviour
         cooldownMask.fillClockwise = false;
         cooldownMask.raycastTarget = false;
 
-        Text key = CreateText(slot, "E", 22);
+        Text key = CreateText(slot, "Q", 22);
         key.rectTransform.anchorMin = key.rectTransform.anchorMax = new Vector2(0.5f, 0f);
         key.rectTransform.pivot = new Vector2(0.5f, 0.5f);
         key.rectTransform.anchoredPosition = new Vector2(0f, -17f);
