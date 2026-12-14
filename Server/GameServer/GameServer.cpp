@@ -2172,7 +2172,7 @@ void ProcessClientPacket(
                     "S_PLAYER_HP|" + std::to_string(targetId) + "|" + std::to_string(target.hp));
             }
         }
-        if (healedCount > 0) nextHealAt[reqPlayerId] = now + 10.0;
+        if (healedCount > 0) nextHealAt[reqPlayerId] = now + 60.0;
         SendPacket(GetSocketByPlayerId(reqPlayerId, clientSocket1, clientSocket2),
             "S_PLAYER_HEAL_RESULT|" + std::to_string(reqPlayerId) +
             "|" + std::to_string(healedCount > 0 ? 1 : 0));
