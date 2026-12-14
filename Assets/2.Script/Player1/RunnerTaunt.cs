@@ -20,6 +20,8 @@ public class RunnerTaunt : MonoBehaviour
     Text cooldownText;
     Texture2D iconTexture;
     Sprite iconSprite;
+    Texture2D maskTexture;
+    Sprite maskSprite;
     Font hudFont;
 
     public bool IsActive => Time.time < activeUntil && role != null && role.role == PlayerRole.Runner &&
@@ -89,15 +91,36 @@ public class RunnerTaunt : MonoBehaviour
 
     void CreateSkillHud()
     {
-        iconTexture = new Texture2D(64, 64, TextureFormat.RGBA32, false);
-        for (int y = 0; y < 64; y++)
-        for (int x = 0; x < 64; x++)
+        const int size = 128;
+        iconTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        maskTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        iconTexture.filterMode = FilterMode.Bilinear;
+        maskTexture.filterMode = FilterMode.Bilinear;
+        Color background = new Color(0.91f, 0.91f, 0.91f);
+        Color line = new Color(0.16f, 0.18f, 0.19f);
+        Color center = new Color(0.54f, 0.56f, 0.58f);
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
         {
-            float radius = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(32f, 32f));
-            iconTexture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(32f - radius)));
+            float dx = x + 0.5f - size * 0.5f;
+            float dy = y + 0.5f - size * 0.5f;
+            float radius = Mathf.Sqrt(dx * dx + dy * dy);
+            float cornerX = Mathf.Max(Mathf.Abs(dx) - 53f, 0f);
+            float cornerY = Mathf.Max(Mathf.Abs(dy) - 53f, 0f);
+            float roundedAlpha = Mathf.Clamp01(11f - Mathf.Sqrt(cornerX * cornerX + cornerY * cornerY));
+            bool outerRing = Mathf.Abs(radius - 43f) <= 4f;
+            bool cross = (Mathf.Abs(dx) <= 4f && Mathf.Abs(dy) <= 60f) ||
+                         (Mathf.Abs(dy) <= 4f && Mathf.Abs(dx) <= 60f);
+            bool middleRing = radius <= 24f;
+            Color pixel = radius <= 16f ? center : outerRing || cross || middleRing ? line : background;
+            pixel.a = roundedAlpha;
+            iconTexture.SetPixel(x, y, pixel);
+            maskTexture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(62f - radius)));
         }
         iconTexture.Apply();
-        iconSprite = Sprite.Create(iconTexture, new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f));
+        maskTexture.Apply();
+        iconSprite = Sprite.Create(iconTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        maskSprite = Sprite.Create(maskTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
         hudFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Arial" }, 20);
 
         skillHud = new GameObject("Runner taunt HUD", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
@@ -112,19 +135,28 @@ public class RunnerTaunt : MonoBehaviour
         slot.SetParent(skillHud.transform, false);
         slot.anchorMin = slot.anchorMax = Vector2.zero;
         slot.pivot = Vector2.zero;
-        slot.anchoredPosition = new Vector2(30f, 32f);
+        slot.anchoredPosition = new Vector2(30f, 52f);
         slot.sizeDelta = new Vector2(82f, 82f);
 
-        frame = MakeImage(slot, "Skill icon", new Color(0.19f, 0.56f, 0.75f, 0.95f));
-        cooldownMask = MakeImage(slot, "Clockwise cooldown", new Color(0.015f, 0.025f, 0.035f, 0.82f));
+        frame = MakeImage(slot, "Skill icon", Color.white);
+        cooldownMask = MakeImage(slot, "Clockwise cooldown", new Color(0.08f, 0.08f, 0.08f, 0.78f));
+        cooldownMask.sprite = maskSprite;
         cooldownMask.type = Image.Type.Filled;
         cooldownMask.fillMethod = Image.FillMethod.Radial360;
         cooldownMask.fillOrigin = (int)Image.Origin360.Top;
         // As the dark sector shrinks, the revealed portion advances clockwise from the top.
         cooldownMask.fillClockwise = false;
 
-        Text key = MakeText(slot, "Q", 26, new Vector2(0f, -25f));
+        Text key = MakeText(slot, "Q", 22, Vector2.zero);
+        key.rectTransform.anchorMin = key.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+        key.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        key.rectTransform.anchoredPosition = new Vector2(0f, -17f);
+        key.rectTransform.sizeDelta = new Vector2(82f, 28f);
         key.color = Color.white;
+        Outline keyOutline = key.gameObject.AddComponent<Outline>();
+        keyOutline.effectColor = new Color(0.02f, 0.02f, 0.02f, 0.95f);
+        keyOutline.effectDistance = new Vector2(1f, -1f);
+        key.raycastTarget = false;
         cooldownText = MakeText(slot, "", 20, new Vector2(0f, 10f));
     }
 
@@ -165,8 +197,7 @@ public class RunnerTaunt : MonoBehaviour
         float remaining = Mathf.Max(0f, readyAt - Time.time);
         cooldownMask.fillAmount = Mathf.Clamp01(remaining / Cooldown);
         cooldownText.text = remaining > 0f ? Mathf.CeilToInt(remaining).ToString() : "";
-        frame.color = IsActive ? new Color(1f, 0.68f, 0.22f) :
-            remaining > 0f ? new Color(0.22f, 0.29f, 0.35f) : new Color(0.19f, 0.56f, 0.75f);
+        frame.color = IsActive ? new Color(0.80f, 0.80f, 0.80f) : Color.white;
     }
 
     void OnDestroy()
@@ -174,6 +205,8 @@ public class RunnerTaunt : MonoBehaviour
         if (skillHud != null) Destroy(skillHud);
         if (iconSprite != null) Destroy(iconSprite);
         if (iconTexture != null) Destroy(iconTexture);
+        if (maskSprite != null) Destroy(maskSprite);
+        if (maskTexture != null) Destroy(maskTexture);
         if (hudFont != null) Destroy(hudFont);
     }
 }
