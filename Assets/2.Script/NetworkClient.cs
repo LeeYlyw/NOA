@@ -1599,6 +1599,8 @@ public class NetworkClient : MonoBehaviour
             player.AddComponent<RunnerTaunt>();
         if (role == PlayerRole.Explorer && player.GetComponent<ExplorerFuseVision>() == null)
             player.AddComponent<ExplorerFuseVision>();
+        if (role == PlayerRole.Detector && player.GetComponent<DetectorPassiveHud>() == null)
+            player.AddComponent<DetectorPassiveHud>();
         if (role != PlayerRole.Detector || player.GetComponent<ClueDetector>() != null) return;
 
         ClueDetector detector = player.AddComponent<ClueDetector>();
