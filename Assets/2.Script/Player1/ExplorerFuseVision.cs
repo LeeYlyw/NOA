@@ -3,20 +3,21 @@ using UnityEngine;
 // Server chooses the nearest available fuse online. The marker is screen space, so walls cannot hide it.
 public class ExplorerFuseVision : MonoBehaviour
 {
-    const int MaxUses = 2;
+    const int MaxUses = 1;
     const float UnlockSeconds = 120f;
-    const float RevealSeconds = 8f;
     PlayerRoleSetup role;
     PlayerController controller;
     int used;
     int revealedFuse = -1;
     Vector3 revealedPosition;
-    float revealUntil;
+    bool hasReveal;
     float pendingUntil;
     string feedback;
     float feedbackUntil;
     Texture2D eyeIcon;
+    Texture2D fuseSilhouette;
     GUIStyle labelStyle;
+    GUIStyle smallStyle;
 
     void Awake()
     {
@@ -64,7 +65,7 @@ public class ExplorerFuseVision : MonoBehaviour
         used++;
         revealedFuse = nearest;
         revealedPosition = power.Position(nearest);
-        revealUntil = Time.unscaledTime + RevealSeconds;
+        hasReveal = true;
         Show("가장 가까운 퓨즈를 찾았습니다");
     }
 
@@ -74,17 +75,19 @@ public class ExplorerFuseVision : MonoBehaviour
     {
         pendingUntil = 0f;
         RestoreUses(count);
-        if (result == 1)
+        if (result == 1 || result == 3)
         {
             revealedPosition = position;
             revealedFuse = -1;
             PowerRestoration power = PowerRestoration.Instance;
             if (power != null)
                 for (int i = 0; i < 3; i++)
-                    if (Vector3.Distance(power.Position(i), position) < 0.25f)
+                    // The client lifts fuse roots 0.35 m above the server's spawn position.
+                    if (power.IsFuseAvailable(i) &&
+                        Vector3.Distance(power.Position(i) - Vector3.up * 0.35f, position) < 0.5f)
                     { revealedFuse = i; break; }
-            revealUntil = Time.unscaledTime + RevealSeconds;
-            Show("가장 가까운 퓨즈를 찾았습니다");
+            hasReveal = true;
+            if (result == 1) Show("가장 가까운 퓨즈를 찾았습니다");
         }
         else Show(wait > 0f ? "퓨즈 탐지까지 " + Mathf.CeilToInt(wait) + "초" :
             result == 2 ? "남은 퓨즈가 없습니다" : "지금은 사용할 수 없습니다");
@@ -107,8 +110,22 @@ public class ExplorerFuseVision : MonoBehaviour
                 new Color(0.15f, 0.17f, 0.18f) : new Color(0.91f, 0.91f, 0.91f) : Color.clear);
         }
         eyeIcon.Apply();
+        fuseSilhouette = new Texture2D(48, 64, TextureFormat.RGBA32, false);
+        fuseSilhouette.filterMode = FilterMode.Bilinear;
+        for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 48; x++)
+        {
+            bool cap = y >= 49 && y <= 56 && x >= 8 && x <= 39;
+            bool body = y >= 12 && y < 49 && x >= 12 && x <= 35;
+            bool baseRing = y >= 8 && y < 13 && x >= 7 && x <= 40;
+            bool inner = y >= 18 && y < 43 && x >= 16 && x <= 31;
+            fuseSilhouette.SetPixel(x, y, cap || body || baseRing ?
+                inner ? new Color(0.72f, 0.85f, 0.89f) : new Color(0.13f, 0.20f, 0.23f) : Color.clear);
+        }
+        fuseSilhouette.Apply();
         labelStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter,
             fontSize = 20, fontStyle = FontStyle.Bold, normal = { textColor = Color.white } };
+        smallStyle = new GUIStyle(labelStyle) { fontSize = 14, fontStyle = FontStyle.Normal };
     }
 
     void OnGUI()
@@ -118,18 +135,27 @@ public class ExplorerFuseVision : MonoBehaviour
             network == null || !network.GameStarted) return;
         if (eyeIcon == null) CreateIcon();
         Rect icon = new Rect(30f, Screen.height - 134f, 82f, 82f);
+        Color previousColor = GUI.color;
+        GUI.color = new Color(1f, 1f, 1f, 0.62f);
         GUI.DrawTexture(icon, eyeIcon);
+        GUI.color = previousColor;
         GUI.Label(new Rect(30f, Screen.height - 52f, 82f, 28f), "Q", labelStyle);
-        string status = used >= MaxUses ? "0 / 2" :
+        string status = used >= MaxUses ? "0 / 1" :
             UnlockRemaining(network) > 0f ? Mathf.CeilToInt(UnlockRemaining(network)) + "초" :
-            (MaxUses - used) + " / 2";
-        GUI.Label(new Rect(34f, Screen.height - 111f, 74f, 28f), status, labelStyle);
+            (MaxUses - used) + " / 1";
+        GUI.Label(new Rect(34f, Screen.height - 111f, 74f, 28f), status, smallStyle);
         if (Time.unscaledTime < feedbackUntil)
             GUI.Label(new Rect(120f, Screen.height - 82f, 360f, 28f), feedback, labelStyle);
 
-        if (Time.unscaledTime >= revealUntil) return;
+        if (!hasReveal) return;
         PowerRestoration power = PowerRestoration.Instance;
-        if (revealedFuse >= 0 && (power == null || !power.IsFuseAvailable(revealedFuse))) return;
+        if (revealedFuse < 0 && power != null)
+            for (int i = 0; i < 3; i++)
+                if (power.IsFuseAvailable(i) &&
+                    Vector3.Distance(power.Position(i) - Vector3.up * 0.35f, revealedPosition) < 0.5f)
+                { revealedFuse = i; break; }
+        if (revealedFuse >= 0 && (power == null || !power.IsFuseAvailable(revealedFuse)))
+        { hasReveal = false; return; }
         Camera camera = network.localPlayerTransform != null ?
             network.localPlayerTransform.GetComponentInChildren<Camera>() : Camera.main;
         if (camera == null) return;
@@ -137,8 +163,12 @@ public class ExplorerFuseVision : MonoBehaviour
         if (screen.z <= 0f) screen = new Vector3(Screen.width - screen.x, Screen.height - screen.y, 1f);
         float px = Mathf.Clamp(screen.x, 35f, Screen.width - 35f);
         float py = Mathf.Clamp(Screen.height - screen.y, 35f, Screen.height - 35f);
-        GUI.Label(new Rect(px - 55f, py - 18f, 110f, 36f), "◎ 퓨즈", labelStyle);
+        GUI.DrawTexture(new Rect(px - 19f, py - 26f, 38f, 52f), fuseSilhouette);
     }
 
-    void OnDestroy() { if (eyeIcon != null) Destroy(eyeIcon); }
+    void OnDestroy()
+    {
+        if (eyeIcon != null) Destroy(eyeIcon);
+        if (fuseSilhouette != null) Destroy(fuseSilhouette);
+    }
 }
