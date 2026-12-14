@@ -1044,7 +1044,8 @@ void ProcessNoisePacket(const std::vector<std::string>& parts, int senderPlayerI
     {
         MonsterState& monster = monsters[i];
 
-        if (monster.type != MonsterType::Sound)
+        // Loud mission actions can also draw a vision monster around a corner.
+        if (monster.type != MonsterType::Sound && noiseAmount < 9.0f)
             continue;
         if (FindVisiblePlayer(monster, players) != nullptr)
             continue;
@@ -1052,7 +1053,8 @@ void ProcessNoisePacket(const std::vector<std::string>& parts, int senderPlayerI
         float distance = Distance2D(monster.position, noisePosition);
 
         // noiseAmount가 클수록 더 먼 소리도 들을 수 있게 처리한다.
-        if (distance <= noiseAmount * 2.0f)
+        float hearingDistance = noiseAmount * (monster.type == MonsterType::Sound ? 2.0f : 1.1f);
+        if (distance <= hearingDistance)
         {
             monster.state = MonsterAIState::Investigate;
             monster.targetPlayerId = playerId;
@@ -1070,6 +1072,14 @@ void ProcessNoisePacket(const std::vector<std::string>& parts, int senderPlayerI
                 << std::endl;
         }
     }
+}
+
+void ProcessMissionNoise(int playerId, float amount, PlayerState players[], MonsterState monsters[])
+{
+    const Vec3& position = players[playerId].position;
+    ProcessNoisePacket({"C_NOISE", std::to_string(playerId),
+        std::to_string(position.x), std::to_string(position.y), std::to_string(position.z),
+        std::to_string(amount)}, playerId, players, monsters);
 }
 
 void ProcessItemPickupPacket(
@@ -1710,10 +1720,7 @@ void ProcessClientPacket(
             elapsed / RepairDuration >= repair.target &&
             elapsed / RepairDuration <= repair.target + RepairWindow;
         repair.progress = success ? repair.progress + 1 : std::max(0, repair.progress - 1);
-        if (!success)
-            ProcessNoisePacket({"C_NOISE", std::to_string(senderPlayerId),
-                std::to_string(position.x), std::to_string(player.position.y), std::to_string(position.z), "10"},
-                senderPlayerId, players, monsters);
+        ProcessMissionNoise(senderPlayerId, success ? 8.0f : 10.0f, players, monsters);
         if (repair.progress < 3) { SendRepairChallenge(senderPlayerId, success ? "OK" : "MISS"); return; }
         breakerRepaired[repair.objectId - 243] = true;
         fuseOwner[fuse] = -1;
@@ -1739,6 +1746,7 @@ void ProcessClientPacket(
             int index = objectId - 240;
             if (fuseOwner[index] != 0) return;
             fuseOwner[index] = playerId;
+            ProcessMissionNoise(playerId, 8.0f, players, monsters);
         }
         else
         {
@@ -1755,6 +1763,7 @@ void ProcessClientPacket(
                     return;
                 }
             repairs[playerId].objectId = objectId;
+            ProcessMissionNoise(playerId, 9.0f, players, monsters);
             SendRepairChallenge(playerId, "START");
             return;
         }
@@ -1795,6 +1804,8 @@ void ProcessClientPacket(
                 "S_DOOR_STATE|" + std::to_string(door.id) + "|" +
                 std::to_string(wantOpen ? 1 : 0) + "|" +
                 std::to_string(door.direction) + "|2");
+            if (wantOpen && players[playerId].isRunning)
+                ProcessMissionNoise(playerId, 9.0f, players, monsters);
             return;
         }
         return;
