@@ -137,7 +137,7 @@ public class ExplorerFuseVision : MonoBehaviour
             bool baseRing = y >= 8 && y < 13 && x >= 7 && x <= 40;
             bool inner = y >= 18 && y < 43 && x >= 16 && x <= 31;
             fuseSilhouette.SetPixel(x, y, cap || body || baseRing ?
-                inner ? new Color(0.72f, 0.85f, 0.89f) : new Color(0.13f, 0.20f, 0.23f) : Color.clear);
+                inner ? new Color(1f, 0.32f, 0.28f) : new Color(0.82f, 0.08f, 0.07f) : Color.clear);
         }
         fuseSilhouette.Apply();
     }
