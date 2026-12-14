@@ -966,6 +966,8 @@ public class NetworkClient : MonoBehaviour
             case "S_DOOR_STATE": ProcessDoorStatePacket(parts); break;
             case "S_ITEM_PICKUP_DENIED": ProcessItemPickupDeniedPacket(parts); break;
             case "S_CLUE_COUNT": ProcessClueCountPacket(parts); break;
+            case "S_PLAYER_DOWNED": ProcessPlayerDownedPacket(parts); break;
+            case "S_PLAYER_DEAD": ProcessPlayerDeadPacket(parts); break;
             case "S_PLAYER_REVIVE": ProcessPlayerRevivePacket(parts); break;
             case "S_PLAYER_STEALTH": ProcessPlayerStealthPacket(parts); break;
             case "S_GAME_CLEAR":
@@ -1016,7 +1018,7 @@ public class NetworkClient : MonoBehaviour
 
     void RestorePlayer(string[] parts)
     {
-        if (parts.Length != 10 || !int.TryParse(parts[1], out int id)) return;
+        if (parts.Length < 10 || !int.TryParse(parts[1], out int id)) return;
         GameObject target = GetPlayerObject(id);
         if (target == null) return;
         float x = float.Parse(parts[2], CultureInfo.InvariantCulture);
@@ -1032,7 +1034,16 @@ public class NetworkClient : MonoBehaviour
         targetRemoteRotations[id] = target.transform.rotation;
         hasRemoteStates[id] = id != playerId;
         PlayerController controller = target.GetComponent<PlayerController>();
-        if (controller != null) controller.SetHp(int.Parse(parts[6]));
+        if (controller != null)
+        {
+            controller.SetHp(int.Parse(parts[6]));
+            if (parts.Length >= 11 && controller.IsDownedState)
+            {
+                float remaining = float.Parse(parts[10], CultureInfo.InvariantCulture);
+                if (remaining > 0f) controller.EnterDowned(remaining);
+                else controller.CompleteDeath();
+            }
+        }
         float stealthSeconds = float.Parse(parts[7], CultureInfo.InvariantCulture);
         PlayerStealth stealth = target.GetComponent<PlayerStealth>();
         if (stealth != null && stealthSeconds > 0f)
@@ -1396,6 +1407,21 @@ public class NetworkClient : MonoBehaviour
                 ClueManager.instance.SetClueCount(clueCount, needCount);
             }
         }
+    }
+
+    void ProcessPlayerDownedPacket(string[] parts)
+    {
+        if (parts.Length < 3 || !int.TryParse(parts[1], out int id) ||
+            !float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float seconds)) return;
+        GameObject target = GetPlayerObject(id);
+        if (target != null) target.GetComponent<PlayerController>()?.EnterDowned(seconds);
+    }
+
+    void ProcessPlayerDeadPacket(string[] parts)
+    {
+        if (parts.Length < 2 || !int.TryParse(parts[1], out int id)) return;
+        GameObject target = GetPlayerObject(id);
+        if (target != null) target.GetComponent<PlayerController>()?.CompleteDeath();
     }
 
     void ProcessPlayerRevivePacket(string[] parts)

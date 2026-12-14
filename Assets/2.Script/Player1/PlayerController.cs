@@ -48,6 +48,10 @@ public class PlayerController : MonoBehaviour
     private bool isRunning;
     private bool isCrouching;
     private bool isDead;
+    private bool isDowned;
+    private float downedEndsAt;
+    public float crawlSpeed = 2f;
+    public float crawlDuration = 10f;
     private bool canRun = true;
 
     // NetworkClient가 읽을 애니메이션/상태값
@@ -57,6 +61,7 @@ public class PlayerController : MonoBehaviour
     public bool IsGroundedState => isGrounded;
     public int JumpSequence { get; private set; }
     public bool IsDeadState => isDead;
+    public bool IsDownedState => isDowned;
     public int CurrentHp => currentHp;
 
     void Awake()
@@ -103,6 +108,14 @@ public class PlayerController : MonoBehaviour
 
     void Update()
     {
+        if (isDowned && (NetworkClient.Instance == null || NetworkClient.Instance.offlineMode) && Time.time >= downedEndsAt)
+            CompleteDeath();
+
+        if (isDowned && animator != null &&
+            animator.GetCurrentAnimatorStateInfo(0).IsName("Low Crawl") &&
+            animator.GetCurrentAnimatorStateInfo(0).normalizedTime >= 1f)
+            animator.Play("Low Crawl", 0, 0f);
+
         if (!isLocalPlayer)
             return;
 
@@ -118,6 +131,14 @@ public class PlayerController : MonoBehaviour
                 if (Input.GetKeyDown(KeyCode.H)) TakeDamage(10);
                 if (Input.GetKeyDown(KeyCode.K)) Die();
             }
+        }
+        else if (isDowned)
+        {
+            Vector3 input = Vector3.ClampMagnitude(transform.right * Input.GetAxis("Horizontal") +
+                transform.forward * Input.GetAxis("Vertical"), 1f);
+            horizontalMove = input * crawlSpeed;
+            CurrentAnimSpeed = input.magnitude;
+            if (animator != null) animator.SetFloat("Speed", CurrentAnimSpeed);
         }
         else
         {
@@ -377,9 +398,20 @@ public class PlayerController : MonoBehaviour
 
     void Die()
     {
-        if (isDead) return;
+        EnterDowned(crawlDuration);
+    }
 
+    public void EnterDowned(float seconds)
+    {
+        if (isDead && !isDowned) return;
+        if (isDowned)
+        {
+            downedEndsAt = Time.time + Mathf.Max(0f, seconds);
+            return;
+        }
         isDead = true;
+        isDowned = true;
+        downedEndsAt = Time.time + Mathf.Max(0f, seconds);
         isRunning = false;
         isCrouching = false;
         CurrentAnimSpeed = 0f;
@@ -393,12 +425,26 @@ public class PlayerController : MonoBehaviour
             animator.SetFloat("Speed", 0f);
             animator.SetBool("IsRunning", false);
             animator.SetBool("isCrouching", false);
-            animator.SetBool("isDead", true);
+            animator.SetBool("isDead", false);
+            animator.SetBool("isDowned", true);
         }
 
         currentHp = 0;
-        Debug.Log("Player Died");
         UpdateUI();
+    }
+
+    public void CompleteDeath()
+    {
+        if (!isDowned) return;
+        isDowned = false;
+        horizontalMove = Vector3.zero;
+        CurrentAnimSpeed = 0f;
+        if (animator != null)
+        {
+            animator.SetBool("isDowned", false);
+            animator.SetBool("isDead", true);
+            animator.SetFloat("Speed", 0f);
+        }
         ClueManager.NotifyOfflineDeath(this);
     }
 
@@ -415,12 +461,14 @@ public class PlayerController : MonoBehaviour
     public void Revive()
     {
         isDead = false;
+        isDowned = false;
         currentHp = maxHealth;
         currentStamina = maxStamina;
 
         if (animator != null)
         {
             animator.SetBool("isDead", false);
+            animator.SetBool("isDowned", false);
             animator.Play("Idle", 0, 0f);
             animator.SetFloat("Speed", 0f);
         }

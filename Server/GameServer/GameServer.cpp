@@ -252,6 +252,7 @@ struct PlayerState
     bool isRunning = false;
     bool isCrouching = false;
     bool isDead = false;
+    double downedUntil = 0.0;
     int hp = 100;
     int maxHp = 100;
     bool hasState = false;
@@ -717,6 +718,7 @@ bool ResolvePendingMonsterAttack(MonsterState& monster, PlayerState players[],
     {
         target.hp = 0;
         target.isDead = true;
+        target.downedUntil = GetTimeSeconds() + 10.0;
     }
 
     std::ostringstream oss;
@@ -729,6 +731,9 @@ bool ResolvePendingMonsterAttack(MonsterState& monster, PlayerState players[],
     BroadcastPacket(clientSocket1, clientSocket2,
         "S_PLAYER_HP|" + std::to_string(target.playerId) + "|" +
         std::to_string(target.hp));
+    if (target.hp == 0)
+        BroadcastPacket(clientSocket1, clientSocket2,
+            "S_PLAYER_DOWNED|" + std::to_string(target.playerId) + "|10");
 
     std::cout << "[SERVER DAMAGE] monster "
         << monster.monsterId
@@ -960,7 +965,7 @@ bool ProcessMovePacket(const std::vector<std::string>& parts, int senderPlayerId
     PlayerState& player = players[playerId];
 
     // [수정된 부분] 서버 판정으로 이미 죽은 상태면 클라이언트의 억지 이동 패킷을 무시합니다.
-    if (player.isDead)
+    if (player.isDead && GetTimeSeconds() >= player.downedUntil)
         return false;
 
     Vec3 position;
@@ -983,11 +988,14 @@ bool ProcessMovePacket(const std::vector<std::string>& parts, int senderPlayerId
     if (player.hasState && player.lastMoveAt > 0.0)
     {
         double elapsed = std::max(0.0, now - player.lastMoveAt);
-        float allowed = 1.5f + 12.0f * static_cast<float>(std::min(elapsed, 2.0));
+        float allowed = player.isDead
+            ? 0.4f + 2.2f * static_cast<float>(std::min(elapsed, 2.0))
+            : 1.5f + 12.0f * static_cast<float>(std::min(elapsed, 2.0));
         if (Distance2D(position, player.position) > allowed ||
             std::fabs(position.y - player.position.y) > allowed)
             return false;
     }
+    if (player.isDead && (running != 0 || crouching != 0 || speed > 1.01f)) return false;
     player.lastMoveAt = now;
     player.playerId = playerId;
     player.position = position;
@@ -2060,13 +2068,20 @@ void ProcessClientPacket(
         }
         mimicShots.erase(it);
         players[playerId].hp = std::max(0, players[playerId].hp - shot.damage);
-        if (players[playerId].hp == 0) players[playerId].isDead = true;
+        if (players[playerId].hp == 0)
+        {
+            players[playerId].isDead = true;
+            players[playerId].downedUntil = GetTimeSeconds() + 10.0;
+        }
         BroadcastPacket(clientSocket1, clientSocket2,
             "S_PLAYER_DAMAGE|" + std::to_string(playerId) + "|" +
             std::to_string(shot.damage) + "|" + std::to_string(shot.mimicId));
         BroadcastPacket(clientSocket1, clientSocket2,
             "S_PLAYER_HP|" + std::to_string(playerId) + "|" +
             std::to_string(players[playerId].hp));
+        if (players[playerId].hp == 0)
+            BroadcastPacket(clientSocket1, clientSocket2,
+                "S_PLAYER_DOWNED|" + std::to_string(playerId) + "|10");
         return;
     }
 
@@ -2156,6 +2171,7 @@ void ProcessClientPacket(
             { deny(); return; }
             players[targetId].hp = players[targetId].maxHp;
             players[targetId].isDead = false;
+            players[targetId].downedUntil = 0.0;
             BroadcastPacket(clientSocket1, clientSocket2,
                 "S_PLAYER_REVIVE|" + std::to_string(targetId));
             BroadcastPacket(clientSocket1, clientSocket2,
@@ -2689,7 +2705,8 @@ int main()
                   << "|" << player.position.z << "|" << player.rotY << "|" << player.hp
                   << "|" << std::max(0.0, player.stealthEndTime - GetTimeSeconds())
                   << "|" << std::max(0.0, nextHealAt[id] - GetTimeSeconds())
-                  << "|" << (players[id].hasState || savedPosition[id]);
+                  << "|" << (players[id].hasState || savedPosition[id])
+                  << "|" << std::max(0.0, player.downedUntil - GetTimeSeconds());
             SendPacket(socket, state.str());
             SendPacket(socket, "S_CONNECTION|" + std::to_string(id) + "|" +
                 std::to_string(matchSockets[id]!=INVALID_SOCKET && (!restoring[id] || id==recipient)));
@@ -3014,14 +3031,27 @@ int main()
             }
         }
 
+        for (int id=1; id<=matchPlayerCount; ++id)
+        {
+            if (players[id].isDead && players[id].downedUntil > 0.0 &&
+                now >= players[id].downedUntil)
+            {
+                players[id].downedUntil = 0.0;
+                BroadcastPacket(clientSocket1, clientSocket2,
+                    "S_PLAYER_DEAD|" + std::to_string(id));
+            }
+        }
+
         bool allDown=matchResult==0;
         bool anyConnected=false;
         for(int id=1; id<=matchPlayerCount; ++id)
         {
             if (matchSockets[id]!=INVALID_SOCKET && !restoring[id]) {
                 anyConnected=true;
-                allDown=allDown && players[id].hasState && players[id].isDead;
-            } else if (reconnectUntil[id]>GetTimeSeconds() && !players[id].isDead) allDown=false;
+                allDown=allDown && players[id].hasState && players[id].isDead &&
+                    GetTimeSeconds() >= players[id].downedUntil;
+            } else if (reconnectUntil[id]>GetTimeSeconds() &&
+                (!players[id].isDead || GetTimeSeconds() < players[id].downedUntil)) allDown=false;
         }
         if (allDown && anyConnected)
         {

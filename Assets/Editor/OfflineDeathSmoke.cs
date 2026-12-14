@@ -45,7 +45,11 @@ public static class OfflineDeathSmoke
             for (int hit = 0; hit < 9; hit++) player.TakeDamage(10);
             Check(!ClueManager.instance.IsEnding, "Nonfatal damage ended match");
             player.TakeDamage(10);
-            Check(player.IsDeadState && player.CurrentHp == 0, "Player did not die at zero HP");
+            Check(player.IsDeadState && player.IsDownedState && player.CurrentHp == 0,
+                "Player did not enter the crawl state at zero HP");
+            Check(!ClueManager.instance.IsEnding, "Defeat started before the crawl period ended");
+            player.CompleteDeath();
+            Check(!player.IsDownedState, "Player remained downed after the crawl period");
             Check(ClueManager.instance.IsEnding && !ClueManager.instance.IsVictory, "Defeat missing");
             Check(Time.timeScale == 0 && Cursor.lockState == CursorLockMode.None, "Game not paused/unlocked");
             Check(UnityEngine.Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t => t.text == "임무 실패"), "Defeat title missing");
