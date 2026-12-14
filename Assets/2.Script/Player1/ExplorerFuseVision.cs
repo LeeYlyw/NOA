@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 // Server chooses the nearest available fuse online. The marker is screen space, so walls cannot hide it.
 public class ExplorerFuseVision : MonoBehaviour
@@ -16,8 +17,15 @@ public class ExplorerFuseVision : MonoBehaviour
     float feedbackUntil;
     Texture2D eyeIcon;
     Texture2D fuseSilhouette;
+    Texture2D maskTexture;
+    Sprite eyeSprite;
+    Sprite maskSprite;
+    Font hudFont;
+    GameObject skillHud;
+    Image cooldownMask;
+    Image skillIcon;
+    Text cooldownText;
     GUIStyle labelStyle;
-    GUIStyle smallStyle;
 
     void Awake()
     {
@@ -37,6 +45,14 @@ public class ExplorerFuseVision : MonoBehaviour
     void Update()
     {
         NetworkClient network = NetworkClient.Instance;
+        bool showHud = role != null && role.role == PlayerRole.Explorer && role.IsLocalOwner &&
+            network != null && network.GameStarted;
+        if (showHud && skillHud == null) CreateSkillHud();
+        if (skillHud != null)
+        {
+            skillHud.SetActive(showHud);
+            if (showHud) RefreshSkillHud(network);
+        }
         if (role == null || role.role != PlayerRole.Explorer || !role.IsLocalOwner ||
             controller == null || controller.IsDeadState || network == null || !network.GameStarted ||
             (ClueManager.instance != null && ClueManager.instance.IsEnding) ||
@@ -98,6 +114,7 @@ public class ExplorerFuseVision : MonoBehaviour
     void CreateIcon()
     {
         eyeIcon = new Texture2D(96, 96, TextureFormat.RGBA32, false);
+        eyeIcon.filterMode = FilterMode.Bilinear;
         for (int y = 0; y < 96; y++)
         for (int x = 0; x < 96; x++)
         {
@@ -123,9 +140,94 @@ public class ExplorerFuseVision : MonoBehaviour
                 inner ? new Color(0.72f, 0.85f, 0.89f) : new Color(0.13f, 0.20f, 0.23f) : Color.clear);
         }
         fuseSilhouette.Apply();
-        labelStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter,
-            fontSize = 20, fontStyle = FontStyle.Bold, normal = { textColor = Color.white } };
-        smallStyle = new GUIStyle(labelStyle) { fontSize = 14, fontStyle = FontStyle.Normal };
+    }
+
+    void CreateSkillHud()
+    {
+        if (eyeIcon == null) CreateIcon();
+        maskTexture = new Texture2D(96, 96, TextureFormat.RGBA32, false);
+        maskTexture.filterMode = FilterMode.Bilinear;
+        for (int y = 0; y < 96; y++)
+        for (int x = 0; x < 96; x++)
+        {
+            float dx = x + 0.5f - 48f, dy = y + 0.5f - 48f;
+            float radius = Mathf.Sqrt(dx * dx + dy * dy);
+            maskTexture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(46f - radius)));
+        }
+        maskTexture.Apply();
+        eyeSprite = Sprite.Create(eyeIcon, new Rect(0f, 0f, 96f, 96f), new Vector2(0.5f, 0.5f));
+        maskSprite = Sprite.Create(maskTexture, new Rect(0f, 0f, 96f, 96f), new Vector2(0.5f, 0.5f));
+        hudFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Arial" }, 20);
+
+        skillHud = new GameObject("Explorer fuse vision HUD", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+        Canvas canvas = skillHud.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 40;
+        CanvasScaler scaler = skillHud.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+
+        RectTransform slot = new GameObject("Q Fuse vision", typeof(RectTransform)).GetComponent<RectTransform>();
+        slot.SetParent(skillHud.transform, false);
+        slot.anchorMin = slot.anchorMax = Vector2.zero;
+        slot.pivot = Vector2.zero;
+        slot.anchoredPosition = new Vector2(30f, 52f);
+        slot.sizeDelta = new Vector2(82f, 82f);
+
+        skillIcon = CreateImage(slot, "Eye icon", eyeSprite, new Color(1f, 1f, 1f, 0.62f));
+        cooldownMask = CreateImage(slot, "Clockwise cooldown", maskSprite, new Color(0.08f, 0.08f, 0.08f, 0.78f));
+        cooldownMask.type = Image.Type.Filled;
+        cooldownMask.fillMethod = Image.FillMethod.Radial360;
+        cooldownMask.fillOrigin = (int)Image.Origin360.Top;
+        cooldownMask.fillClockwise = false;
+
+        Text key = CreateText(slot, "Q", 22);
+        key.rectTransform.anchorMin = key.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+        key.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        key.rectTransform.anchoredPosition = new Vector2(0f, -17f);
+        key.rectTransform.sizeDelta = new Vector2(82f, 28f);
+        key.fontStyle = FontStyle.Bold;
+        key.gameObject.AddComponent<Outline>().effectColor = Color.black;
+
+        cooldownText = CreateText(slot, "", 18);
+        cooldownText.rectTransform.anchorMin = Vector2.zero;
+        cooldownText.rectTransform.anchorMax = Vector2.one;
+        cooldownText.rectTransform.offsetMin = cooldownText.rectTransform.offsetMax = Vector2.zero;
+    }
+
+    Image CreateImage(RectTransform parent, string name, Sprite sprite, Color color)
+    {
+        Image result = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        result.transform.SetParent(parent, false);
+        result.rectTransform.anchorMin = Vector2.zero;
+        result.rectTransform.anchorMax = Vector2.one;
+        result.rectTransform.offsetMin = result.rectTransform.offsetMax = Vector2.zero;
+        result.sprite = sprite;
+        result.color = color;
+        result.raycastTarget = false;
+        return result;
+    }
+
+    Text CreateText(RectTransform parent, string value, int size)
+    {
+        Text result = new GameObject("Skill text", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        result.transform.SetParent(parent, false);
+        result.font = hudFont;
+        result.fontSize = size;
+        result.alignment = TextAnchor.MiddleCenter;
+        result.color = Color.white;
+        result.raycastTarget = false;
+        result.text = value;
+        return result;
+    }
+
+    void RefreshSkillHud(NetworkClient network)
+    {
+        float remaining = UnlockRemaining(network);
+        cooldownMask.fillAmount = used >= MaxUses ? 1f : Mathf.Clamp01(remaining / UnlockSeconds);
+        cooldownText.text = used >= MaxUses ? "0" : remaining > 0f ? Mathf.CeilToInt(remaining).ToString() : "";
+        skillIcon.color = used >= MaxUses ? new Color(0.65f, 0.65f, 0.65f, 0.45f) :
+            new Color(1f, 1f, 1f, 0.62f);
     }
 
     void OnGUI()
@@ -133,17 +235,9 @@ public class ExplorerFuseVision : MonoBehaviour
         NetworkClient network = NetworkClient.Instance;
         if (role == null || role.role != PlayerRole.Explorer || !role.IsLocalOwner ||
             network == null || !network.GameStarted) return;
-        if (eyeIcon == null) CreateIcon();
-        Rect icon = new Rect(30f, Screen.height - 134f, 82f, 82f);
-        Color previousColor = GUI.color;
-        GUI.color = new Color(1f, 1f, 1f, 0.62f);
-        GUI.DrawTexture(icon, eyeIcon);
-        GUI.color = previousColor;
-        GUI.Label(new Rect(30f, Screen.height - 52f, 82f, 28f), "Q", labelStyle);
-        string status = used >= MaxUses ? "0 / 1" :
-            UnlockRemaining(network) > 0f ? Mathf.CeilToInt(UnlockRemaining(network)) + "초" :
-            (MaxUses - used) + " / 1";
-        GUI.Label(new Rect(34f, Screen.height - 111f, 74f, 28f), status, smallStyle);
+        if (labelStyle == null)
+            labelStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter,
+                fontSize = 20, fontStyle = FontStyle.Bold, normal = { textColor = Color.white } };
         if (Time.unscaledTime < feedbackUntil)
             GUI.Label(new Rect(120f, Screen.height - 82f, 360f, 28f), feedback, labelStyle);
 
@@ -168,6 +262,11 @@ public class ExplorerFuseVision : MonoBehaviour
 
     void OnDestroy()
     {
+        if (skillHud != null) Destroy(skillHud);
+        if (eyeSprite != null) Destroy(eyeSprite);
+        if (maskSprite != null) Destroy(maskSprite);
+        if (maskTexture != null) Destroy(maskTexture);
+        if (hudFont != null) Destroy(hudFont);
         if (eyeIcon != null) Destroy(eyeIcon);
         if (fuseSilhouette != null) Destroy(fuseSilhouette);
     }
