@@ -17,6 +17,8 @@ public class ObjectiveHUD : MonoBehaviour
     Text bluePad;
     Text orangePad;
     Text teammateStatus;
+    RectTransform teamPanel;
+    Text[] teamRows = new Text[4];
     Text roleHint;
     GUIStyle timerStyle;
     Font font;
@@ -59,6 +61,15 @@ public class ObjectiveHUD : MonoBehaviour
         clueMarks = Marks(panel, "Clue", 248, 3);
         teammateStatus = Label(panel, "", 20, 273, 310, 70, 14, Color.white);
         roleHint = Label(panel, "", 20, 345, 310, 36, 14, muted);
+        teamPanel = Rect(root.transform, "Teammate status panel", 20, 238, 206, 154);
+        teamPanel.anchorMin = teamPanel.anchorMax = teamPanel.pivot = new Vector2(0, 1);
+        teamPanel.anchoredPosition = new Vector2(20, -238);
+        Image teamBackground = teamPanel.gameObject.AddComponent<Image>();
+        teamBackground.color = new Color(0.025f, 0.045f, 0.065f, 0.9f);
+        teamBackground.raycastTarget = false;
+        Label(teamPanel, "동료 상태", 10, 8, 186, 22, 15, accent);
+        for (int i = 0; i < teamRows.Length; i++)
+            teamRows[i] = Label(teamPanel, "", 10, 31 + i * 39, 186, 38, 13, Color.white);
         canvas.enabled = false;
         Debug.Log("[ObjectiveHUD] Created mission panel; timer renders independently.");
     }
@@ -79,6 +90,7 @@ public class ObjectiveHUD : MonoBehaviour
         }
         if (inventoryUI == null) inventoryUI = FindFirstObjectByType<InventoryUI>();
         RefreshInventoryVisibility(inventoryUI != null && inventoryUI.IsOpen);
+        UpdateTeamPanel(network);
 
         int count = Mathf.Clamp(manager.clueCount, 0, manager.needClueCount);
         PowerRestoration restoration = PowerRestoration.Instance;
@@ -193,6 +205,40 @@ public class ObjectiveHUD : MonoBehaviour
                 break;
             case PlayerRole.Runner: roleHint.text = "러너 · 빠른 이동과 높은 지구력"; break;
         }
+    }
+
+    void UpdateTeamPanel(NetworkClient network)
+    {
+        teamPanel.gameObject.SetActive(!network.offlineMode);
+        if (network.offlineMode) return;
+        int row = 0;
+        for (int id = 1; id <= network.PlayerCount && row < teamRows.Length; id++)
+        {
+            if (id == network.playerId) continue;
+            GameObject teammate = network.GetPlayerObject(id);
+            PlayerController controller = teammate != null ? teammate.GetComponent<PlayerController>() : null;
+            Text label = teamRows[row++];
+            if (teammate == null || !teammate.activeInHierarchy || controller == null)
+            {
+                label.text = "동료 " + id + " · 연결 대기";
+                label.color = muted;
+                continue;
+            }
+            float distance = network.localPlayerTransform != null
+                ? Vector3.Distance(network.localPlayerTransform.position, teammate.transform.position)
+                : float.PositiveInfinity;
+            string range = distance < 10f ? "10m 이내" : distance < 25f ? "25m 이내" :
+                distance < 50f ? "50m 이내" : "50m 밖";
+            bool knownStamina = network.TryGetTeammateStamina(id, out float stamina);
+            string staminaText = knownStamina
+                ? Mathf.RoundToInt(stamina) + "/" + Mathf.RoundToInt(controller.maxStamina)
+                : "확인 중";
+            label.text = "동료 " + id + " · " + range +
+                (controller.IsDeadState ? " · 쓰러짐" : "") + "\nHP " +
+                controller.CurrentHp + "/" + controller.maxHealth + "   ST " + staminaText;
+            label.color = controller.IsDeadState ? new Color(1f, 0.48f, 0.43f) : Color.white;
+        }
+        for (; row < teamRows.Length; row++) teamRows[row].text = "";
     }
 
     Image[] Marks(Transform parent, string name, float y, int count = 3)

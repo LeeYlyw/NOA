@@ -89,6 +89,13 @@ public class NetworkClient : MonoBehaviour
     private readonly bool[] targetRemoteCrouching = new bool[5];
     private readonly bool[] targetRemoteGrounded = new bool[5];
     private readonly int[] targetRemoteJumpSequences = new int[5];
+    private readonly float[] remoteStamina = new float[5];
+    private readonly bool[] hasRemoteStamina = new bool[5];
+    public bool TryGetTeammateStamina(int id, out float stamina)
+    {
+        stamina = id >= 1 && id < remoteStamina.Length ? remoteStamina[id] : 0f;
+        return id >= 1 && id < hasRemoteStamina.Length && hasRemoteStamina[id];
+    }
 
     void Awake()
     {
@@ -364,9 +371,11 @@ public class NetworkClient : MonoBehaviour
 
         string message = string.Format(
             CultureInfo.InvariantCulture,
-            "MOVE|{0}|{1:F2}|{2:F2}|{3:F2}|{4:F2}|{5:F2}|{6}|{7}|{8}|{9}\n",
+            "MOVE|{0}|{1:F2}|{2:F2}|{3:F2}|{4:F2}|{5:F2}|{6}|{7}|{8}|{9}|{10:F1}\n",
             playerId, pos.x, pos.y, pos.z, rotY, animSpeed,
-            isRunning ? 1 : 0, isCrouching ? 1 : 0, isGrounded ? 1 : 0, jumpSequence
+            isRunning ? 1 : 0, isCrouching ? 1 : 0, isGrounded ? 1 : 0, jumpSequence,
+            localPlayerController != null ? Mathf.Clamp(localPlayerController.currentStamina, 0f,
+                localPlayerController.maxStamina) : 0f
         );
         SendMessageToServer(message, "플레이어 위치 전송 실패");
     }
@@ -1030,6 +1039,13 @@ public class NetworkClient : MonoBehaviour
             targetRemoteGrounded[receivedPlayerId] = parts[9] == "1";
             if (!int.TryParse(parts[10], out targetRemoteJumpSequences[receivedPlayerId]) ||
                 targetRemoteJumpSequences[receivedPlayerId] < 0) return;
+            if (parts.Length >= 12 && float.TryParse(parts[11], NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out float stamina) &&
+                !float.IsNaN(stamina) && !float.IsInfinity(stamina))
+            {
+                remoteStamina[receivedPlayerId] = Mathf.Clamp(stamina, 0f, 150f);
+                hasRemoteStamina[receivedPlayerId] = true;
+            }
             hasRemoteStates[receivedPlayerId] = true;
         }
     }

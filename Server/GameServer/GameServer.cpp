@@ -937,7 +937,7 @@ void BroadcastMonsterState(SOCKET clientSocket1, SOCKET clientSocket2, const Mon
 
 bool ProcessMovePacket(const std::vector<std::string>& parts, int senderPlayerId, PlayerState players[])
 {
-    if (parts.size() != 11)
+    if (parts.size() != 11 && parts.size() != 12)
         return false;
 
     int playerId = 0;
@@ -957,13 +957,16 @@ bool ProcessMovePacket(const std::vector<std::string>& parts, int senderPlayerId
     int crouching = 0;
     int grounded = 0;
     int jumpSequence = 0;
+    float stamina = 0.0f;
     if (!TryParseFloat(parts[2], position.x) || !TryParseFloat(parts[3], position.y) ||
         !TryParseFloat(parts[4], position.z) || !TryParseFloat(parts[5], rotY) ||
         !TryParseFloat(parts[6], speed) || !TryParseInt(parts[7], running) ||
         !TryParseInt(parts[8], crouching) || !TryParseInt(parts[9], grounded) ||
         !TryParseInt(parts[10], jumpSequence) || speed < 0.0f ||
         (running != 0 && running != 1) || (crouching != 0 && crouching != 1) ||
-        (grounded != 0 && grounded != 1) || jumpSequence < 0)
+        (grounded != 0 && grounded != 1) || jumpSequence < 0 ||
+        (parts.size() == 12 && (!TryParseFloat(parts[11], stamina) ||
+            !std::isfinite(stamina) || stamina < 0.0f || stamina > 150.0f)))
         return false;
 
     double now = GetTimeSeconds();
