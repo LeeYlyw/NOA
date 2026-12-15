@@ -40,6 +40,8 @@ public class MouseLook : MonoBehaviour
         }
         spectatePlayerId = 0;
         SetHiddenSpectateTarget(null);
+        if (GamePresentation.Instance != null)
+            GamePresentation.Instance.SetSpectatorMode(false);
         if (Cursor.lockState != CursorLockMode.Locked) return;
 
         // Mouse axes already report movement for this frame. Multiplying by the
@@ -92,8 +94,11 @@ public class MouseLook : MonoBehaviour
                         targetView.transform.rotation);
                     PlayerController targetController = target.GetComponent<PlayerController>();
                     if (GamePresentation.Instance != null)
+                    {
                         GamePresentation.Instance.SetDeathBlackout(
                             targetController == null || targetController.IsFullyDeadState);
+                        GamePresentation.Instance.SetSpectatorMode(true);
+                    }
                     return;
                 }
             }
@@ -101,7 +106,10 @@ public class MouseLook : MonoBehaviour
             transform.localPosition = restingLocalPosition + Vector3.down * crouchOffset;
             transform.localRotation = Quaternion.Euler(xRotation, 0f, 0f);
             if (GamePresentation.Instance != null)
+            {
                 GamePresentation.Instance.SetDeathBlackout(true);
+                GamePresentation.Instance.SetSpectatorMode(false);
+            }
             return;
         }
 
@@ -151,5 +159,11 @@ public class MouseLook : MonoBehaviour
         }
     }
 
-    void OnDisable() => SetHiddenSpectateTarget(null);
+    void OnDisable()
+    {
+        SetHiddenSpectateTarget(null);
+        if (playerController != null && playerController.isLocalPlayer &&
+            GamePresentation.Instance != null)
+            GamePresentation.Instance.SetSpectatorMode(false);
+    }
 }

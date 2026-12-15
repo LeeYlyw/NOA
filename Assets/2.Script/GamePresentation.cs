@@ -14,6 +14,8 @@ public class GamePresentation : MonoBehaviour
     bool downedActive;
     CanvasGroup deathGroup;
     bool deathBlackoutActive;
+    CanvasGroup spectatorGroup;
+    bool spectatingOtherPlayer;
     float damageUntil;
     Texture2D damageVignette;
     RawImage damageImage;
@@ -91,6 +93,43 @@ public class GamePresentation : MonoBehaviour
         CreateDamageVignette(damageUi.transform);
         CreateDownedVignette();
         CreateDeathBlackout();
+        CreateSpectatorLabel();
+    }
+
+    void CreateSpectatorLabel()
+    {
+        var ui = new GameObject("Spectator label", typeof(Canvas), typeof(CanvasScaler), typeof(CanvasGroup));
+        ui.transform.SetParent(transform, false);
+        ui.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+        ui.GetComponent<Canvas>().sortingOrder = 96;
+        CanvasScaler scaler = ui.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.matchWidthOrHeight = 0.5f;
+        spectatorGroup = ui.GetComponent<CanvasGroup>();
+        spectatorGroup.alpha = 0f;
+        spectatorGroup.interactable = false;
+        spectatorGroup.blocksRaycasts = false;
+
+        var label = new GameObject("Spectator mode", typeof(RectTransform), typeof(Text))
+            .GetComponent<Text>();
+        label.transform.SetParent(ui.transform, false);
+        RectTransform rect = label.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+        rect.pivot = new Vector2(0.5f, 0f);
+        rect.anchoredPosition = new Vector2(0f, 36f);
+        rect.sizeDelta = new Vector2(180f, 22f);
+        label.font = font;
+        label.fontSize = 14;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.color = new Color(1f, 1f, 1f, 0.72f);
+        label.text = "관전 모드";
+        label.raycastTarget = false;
+    }
+
+    public void SetSpectatorMode(bool active)
+    {
+        spectatingOtherPlayer = active;
     }
 
     void CreateDeathBlackout()
@@ -305,6 +344,7 @@ public class GamePresentation : MonoBehaviour
         float deathTarget = deathBlackoutActive && !ended ? 1f : 0f;
         deathGroup.alpha = Mathf.MoveTowards(deathGroup.alpha, deathTarget,
             Time.unscaledDeltaTime * (deathTarget > deathGroup.alpha ? 0.38f : 1.5f));
+        spectatorGroup.alpha = spectatingOtherPlayer && !ended ? 1f : 0f;
         float remainingDamage = Mathf.Clamp01((damageUntil - Time.unscaledTime) / DamageFadeSeconds);
         if (damageGroup.alpha > 0f)
         {
