@@ -61,9 +61,9 @@ public class ObjectiveHUD : MonoBehaviour
         clueMarks = Marks(panel, "Clue", 248, 3);
         teammateStatus = Label(panel, "", 20, 273, 310, 70, 14, Color.white);
         roleHint = Label(panel, "", 20, 345, 310, 36, 14, muted);
-        teamPanel = Rect(root.transform, "Teammate status panel", 20, 238, 206, 154);
+        teamPanel = Rect(root.transform, "Teammate status panel", 20, 158, 206, 154);
         teamPanel.anchorMin = teamPanel.anchorMax = teamPanel.pivot = new Vector2(0, 1);
-        teamPanel.anchoredPosition = new Vector2(20, -238);
+        teamPanel.anchoredPosition = new Vector2(20, -158);
         Image teamBackground = teamPanel.gameObject.AddComponent<Image>();
         teamBackground.color = new Color(0.025f, 0.045f, 0.065f, 0.9f);
         teamBackground.raycastTarget = false;

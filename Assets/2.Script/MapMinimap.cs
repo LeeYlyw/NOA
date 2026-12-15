@@ -135,8 +135,8 @@ public class MapMinimap : MonoBehaviour
         RectTransform panel = new GameObject("Minimap panel", typeof(RectTransform), typeof(Image))
             .GetComponent<RectTransform>();
         panel.SetParent(root.transform, false);
-        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0, 1);
-        panel.anchoredPosition = new Vector2(20, -20);
+        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1, 0);
+        panel.anchoredPosition = new Vector2(-20, 20);
         panel.sizeDelta = new Vector2(PanelSize, PanelSize);
         Image background = panel.GetComponent<Image>();
         background.color = new Color(0.025f, 0.045f, 0.065f, 0.94f);
