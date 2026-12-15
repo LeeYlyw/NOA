@@ -109,7 +109,8 @@ public class PlayerController : MonoBehaviour
 
     void Update()
     {
-        if (isDowned && Time.unscaledTime >= downedEndsAt)
+        if (isDowned && (NetworkClient.Instance == null || NetworkClient.Instance.offlineMode) &&
+            Time.unscaledTime >= downedEndsAt)
             CompleteDeath();
 
         if (isDowned && animator != null &&
@@ -408,7 +409,7 @@ public class PlayerController : MonoBehaviour
         if (isDead && !isDowned) return;
         if (isDowned)
         {
-            downedEndsAt = Mathf.Min(downedEndsAt, Time.unscaledTime + Mathf.Max(0f, seconds));
+            downedEndsAt = Mathf.Max(downedEndsAt, Time.unscaledTime + Mathf.Max(0f, seconds));
             return;
         }
         isDead = true;

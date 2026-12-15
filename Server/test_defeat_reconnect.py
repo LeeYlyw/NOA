@@ -31,7 +31,7 @@ def start_match():
 
 def main():
     source = pathlib.Path(__file__).parent / "GameServer"
-    msbuild = pathlib.Path(r"C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe")
+    msbuild = pathlib.Path(r"C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe")
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 7777))
     with tempfile.TemporaryDirectory(dir=pathlib.Path(__file__).parent) as temp:
@@ -43,7 +43,7 @@ def main():
         original = "static constexpr double MatchDurationSeconds = 10.0 * 60.0;"
         assert code.count(original) == 1
         (directory / "GameServer.cpp").write_text(code.replace(original, "static constexpr double MatchDurationSeconds = 8.0;"), encoding="utf-8")
-        subprocess.run([str(msbuild), str(directory / "GameServer.vcxproj"), "/p:Configuration=Release", "/p:Platform=x64", "/p:PlatformToolset=v145", "/v:minimal"], check=True)
+        subprocess.run([str(msbuild), str(directory / "GameServer.vcxproj"), "/p:Configuration=Release", "/p:Platform=x64", "/p:PlatformToolset=v143", "/v:minimal"], check=True)
         with tempfile.TemporaryFile() as log:
             server = subprocess.Popen([str(directory / "x64/Release/GameServer.exe")], stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
             try:
@@ -59,7 +59,11 @@ def main():
                         pump(0.05)
                         group[target - 1].send(f"C_MIMIC_HIT|{target}|{shot_id}")
                         group[0].wait(f"S_PLAYER_HP|{target}|{max(0, 100 - shot * 30)}")
-                group[0].wait("S_GAME_OVER|ALL_DOWN")
+                    group[0].wait(f"S_PLAYER_DOWNED|{target}|60")
+                    if target == 2:
+                        pump(0.2)
+                        assert not any(packet == "S_GAME_OVER|ALL_DOWN" for packet in group[0].messages)
+                group[0].wait("S_GAME_OVER|ALL_DOWN", timeout=1)
                 group[1].close()
                 pump(9)
                 recovered = resume(tokens[1])
