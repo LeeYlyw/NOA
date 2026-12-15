@@ -113,7 +113,7 @@ public class PlayerController : MonoBehaviour
             Time.unscaledTime >= downedEndsAt)
             CompleteDeath();
 
-        if (isDowned && animator != null &&
+        if (isDowned && animator != null && animator.GetFloat("Speed") > 0.1f &&
             animator.GetCurrentAnimatorStateInfo(0).IsName("Low Crawl") &&
             animator.GetCurrentAnimatorStateInfo(0).normalizedTime >= 1f)
             animator.Play("Low Crawl", 0, 0f);
@@ -150,6 +150,13 @@ public class PlayerController : MonoBehaviour
 
         // 수평 이동과 수직 이동을 계산한 뒤, 항상 마지막에 최종 Move()를 처리합니다.
         HandleJumpAndGravity();
+    }
+
+    void LateUpdate()
+    {
+        if (!isDowned || animator == null ||
+            !animator.GetCurrentAnimatorStateInfo(0).IsName("Low Crawl")) return;
+        animator.speed = animator.GetFloat("Speed") > 0.1f ? 1f : 0f;
     }
 
     void UpdateUI()
@@ -426,6 +433,7 @@ public class PlayerController : MonoBehaviour
 
         if (animator != null)
         {
+            animator.speed = 1f;
             animator.SetFloat("Speed", 0f);
             animator.SetBool("IsRunning", false);
             animator.SetBool("isCrouching", false);
@@ -446,6 +454,7 @@ public class PlayerController : MonoBehaviour
         CurrentAnimSpeed = 0f;
         if (animator != null)
         {
+            animator.speed = 1f;
             animator.SetBool("isDowned", false);
             animator.SetBool("isDead", true);
             animator.SetFloat("Speed", 0f);
@@ -484,6 +493,7 @@ public class PlayerController : MonoBehaviour
 
         if (animator != null)
         {
+            animator.speed = 1f;
             animator.SetBool("isDead", false);
             animator.SetBool("isDowned", false);
             animator.Play("Idle", 0, 0f);
