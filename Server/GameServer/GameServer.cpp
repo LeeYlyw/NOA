@@ -771,6 +771,54 @@ Vec3 PickReachablePoint(const MonsterState& monster, const Vec3& center, float r
     return monster.position;
 }
 
+Vec3 PickMissionPatrolPoint(const MonsterState& monster)
+{
+    static std::mt19937 random(std::random_device{}());
+    int origin = navigation.ClosestCell(monster.position);
+    if (origin < 0) return monster.position;
+    std::vector<Vec3> candidates;
+    for (int id = 240; id <= 245; ++id)
+    {
+        if (id < 243 && fuseOwner[id - 240] != 0) continue;
+        if (id >= 243 && breakerRepaired[id - 243]) continue;
+        auto spawn = trustedItemSpawns.find(id);
+        if (spawn == trustedItemSpawns.end()) continue;
+        int destination = navigation.ClosestCell(spawn->second.position);
+        if (destination < 0 || Distance2D(monster.position, spawn->second.position) < 15.0f ||
+            navigation.FindPath(origin, destination).empty()) continue;
+        candidates.push_back(navigation.Center(destination));
+    }
+    if (candidates.empty()) return monster.position;
+    std::uniform_int_distribution<size_t> choice(0, candidates.size() - 1);
+    Vec3 point = candidates[choice(random)];
+    point.y = monster.position.y;
+    return point;
+}
+
+Vec3 PickSearchPoint(const MonsterState& monster, const Vec3& center)
+{
+    static std::mt19937 random(std::random_device{}());
+    int origin = navigation.ClosestCell(monster.position);
+    int around = navigation.ClosestCell(center);
+    if (origin < 0 || around < 0) return monster.position;
+    int cellRadius = std::max(1, static_cast<int>(std::ceil(9.0f / navigation.step)));
+    std::uniform_int_distribution<int> offset(-cellRadius, cellRadius);
+    for (int attempt = 0; attempt < 40; ++attempt)
+    {
+        int dx = offset(random), dz = offset(random);
+        if (dx * dx + dz * dz > cellRadius * cellRadius) continue;
+        int index = navigation.Index(around % navigation.width + dx,
+                                     around / navigation.width + dz);
+        if (index < 0 || navigation.edges[index] == 0) continue;
+        Vec3 point = navigation.Center(index);
+        if (Distance2D(point, monster.position) < 4.0f ||
+            navigation.FindPath(origin, index).empty()) continue;
+        point.y = monster.position.y;
+        return point;
+    }
+    return PickReachablePoint(monster, center, 9.0f);
+}
+
 void UpdatePatrol(MonsterState& monster, float deltaTime, double now)
 {
     monster.state = MonsterAIState::Idle;
@@ -783,7 +831,11 @@ void UpdatePatrol(MonsterState& monster, float deltaTime, double now)
         return;
     }
     if (Distance2D(monster.position, monster.targetPosition) < 0.3f || monster.pathGoal < 0)
-        monster.targetPosition = PickReachablePoint(monster, monster.position, monster.patrolRadius);
+    {
+        monster.targetPosition = PickMissionPatrolPoint(monster);
+        if (Distance2D(monster.position, monster.targetPosition) < 0.3f)
+            monster.targetPosition = PickReachablePoint(monster, monster.position, monster.patrolRadius);
+    }
     bool arrived = MoveToward(monster, monster.targetPosition, deltaTime);
     if (arrived || monster.path.empty())
     {
@@ -822,7 +874,7 @@ void UpdateSearch(MonsterState& monster, float deltaTime, double now)
     }
     Vec3 center = monster.type == MonsterType::Vision
         ? monster.lastKnownPosition : monster.lastHeardPosition;
-    monster.targetPosition = PickReachablePoint(monster, center, 3.0f);
+    monster.targetPosition = PickSearchPoint(monster, center);
     monster.pathGoal = -1;
     ++monster.searchVisits;
 }
@@ -957,7 +1009,7 @@ void BroadcastMonsterState(SOCKET clientSocket1, SOCKET clientSocket2, const Mon
 
 bool ProcessMovePacket(const std::vector<std::string>& parts, int senderPlayerId, PlayerState players[])
 {
-    if (parts.size() != 11)
+    if (parts.size() != 11 && parts.size() != 12)
         return false;
 
     int playerId = 0;
@@ -977,13 +1029,16 @@ bool ProcessMovePacket(const std::vector<std::string>& parts, int senderPlayerId
     int crouching = 0;
     int grounded = 0;
     int jumpSequence = 0;
+    float stamina = 0.0f;
     if (!TryParseFloat(parts[2], position.x) || !TryParseFloat(parts[3], position.y) ||
         !TryParseFloat(parts[4], position.z) || !TryParseFloat(parts[5], rotY) ||
         !TryParseFloat(parts[6], speed) || !TryParseInt(parts[7], running) ||
         !TryParseInt(parts[8], crouching) || !TryParseInt(parts[9], grounded) ||
         !TryParseInt(parts[10], jumpSequence) || speed < 0.0f ||
         (running != 0 && running != 1) || (crouching != 0 && crouching != 1) ||
-        (grounded != 0 && grounded != 1) || jumpSequence < 0)
+        (grounded != 0 && grounded != 1) || jumpSequence < 0 ||
+        (parts.size() == 12 && (!TryParseFloat(parts[11], stamina) ||
+            !std::isfinite(stamina) || stamina < 0.0f || stamina > 150.0f)))
         return false;
 
     double now = GetTimeSeconds();
@@ -1036,7 +1091,8 @@ void ProcessNoisePacket(const std::vector<std::string>& parts, int senderPlayerI
     {
         MonsterState& monster = monsters[i];
 
-        if (monster.type != MonsterType::Sound)
+        // Loud mission actions can also draw a vision monster around a corner.
+        if (monster.type != MonsterType::Sound && noiseAmount < 9.0f)
             continue;
         if (FindVisiblePlayer(monster, players) != nullptr)
             continue;
@@ -1044,7 +1100,8 @@ void ProcessNoisePacket(const std::vector<std::string>& parts, int senderPlayerI
         float distance = Distance2D(monster.position, noisePosition);
 
         // noiseAmount가 클수록 더 먼 소리도 들을 수 있게 처리한다.
-        if (distance <= noiseAmount * 2.0f)
+        float hearingDistance = noiseAmount * (monster.type == MonsterType::Sound ? 2.0f : 1.1f);
+        if (distance <= hearingDistance)
         {
             monster.state = MonsterAIState::Investigate;
             monster.targetPlayerId = playerId;
@@ -1062,6 +1119,14 @@ void ProcessNoisePacket(const std::vector<std::string>& parts, int senderPlayerI
                 << std::endl;
         }
     }
+}
+
+void ProcessMissionNoise(int playerId, float amount, PlayerState players[], MonsterState monsters[])
+{
+    const Vec3& position = players[playerId].position;
+    ProcessNoisePacket({"C_NOISE", std::to_string(playerId),
+        std::to_string(position.x), std::to_string(position.y), std::to_string(position.z),
+        std::to_string(amount)}, playerId, players, monsters);
 }
 
 void ProcessItemPickupPacket(
@@ -1762,10 +1827,7 @@ void ProcessClientPacket(
             elapsed / RepairDuration >= repair.target &&
             elapsed / RepairDuration <= repair.target + RepairWindow;
         repair.progress = success ? repair.progress + 1 : std::max(0, repair.progress - 1);
-        if (!success)
-            ProcessNoisePacket({"C_NOISE", std::to_string(senderPlayerId),
-                std::to_string(position.x), std::to_string(player.position.y), std::to_string(position.z), "10"},
-                senderPlayerId, players, monsters);
+        ProcessMissionNoise(senderPlayerId, success ? 8.0f : 10.0f, players, monsters);
         if (repair.progress < 3) { SendRepairChallenge(senderPlayerId, success ? "OK" : "MISS"); return; }
         breakerRepaired[repair.objectId - 243] = true;
         fuseOwner[fuse] = -1;
@@ -1791,6 +1853,7 @@ void ProcessClientPacket(
             int index = objectId - 240;
             if (fuseOwner[index] != 0) return;
             fuseOwner[index] = playerId;
+            ProcessMissionNoise(playerId, 8.0f, players, monsters);
         }
         else
         {
@@ -1807,6 +1870,7 @@ void ProcessClientPacket(
                     return;
                 }
             repairs[playerId].objectId = objectId;
+            ProcessMissionNoise(playerId, 9.0f, players, monsters);
             SendRepairChallenge(playerId, "START");
             return;
         }
@@ -1847,6 +1911,8 @@ void ProcessClientPacket(
                 "S_DOOR_STATE|" + std::to_string(door.id) + "|" +
                 std::to_string(wantOpen ? 1 : 0) + "|" +
                 std::to_string(door.direction) + "|2");
+            if (wantOpen && players[playerId].isRunning)
+                ProcessMissionNoise(playerId, 9.0f, players, monsters);
             return;
         }
         return;
@@ -2321,7 +2387,7 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[0].chaseSpeed = 3.8f;
     monsters[0].searchSpeed = 2.3f;
     monsters[0].patrolRadius = 14.0f;
-    monsters[0].searchDuration = 7.0;
+    monsters[0].searchDuration = 12.0;
     monsters[0].loseSightDelay = 5.0;
     monsters[0].sightRange = 10.0f;
     monsters[0].sightAngle = 220.0f;
@@ -2343,7 +2409,7 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[1].chaseSpeed = 3.5f;
     monsters[1].searchSpeed = 2.0f;
     monsters[1].patrolRadius = 12.0f;
-    monsters[1].searchDuration = 6.0;
+    monsters[1].searchDuration = 10.0;
     monsters[1].loseSightDelay = 3.0;
     monsters[1].sightRange = 8.0f;
     monsters[1].sightAngle = 90.0f;
