@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public class MouseLook : MonoBehaviour
 {
@@ -6,12 +7,17 @@ public class MouseLook : MonoBehaviour
     public Transform playerBody;
     [SerializeField, Min(0f)] private float crouchCameraDrop = 0.5f;
     [SerializeField, Min(0f)] private float crouchCameraSpeed = 3.5f;
+    [SerializeField, Min(0.1f)] private float crawlCameraHeight = 0.6f;
 
     float xRotation = 0f;
     float crouchOffset;
     PlayerController playerController;
     private Camera viewCamera;
     private Vector3 restingLocalPosition;
+    private int spectatePlayerId;
+    private GameObject hiddenSpectateTarget;
+    private SkinnedMeshRenderer[] hiddenBodyRenderers;
+    private ShadowCastingMode[] previousBodyModes;
     private readonly RaycastHit[] cameraHits = new RaycastHit[32];
 
     void Start()
@@ -26,9 +32,17 @@ public class MouseLook : MonoBehaviour
 
     void Update()
     {
-        if (playerBody == null || (playerController != null && !playerController.isLocalPlayer) ||
-            Cursor.lockState != CursorLockMode.Locked)
+        if (playerBody == null || playerController == null || !playerController.isLocalPlayer) return;
+        if (playerController.IsFullyDeadState)
+        {
+            HandleSpectatorInput();
             return;
+        }
+        spectatePlayerId = 0;
+        SetHiddenSpectateTarget(null);
+        if (GamePresentation.Instance != null)
+            GamePresentation.Instance.SetSpectatorMode(false);
+        if (Cursor.lockState != CursorLockMode.Locked) return;
 
         // Mouse axes already report movement for this frame. Multiplying by the
         // frame time makes a pickup hitch turn the camera farther than intended.
@@ -43,12 +57,65 @@ public class MouseLook : MonoBehaviour
         playerBody.Rotate(Vector3.up * mouseX);
     }
 
+    void HandleSpectatorInput()
+    {
+        NetworkClient network = NetworkClient.Instance;
+        if (network == null) return;
+        for (int id = 1; id <= 4; id++)
+        {
+            KeyCode number = (KeyCode)((int)KeyCode.Alpha1 + id - 1);
+            KeyCode keypad = (KeyCode)((int)KeyCode.Keypad1 + id - 1);
+            if (!Input.GetKeyDown(number) && !Input.GetKeyDown(keypad)) continue;
+            if (id > network.PlayerCount) continue;
+            GameObject target = network.GetPlayerObject(id);
+            if (target == null || !target.activeInHierarchy ||
+                target.GetComponentInChildren<Camera>(true) == null) continue;
+            spectatePlayerId = id;
+        }
+    }
+
     void LateUpdate()
     {
         if (playerBody == null || transform.parent == null || viewCamera == null ||
             playerController == null || !playerController.isLocalPlayer) return;
 
-        float targetOffset = playerController.IsCrouchingState ? crouchCameraDrop : 0f;
+        if (playerController.IsFullyDeadState)
+        {
+            NetworkClient network = NetworkClient.Instance;
+            GameObject target = network != null && spectatePlayerId > 0
+                ? network.GetPlayerObject(spectatePlayerId) : null;
+            if (target != null && target.activeInHierarchy && target.transform != playerBody)
+            {
+                Camera targetView = target.GetComponentInChildren<Camera>(true);
+                if (targetView != null)
+                {
+                    SetHiddenSpectateTarget(target);
+                    transform.SetPositionAndRotation(targetView.transform.position,
+                        targetView.transform.rotation);
+                    PlayerController targetController = target.GetComponent<PlayerController>();
+                    if (GamePresentation.Instance != null)
+                    {
+                        GamePresentation.Instance.SetDeathBlackout(
+                            targetController == null || targetController.IsFullyDeadState);
+                        GamePresentation.Instance.SetSpectatorMode(true);
+                    }
+                    return;
+                }
+            }
+            SetHiddenSpectateTarget(null);
+            transform.localPosition = restingLocalPosition + Vector3.down * crouchOffset;
+            transform.localRotation = Quaternion.Euler(xRotation, 0f, 0f);
+            if (GamePresentation.Instance != null)
+            {
+                GamePresentation.Instance.SetDeathBlackout(true);
+                GamePresentation.Instance.SetSpectatorMode(false);
+            }
+            return;
+        }
+
+        float targetOffset = playerController.IsDeadState
+            ? Mathf.Max(0f, restingLocalPosition.y - crawlCameraHeight)
+            : playerController.IsCrouchingState ? crouchCameraDrop : 0f;
         crouchOffset = Mathf.MoveTowards(crouchOffset, targetOffset, crouchCameraSpeed * Time.deltaTime);
         Vector3 desiredLocalPosition = restingLocalPosition + Vector3.down * crouchOffset;
         Vector3 desired = transform.parent.TransformPoint(desiredLocalPosition);
@@ -71,5 +138,32 @@ public class MouseLook : MonoBehaviour
         }
         if (count == cameraHits.Length) clearDistance = 0f;
         transform.position = anchor + offset / distance * clearDistance;
+    }
+
+    void SetHiddenSpectateTarget(GameObject target)
+    {
+        if (hiddenSpectateTarget == target) return;
+        if (hiddenBodyRenderers != null)
+            for (int i = 0; i < hiddenBodyRenderers.Length; i++)
+                if (hiddenBodyRenderers[i] != null)
+                    hiddenBodyRenderers[i].shadowCastingMode = previousBodyModes[i];
+        hiddenSpectateTarget = target;
+        hiddenBodyRenderers = target != null
+            ? target.GetComponentsInChildren<SkinnedMeshRenderer>(true) : null;
+        if (hiddenBodyRenderers == null) return;
+        previousBodyModes = new ShadowCastingMode[hiddenBodyRenderers.Length];
+        for (int i = 0; i < hiddenBodyRenderers.Length; i++)
+        {
+            previousBodyModes[i] = hiddenBodyRenderers[i].shadowCastingMode;
+            hiddenBodyRenderers[i].shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+        }
+    }
+
+    void OnDisable()
+    {
+        SetHiddenSpectateTarget(null);
+        if (playerController != null && playerController.isLocalPlayer &&
+            GamePresentation.Instance != null)
+            GamePresentation.Instance.SetSpectatorMode(false);
     }
 }

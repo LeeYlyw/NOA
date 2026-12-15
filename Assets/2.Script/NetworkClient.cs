@@ -89,6 +89,7 @@ public class NetworkClient : MonoBehaviour
     private readonly bool[] targetRemoteCrouching = new bool[5];
     private readonly bool[] targetRemoteGrounded = new bool[5];
     private readonly int[] targetRemoteJumpSequences = new int[5];
+    private readonly float[] targetRemotePitches = new float[5];
     private readonly float[] remoteStamina = new float[5];
     private readonly bool[] hasRemoteStamina = new bool[5];
     public bool TryGetTeammateStamina(int id, out float stamina)
@@ -378,6 +379,16 @@ public class NetworkClient : MonoBehaviour
                 localPlayerController.maxStamina) : 0f
         );
         SendMessageToServer(message, "플레이어 위치 전송 실패");
+        if (localPlayerController != null && !localPlayerController.IsFullyDeadState)
+        {
+            Camera view = localPlayerTransform.GetComponentInChildren<Camera>(true);
+            if (view != null)
+            {
+                float pitch = Mathf.DeltaAngle(0f, view.transform.localEulerAngles.x);
+                SendMessageToServer(string.Format(CultureInfo.InvariantCulture,
+                    "C_VIEW_PITCH|{0}|{1:F2}\n", playerId, pitch), "시점 전송 실패");
+            }
+        }
     }
 
     public void SendNoise(Vector3 position, float noiseAmount)
@@ -923,6 +934,7 @@ public class NetworkClient : MonoBehaviour
                 if (CoopShapePuzzle.Instance != null) CoopShapePuzzle.Instance.SetSolved();
                 break;
             case "MOVE": ProcessMovePacket(parts); break;
+            case "S_VIEW_PITCH": ProcessViewPitchPacket(parts); break;
             case "S_MONSTER_STATE": ProcessMonsterStatePacket(parts); break;
             case "S_MIMIC_STATE": ProcessMimicStatePacket(parts); break;
             case "S_MIMIC_FIRE": ProcessMimicFirePacket(parts); break;
@@ -975,6 +987,8 @@ public class NetworkClient : MonoBehaviour
             case "S_DOOR_STATE": ProcessDoorStatePacket(parts); break;
             case "S_ITEM_PICKUP_DENIED": ProcessItemPickupDeniedPacket(parts); break;
             case "S_CLUE_COUNT": ProcessClueCountPacket(parts); break;
+            case "S_PLAYER_DOWNED": ProcessPlayerDownedPacket(parts); break;
+            case "S_PLAYER_DEAD": ProcessPlayerDeadPacket(parts); break;
             case "S_PLAYER_REVIVE": ProcessPlayerRevivePacket(parts); break;
             case "S_PLAYER_STEALTH": ProcessPlayerStealthPacket(parts); break;
             case "S_GAME_CLEAR":
@@ -982,7 +996,14 @@ public class NetworkClient : MonoBehaviour
                 break;
             case "S_GAME_OVER":
                 if (ClueManager.instance != null)
-                    ClueManager.instance.ShowDefeat(parts.Length > 1 ? parts[1] : "ALL_DOWN");
+                {
+                    string reason = parts.Length > 1 ? parts[1] : "ALL_DOWN";
+                    if (reason == "ALL_DOWN" && localPlayerController != null &&
+                        localPlayerController.IsFullyDeadState)
+                        StartCoroutine(ShowDefeatAfterBlackout(reason));
+                    else
+                        ClueManager.instance.ShowDefeat(reason);
+                }
                 break;
             case "S_RESTART":
                 ReturnToLobby();
@@ -1025,7 +1046,7 @@ public class NetworkClient : MonoBehaviour
 
     void RestorePlayer(string[] parts)
     {
-        if (parts.Length != 10 || !int.TryParse(parts[1], out int id)) return;
+        if (parts.Length < 10 || !int.TryParse(parts[1], out int id)) return;
         GameObject target = GetPlayerObject(id);
         if (target == null) return;
         float x = float.Parse(parts[2], CultureInfo.InvariantCulture);
@@ -1041,7 +1062,16 @@ public class NetworkClient : MonoBehaviour
         targetRemoteRotations[id] = target.transform.rotation;
         hasRemoteStates[id] = id != playerId;
         PlayerController controller = target.GetComponent<PlayerController>();
-        if (controller != null) controller.SetHp(int.Parse(parts[6]));
+        if (controller != null)
+        {
+            controller.SetHp(int.Parse(parts[6]));
+            if (parts.Length >= 11 && controller.IsDownedState)
+            {
+                float remaining = float.Parse(parts[10], CultureInfo.InvariantCulture);
+                if (remaining > 0f) controller.EnterDowned(remaining);
+                else controller.CompleteDeath();
+            }
+        }
         float stealthSeconds = float.Parse(parts[7], CultureInfo.InvariantCulture);
         PlayerStealth stealth = target.GetComponent<PlayerStealth>();
         if (stealth != null && stealthSeconds > 0f)
@@ -1087,6 +1117,22 @@ public class NetworkClient : MonoBehaviour
             }
             hasRemoteStates[receivedPlayerId] = true;
         }
+    }
+
+    void ProcessViewPitchPacket(string[] parts)
+    {
+        if (parts.Length != 3 || !int.TryParse(parts[1], out int id) ||
+            id < 1 || id > PlayerCount || id == playerId ||
+            !float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float pitch) ||
+            float.IsNaN(pitch) || float.IsInfinity(pitch)) return;
+        targetRemotePitches[id] = Mathf.Clamp(pitch, -80f, 80f);
+    }
+
+    System.Collections.IEnumerator ShowDefeatAfterBlackout(string reason)
+    {
+        yield return new WaitForSecondsRealtime(2.8f);
+        if (GameStarted && ClueManager.instance != null && !ClueManager.instance.IsEnding)
+            ClueManager.instance.ShowDefeat(reason);
     }
 
     void ProcessMonsterStatePacket(string[] parts)
@@ -1414,6 +1460,21 @@ public class NetworkClient : MonoBehaviour
         }
     }
 
+    void ProcessPlayerDownedPacket(string[] parts)
+    {
+        if (parts.Length < 3 || !int.TryParse(parts[1], out int id) ||
+            !float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float seconds)) return;
+        GameObject target = GetPlayerObject(id);
+        if (target != null) target.GetComponent<PlayerController>()?.EnterDowned(seconds);
+    }
+
+    void ProcessPlayerDeadPacket(string[] parts)
+    {
+        if (parts.Length < 2 || !int.TryParse(parts[1], out int id)) return;
+        GameObject target = GetPlayerObject(id);
+        if (target != null) target.GetComponent<PlayerController>()?.CompleteDeath();
+    }
+
     void ProcessPlayerRevivePacket(string[] parts)
     {
         if (parts.Length < 2) return;
@@ -1438,6 +1499,7 @@ public class NetworkClient : MonoBehaviour
             remotePlayer.SetState(targetRemotePositions[id], targetRemoteRotations[id]);
             remotePlayer.SetAnimationState(targetRemoteSpeeds[id], targetRemoteRunning[id],
                 targetRemoteCrouching[id], targetRemoteGrounded[id], targetRemoteJumpSequences[id]);
+            remotePlayer.SetLookPitch(targetRemotePitches[id]);
         }
     }
 

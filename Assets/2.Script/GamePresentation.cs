@@ -9,6 +9,13 @@ public class GamePresentation : MonoBehaviour
     readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
     CanvasGroup group;
     CanvasGroup damageGroup;
+    CanvasGroup downedGroup;
+    Texture2D downedVignette;
+    bool downedActive;
+    CanvasGroup deathGroup;
+    bool deathBlackoutActive;
+    CanvasGroup spectatorGroup;
+    bool spectatingOtherPlayer;
     float damageUntil;
     Texture2D damageVignette;
     RawImage damageImage;
@@ -84,6 +91,111 @@ public class GamePresentation : MonoBehaviour
         damageGroup.interactable = false;
         damageGroup.blocksRaycasts = false;
         CreateDamageVignette(damageUi.transform);
+        CreateDownedVignette();
+        CreateDeathBlackout();
+        CreateSpectatorLabel();
+    }
+
+    void CreateSpectatorLabel()
+    {
+        var ui = new GameObject("Spectator label", typeof(Canvas), typeof(CanvasScaler), typeof(CanvasGroup));
+        ui.transform.SetParent(transform, false);
+        ui.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+        ui.GetComponent<Canvas>().sortingOrder = 96;
+        CanvasScaler scaler = ui.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.matchWidthOrHeight = 0.5f;
+        spectatorGroup = ui.GetComponent<CanvasGroup>();
+        spectatorGroup.alpha = 0f;
+        spectatorGroup.interactable = false;
+        spectatorGroup.blocksRaycasts = false;
+
+        var label = new GameObject("Spectator mode", typeof(RectTransform), typeof(Text))
+            .GetComponent<Text>();
+        label.transform.SetParent(ui.transform, false);
+        RectTransform rect = label.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+        rect.pivot = new Vector2(0.5f, 0f);
+        rect.anchoredPosition = new Vector2(0f, 36f);
+        rect.sizeDelta = new Vector2(180f, 22f);
+        label.font = font;
+        label.fontSize = 14;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.color = new Color(1f, 1f, 1f, 0.72f);
+        label.text = "관전 모드";
+        label.raycastTarget = false;
+    }
+
+    public void SetSpectatorMode(bool active)
+    {
+        spectatingOtherPlayer = active;
+    }
+
+    void CreateDeathBlackout()
+    {
+        var ui = new GameObject("Death blackout", typeof(Canvas), typeof(CanvasGroup));
+        ui.transform.SetParent(transform, false);
+        Canvas canvas = ui.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 95;
+        deathGroup = ui.GetComponent<CanvasGroup>();
+        deathGroup.alpha = 0f;
+        deathGroup.interactable = false;
+        deathGroup.blocksRaycasts = false;
+        var image = new GameObject("Black screen", typeof(RectTransform), typeof(Image))
+            .GetComponent<Image>();
+        image.transform.SetParent(ui.transform, false);
+        image.rectTransform.anchorMin = Vector2.zero;
+        image.rectTransform.anchorMax = Vector2.one;
+        image.rectTransform.offsetMin = image.rectTransform.offsetMax = Vector2.zero;
+        image.color = Color.black;
+        image.raycastTarget = false;
+    }
+
+    public void SetDeathBlackout(bool active)
+    {
+        deathBlackoutActive = active;
+    }
+
+    void CreateDownedVignette()
+    {
+        const int resolution = 256;
+        var pixels = new Color32[resolution * resolution];
+        for (int y = 0; y < resolution; y++)
+        for (int x = 0; x < resolution; x++)
+        {
+            float u = (float)x / (resolution - 1);
+            float v = (float)y / (resolution - 1);
+            float edge = Mathf.Max(Mathf.Abs(2f * u - 1f), Mathf.Abs(2f * v - 1f));
+            float variation = (Mathf.PerlinNoise(u * 7f, v * 7f) - 0.5f) * 0.07f;
+            float alpha = Mathf.SmoothStep(0f, 0.68f,
+                Mathf.InverseLerp(0.53f, 1.02f, edge + variation));
+            pixels[y * resolution + x] = new Color(0.72f, 0.012f, 0.025f, alpha);
+        }
+        downedVignette = MakeHitTexture(resolution, pixels);
+        var ui = new GameObject("Downed red edges", typeof(Canvas), typeof(CanvasGroup));
+        ui.transform.SetParent(transform, false);
+        Canvas canvas = ui.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 89;
+        downedGroup = ui.GetComponent<CanvasGroup>();
+        downedGroup.alpha = 0f;
+        downedGroup.interactable = false;
+        downedGroup.blocksRaycasts = false;
+        var image = new GameObject("Red vignette", typeof(RectTransform), typeof(RawImage))
+            .GetComponent<RawImage>();
+        image.transform.SetParent(ui.transform, false);
+        image.rectTransform.anchorMin = Vector2.zero;
+        image.rectTransform.anchorMax = Vector2.one;
+        image.rectTransform.offsetMin = image.rectTransform.offsetMax = Vector2.zero;
+        image.texture = downedVignette;
+        image.raycastTarget = false;
+    }
+
+    public void SetDowned(bool active)
+    {
+        downedActive = active;
     }
 
     void CreateDamageVignette(Transform parent)
@@ -227,6 +339,12 @@ public class GamePresentation : MonoBehaviour
         }
         float alpha = Time.unscaledTime < noticeUntil ? 1 : 0;
         group.alpha = Mathf.MoveTowards(group.alpha, alpha, Time.unscaledDeltaTime * 5);
+        downedGroup.alpha = Mathf.MoveTowards(downedGroup.alpha,
+            downedActive && !ended ? 0.85f : 0f, Time.unscaledDeltaTime * 3f);
+        float deathTarget = deathBlackoutActive && !ended ? 1f : 0f;
+        deathGroup.alpha = Mathf.MoveTowards(deathGroup.alpha, deathTarget,
+            Time.unscaledDeltaTime * (deathTarget > deathGroup.alpha ? 0.38f : 1.5f));
+        spectatorGroup.alpha = spectatingOtherPlayer && !ended ? 1f : 0f;
         float remainingDamage = Mathf.Clamp01((damageUntil - Time.unscaledTime) / DamageFadeSeconds);
         if (damageGroup.alpha > 0f)
         {
@@ -308,6 +426,7 @@ public class GamePresentation : MonoBehaviour
 
     void OnDestroy()
     {
+        if (downedVignette != null) Destroy(downedVignette);
         if (damageVignette != null) Destroy(damageVignette);
         if (sideWound != null) Destroy(sideWound);
         if (verticalWound != null) Destroy(verticalWound);

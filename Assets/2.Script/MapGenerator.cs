@@ -1760,32 +1760,10 @@ public class MapGenerator : MonoBehaviour
         PotionItem[] powerClues = new PotionItem[3];
         for (int powerIndex = 0; powerIndex < 3; powerIndex++)
         {
+            // The three Room111 clues are the only collectible evidence for progress.
             powerClues[powerIndex] = CreateCluePickup(powerRoomCenters[powerIndex], clueData, powerIndex + 1);
             spawnedEntities.Add(powerClues[powerIndex].gameObject);
             spawnedPotions.Add(powerClues[powerIndex]);
-        }
-
-        // Three optional records appear in separated corridor cells. The three
-        // power-room clues are the only required evidence.
-        List<Vector3> corridorClueCandidates = new List<Vector3>(corridorMonsterSpawns);
-        List<Vector3> chosenOptionalClues = new List<Vector3>();
-        for (int id = 5; id <= 7; id++)
-        {
-            List<Vector3> preferred = corridorClueCandidates.FindAll(point =>
-                Vector3.Distance(point, p1Pos) >= tileSize * 1.5f &&
-                Vector3.Distance(point, p2Pos) >= tileSize * 1.5f &&
-                chosenOptionalClues.TrueForAll(previous => Vector3.Distance(point, previous) >= tileSize * 2f));
-            if (preferred.Count == 0)
-                preferred = corridorClueCandidates.FindAll(point =>
-                    chosenOptionalClues.TrueForAll(previous => Vector3.Distance(point, previous) > .1f));
-            if (preferred.Count == 0) return false;
-            Vector3 corridorPoint = preferred[Random.Range(0, preferred.Count)];
-            chosenOptionalClues.Add(corridorPoint);
-            corridorClueCandidates.Remove(corridorPoint);
-            PotionItem optionalClue = CreateCluePickup(
-                new Vector3(corridorPoint.x, 0f, corridorPoint.z), clueData, id);
-            spawnedEntities.Add(optionalClue.gameObject);
-            spawnedPotions.Add(optionalClue);
         }
 
         GameObject powerRoot = new GameObject("Power restoration quest");

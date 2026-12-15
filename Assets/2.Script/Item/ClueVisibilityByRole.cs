@@ -48,7 +48,7 @@ public class ClueVisibilityByRole : MonoBehaviour
             yield break;
         }
 
-        bool canSeeClue = roleSetup.IsExplorer;
+        bool canSeeClue = roleSetup.IsExplorer || roleSetup.IsDetector;
 
         SetVisible(canSeeClue);
 

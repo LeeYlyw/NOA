@@ -498,13 +498,15 @@ public class SoundMonsterAI : MonoBehaviour
         }
 
         float distance = Vector3.Distance(transform.position, target.position);
-        if (distance > sightRange) return false;
+        RunnerTaunt taunt = target.GetComponent<RunnerTaunt>();
+        bool taunting = taunt != null && taunt.IsActive && distance <= 12f;
+        if (!taunting && distance > sightRange) return false;
 
         Vector3 origin = transform.position + Vector3.up * 1.5f;
         Vector3 targetPoint = target.position + Vector3.up * 1.1f;
         Vector3 delta = targetPoint - origin;
         Vector3 planar = Vector3.ProjectOnPlane(delta, Vector3.up);
-        if (distance > attackRange && planar.sqrMagnitude > 0.001f &&
+        if (!taunting && distance > attackRange && planar.sqrMagnitude > 0.001f &&
             Vector3.Angle(transform.forward, planar) > sightAngle * 0.5f) return false;
 
         if (Physics.Raycast(origin, delta.normalized, out RaycastHit hit, delta.magnitude,
