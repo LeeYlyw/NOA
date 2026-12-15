@@ -6,6 +6,7 @@ public class MouseLook : MonoBehaviour
     public Transform playerBody;
     [SerializeField, Min(0f)] private float crouchCameraDrop = 0.5f;
     [SerializeField, Min(0f)] private float crouchCameraSpeed = 3.5f;
+    [SerializeField, Min(0.1f)] private float crawlCameraHeight = 0.6f;
 
     float xRotation = 0f;
     float crouchOffset;
@@ -48,7 +49,9 @@ public class MouseLook : MonoBehaviour
         if (playerBody == null || transform.parent == null || viewCamera == null ||
             playerController == null || !playerController.isLocalPlayer) return;
 
-        float targetOffset = playerController.IsCrouchingState ? crouchCameraDrop : 0f;
+        float targetOffset = playerController.IsDeadState
+            ? Mathf.Max(0f, restingLocalPosition.y - crawlCameraHeight)
+            : playerController.IsCrouchingState ? crouchCameraDrop : 0f;
         crouchOffset = Mathf.MoveTowards(crouchOffset, targetOffset, crouchCameraSpeed * Time.deltaTime);
         Vector3 desiredLocalPosition = restingLocalPosition + Vector3.down * crouchOffset;
         Vector3 desired = transform.parent.TransformPoint(desiredLocalPosition);

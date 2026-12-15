@@ -431,6 +431,7 @@ public class PlayerController : MonoBehaviour
 
         currentHp = 0;
         UpdateUI();
+        if (isLocalPlayer) GamePresentation.Ensure().SetDowned(true);
     }
 
     public void CompleteDeath()
@@ -445,6 +446,8 @@ public class PlayerController : MonoBehaviour
             animator.SetBool("isDead", true);
             animator.SetFloat("Speed", 0f);
         }
+        if (isLocalPlayer && GamePresentation.Instance != null)
+            GamePresentation.Instance.SetDowned(false);
         ClueManager.NotifyOfflineDeath(this);
     }
 
@@ -477,6 +480,8 @@ public class PlayerController : MonoBehaviour
         velocity = Vector3.zero;
 
         UpdateUI();
+        if (isLocalPlayer && GamePresentation.Instance != null)
+            GamePresentation.Instance.SetDowned(false);
 
         Debug.Log(gameObject.name + "이(가) 완전히 부활하여 다시 움직일 수 있습니다!");
     }
