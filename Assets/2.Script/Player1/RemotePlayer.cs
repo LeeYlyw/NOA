@@ -9,6 +9,10 @@ public class RemotePlayer : MonoBehaviour
     private bool isInitialized = false;
 
     private Animator animator;
+    private Camera viewCamera;
+    private PlayerController controller;
+    private Vector3 standingCameraLocalPosition;
+    private float targetPitch;
 
     private float targetSpeed;
     private bool targetIsRunning;
@@ -20,6 +24,9 @@ public class RemotePlayer : MonoBehaviour
     {
         animator = GetComponent<Animator>();
         if (animator == null) animator = GetComponentInChildren<Animator>();
+        viewCamera = GetComponentInChildren<Camera>(true);
+        controller = GetComponent<PlayerController>();
+        if (viewCamera != null) standingCameraLocalPosition = viewCamera.transform.localPosition;
 
         targetPosition = transform.position;
         targetRotation = transform.rotation;
@@ -41,6 +48,18 @@ public class RemotePlayer : MonoBehaviour
             targetRotation,
             Time.deltaTime * smoothSpeed
         );
+
+        if (viewCamera != null)
+        {
+            Vector3 position = viewCamera.transform.localPosition;
+            float height = controller != null && controller.IsDeadState
+                ? 0.6f : standingCameraLocalPosition.y;
+            position.y = Mathf.MoveTowards(position.y, height, Time.deltaTime * 3.5f);
+            viewCamera.transform.localPosition = position;
+            viewCamera.transform.localRotation = Quaternion.Slerp(
+                viewCamera.transform.localRotation, Quaternion.Euler(targetPitch, 0f, 0f),
+                Time.deltaTime * 12f);
+        }
 
         if (animator != null)
         {
@@ -74,6 +93,11 @@ public class RemotePlayer : MonoBehaviour
         if (jumpSequence > lastJumpSequence && animator != null)
             animator.SetTrigger("Jump");
         lastJumpSequence = jumpSequence;
+    }
+
+    public void SetLookPitch(float pitch)
+    {
+        targetPitch = Mathf.Clamp(pitch, -80f, 80f);
     }
 
     public void PlayHitAnimation()

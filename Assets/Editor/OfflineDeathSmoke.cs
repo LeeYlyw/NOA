@@ -10,9 +10,13 @@ public static class OfflineDeathSmoke
 {
     const string Key = "NOA.OfflineDeathSmoke";
     static int frames;
+    static PlayerController pendingPlayer;
+    static double fullDeathAt;
     static OfflineDeathSmoke() { EditorApplication.update += Tick; }
     public static void Run()
     {
+        frames = 0;
+        pendingPlayer = null;
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         SessionState.SetBool(Key, true);
         EditorApplication.isPlaying = true;
@@ -29,9 +33,22 @@ public static class OfflineDeathSmoke
     static void Tick()
     {
         if (!SessionState.GetBool(Key, false) || !EditorApplication.isPlaying || ++frames < 20) return;
-        SessionState.SetBool(Key, false);
         try
         {
+            if (pendingPlayer != null)
+            {
+                if (EditorApplication.timeSinceStartup - fullDeathAt < 3.2) return;
+                SessionState.SetBool(Key, false);
+                Check(ClueManager.instance.IsEnding && !ClueManager.instance.IsVictory, "Defeat missing");
+                Check(Time.timeScale == 0 && Cursor.lockState == CursorLockMode.None, "Game not paused/unlocked");
+                Check(UnityEngine.Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t => t.text == "임무 실패"), "Defeat title missing");
+                Check(UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Any(c => c.name == "Ending Report" && c.enabled), "Report canvas missing");
+                pendingPlayer.TakeDamage(10);
+                Check(UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Count(c => c.name == "Ending Report") == 1, "Duplicate report");
+                Debug.Log("[OFFLINE_DEATH_SMOKE] PASS crawl, delayed blackout, defeat report and online isolation");
+                EditorApplication.Exit(0);
+                return;
+            }
             var network = new GameObject("Network").AddComponent<NetworkClient>();
             network.offlineMode = false;
             var online = Player("Online player");
@@ -50,14 +67,9 @@ public static class OfflineDeathSmoke
             Check(!ClueManager.instance.IsEnding, "Defeat started before the crawl period ended");
             player.CompleteDeath();
             Check(!player.IsDownedState, "Player remained downed after the crawl period");
-            Check(ClueManager.instance.IsEnding && !ClueManager.instance.IsVictory, "Defeat missing");
-            Check(Time.timeScale == 0 && Cursor.lockState == CursorLockMode.None, "Game not paused/unlocked");
-            Check(UnityEngine.Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t => t.text == "임무 실패"), "Defeat title missing");
-            Check(UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Any(c => c.name == "Ending Report" && c.enabled), "Report canvas missing");
-            player.TakeDamage(10);
-            Check(UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Count(c => c.name == "Ending Report") == 1, "Duplicate report");
-            Debug.Log("[OFFLINE_DEATH_SMOKE] PASS nonfatal damage, fatal damage, report, pause, duplicate guard and online isolation");
-            EditorApplication.Exit(0);
+            Check(!ClueManager.instance.IsEnding, "Defeat skipped the blackout period");
+            pendingPlayer = player;
+            fullDeathAt = EditorApplication.timeSinceStartup;
         }
         catch (Exception error) { Debug.LogError("[OFFLINE_DEATH_SMOKE] FAIL " + error); EditorApplication.Exit(1); }
     }

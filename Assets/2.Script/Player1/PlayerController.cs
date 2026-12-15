@@ -61,6 +61,7 @@ public class PlayerController : MonoBehaviour
     public bool IsGroundedState => isGrounded;
     public int JumpSequence { get; private set; }
     public bool IsDeadState => isDead;
+    public bool IsFullyDeadState => isDead && !isDowned;
     public bool IsDownedState => isDowned;
     public int CurrentHp => currentHp;
 
@@ -143,6 +144,7 @@ public class PlayerController : MonoBehaviour
         else
         {
             horizontalMove = Vector3.zero;
+            return;
         }
 
         // 수평 이동과 수직 이동을 계산한 뒤, 항상 마지막에 최종 Move()를 처리합니다.
@@ -447,8 +449,18 @@ public class PlayerController : MonoBehaviour
             animator.SetFloat("Speed", 0f);
         }
         if (isLocalPlayer && GamePresentation.Instance != null)
+        {
             GamePresentation.Instance.SetDowned(false);
-        ClueManager.NotifyOfflineDeath(this);
+            GamePresentation.Instance.SetDeathBlackout(true);
+        }
+        if (isLocalPlayer && NetworkClient.Instance != null && NetworkClient.Instance.offlineMode)
+            StartCoroutine(ShowOfflineDefeatAfterBlackout());
+    }
+
+    System.Collections.IEnumerator ShowOfflineDefeatAfterBlackout()
+    {
+        yield return new WaitForSecondsRealtime(2.8f);
+        if (IsFullyDeadState) ClueManager.NotifyOfflineDeath(this);
     }
 
     public bool IsRunning()
@@ -481,7 +493,10 @@ public class PlayerController : MonoBehaviour
 
         UpdateUI();
         if (isLocalPlayer && GamePresentation.Instance != null)
+        {
             GamePresentation.Instance.SetDowned(false);
+            GamePresentation.Instance.SetDeathBlackout(false);
+        }
 
         Debug.Log(gameObject.name + "이(가) 완전히 부활하여 다시 움직일 수 있습니다!");
     }

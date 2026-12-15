@@ -12,6 +12,8 @@ public class GamePresentation : MonoBehaviour
     CanvasGroup downedGroup;
     Texture2D downedVignette;
     bool downedActive;
+    CanvasGroup deathGroup;
+    bool deathBlackoutActive;
     float damageUntil;
     Texture2D damageVignette;
     RawImage damageImage;
@@ -88,6 +90,33 @@ public class GamePresentation : MonoBehaviour
         damageGroup.blocksRaycasts = false;
         CreateDamageVignette(damageUi.transform);
         CreateDownedVignette();
+        CreateDeathBlackout();
+    }
+
+    void CreateDeathBlackout()
+    {
+        var ui = new GameObject("Death blackout", typeof(Canvas), typeof(CanvasGroup));
+        ui.transform.SetParent(transform, false);
+        Canvas canvas = ui.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 95;
+        deathGroup = ui.GetComponent<CanvasGroup>();
+        deathGroup.alpha = 0f;
+        deathGroup.interactable = false;
+        deathGroup.blocksRaycasts = false;
+        var image = new GameObject("Black screen", typeof(RectTransform), typeof(Image))
+            .GetComponent<Image>();
+        image.transform.SetParent(ui.transform, false);
+        image.rectTransform.anchorMin = Vector2.zero;
+        image.rectTransform.anchorMax = Vector2.one;
+        image.rectTransform.offsetMin = image.rectTransform.offsetMax = Vector2.zero;
+        image.color = Color.black;
+        image.raycastTarget = false;
+    }
+
+    public void SetDeathBlackout(bool active)
+    {
+        deathBlackoutActive = active;
     }
 
     void CreateDownedVignette()
@@ -273,6 +302,9 @@ public class GamePresentation : MonoBehaviour
         group.alpha = Mathf.MoveTowards(group.alpha, alpha, Time.unscaledDeltaTime * 5);
         downedGroup.alpha = Mathf.MoveTowards(downedGroup.alpha,
             downedActive && !ended ? 0.85f : 0f, Time.unscaledDeltaTime * 3f);
+        float deathTarget = deathBlackoutActive && !ended ? 1f : 0f;
+        deathGroup.alpha = Mathf.MoveTowards(deathGroup.alpha, deathTarget,
+            Time.unscaledDeltaTime * (deathTarget > deathGroup.alpha ? 0.38f : 1.5f));
         float remainingDamage = Mathf.Clamp01((damageUntil - Time.unscaledTime) / DamageFadeSeconds);
         if (damageGroup.alpha > 0f)
         {

@@ -89,6 +89,7 @@ public class NetworkClient : MonoBehaviour
     private readonly bool[] targetRemoteCrouching = new bool[5];
     private readonly bool[] targetRemoteGrounded = new bool[5];
     private readonly int[] targetRemoteJumpSequences = new int[5];
+    private readonly float[] targetRemotePitches = new float[5];
 
     void Awake()
     {
@@ -369,6 +370,16 @@ public class NetworkClient : MonoBehaviour
             isRunning ? 1 : 0, isCrouching ? 1 : 0, isGrounded ? 1 : 0, jumpSequence
         );
         SendMessageToServer(message, "플레이어 위치 전송 실패");
+        if (localPlayerController != null && !localPlayerController.IsFullyDeadState)
+        {
+            Camera view = localPlayerTransform.GetComponentInChildren<Camera>(true);
+            if (view != null)
+            {
+                float pitch = Mathf.DeltaAngle(0f, view.transform.localEulerAngles.x);
+                SendMessageToServer(string.Format(CultureInfo.InvariantCulture,
+                    "C_VIEW_PITCH|{0}|{1:F2}\n", playerId, pitch), "시점 전송 실패");
+            }
+        }
     }
 
     public void SendNoise(Vector3 position, float noiseAmount)
@@ -914,6 +925,7 @@ public class NetworkClient : MonoBehaviour
                 if (CoopShapePuzzle.Instance != null) CoopShapePuzzle.Instance.SetSolved();
                 break;
             case "MOVE": ProcessMovePacket(parts); break;
+            case "S_VIEW_PITCH": ProcessViewPitchPacket(parts); break;
             case "S_MONSTER_STATE": ProcessMonsterStatePacket(parts); break;
             case "S_MIMIC_STATE": ProcessMimicStatePacket(parts); break;
             case "S_MIMIC_FIRE": ProcessMimicFirePacket(parts); break;
@@ -975,7 +987,14 @@ public class NetworkClient : MonoBehaviour
                 break;
             case "S_GAME_OVER":
                 if (ClueManager.instance != null)
-                    ClueManager.instance.ShowDefeat(parts.Length > 1 ? parts[1] : "ALL_DOWN");
+                {
+                    string reason = parts.Length > 1 ? parts[1] : "ALL_DOWN";
+                    if (reason == "ALL_DOWN" && localPlayerController != null &&
+                        localPlayerController.IsFullyDeadState)
+                        StartCoroutine(ShowDefeatAfterBlackout(reason));
+                    else
+                        ClueManager.instance.ShowDefeat(reason);
+                }
                 break;
             case "S_RESTART":
                 ReturnToLobby();
@@ -1082,6 +1101,22 @@ public class NetworkClient : MonoBehaviour
                 targetRemoteJumpSequences[receivedPlayerId] < 0) return;
             hasRemoteStates[receivedPlayerId] = true;
         }
+    }
+
+    void ProcessViewPitchPacket(string[] parts)
+    {
+        if (parts.Length != 3 || !int.TryParse(parts[1], out int id) ||
+            id < 1 || id > PlayerCount || id == playerId ||
+            !float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float pitch) ||
+            float.IsNaN(pitch) || float.IsInfinity(pitch)) return;
+        targetRemotePitches[id] = Mathf.Clamp(pitch, -80f, 80f);
+    }
+
+    System.Collections.IEnumerator ShowDefeatAfterBlackout(string reason)
+    {
+        yield return new WaitForSecondsRealtime(2.8f);
+        if (GameStarted && ClueManager.instance != null && !ClueManager.instance.IsEnding)
+            ClueManager.instance.ShowDefeat(reason);
     }
 
     void ProcessMonsterStatePacket(string[] parts)
@@ -1448,6 +1483,7 @@ public class NetworkClient : MonoBehaviour
             remotePlayer.SetState(targetRemotePositions[id], targetRemoteRotations[id]);
             remotePlayer.SetAnimationState(targetRemoteSpeeds[id], targetRemoteRunning[id],
                 targetRemoteCrouching[id], targetRemoteGrounded[id], targetRemoteJumpSequences[id]);
+            remotePlayer.SetLookPitch(targetRemotePitches[id]);
         }
     }
 

@@ -1973,6 +1973,18 @@ void ProcessClientPacket(
         return;
     }
 
+    if (type == "C_VIEW_PITCH")
+    {
+        int id = 0;
+        float pitch = 0.0f;
+        if (parts.size() != 3 || !TryParseInt(parts[1], id) || id != senderPlayerId ||
+            !TryParseFloat(parts[2], pitch) || !std::isfinite(pitch) ||
+            pitch < -80.0f || pitch > 80.0f ||
+            (players[id].isDead && GetTimeSeconds() >= players[id].downedUntil)) return;
+        BroadcastExcept(id, "S_VIEW_PITCH|" + std::to_string(id) + "|" + parts[2]);
+        return;
+    }
+
     if (type == "C_MIMIC_STATE")
     {
         int playerId = 0, mimicId = 0, state = -1;
