@@ -179,6 +179,8 @@ public class PowerRestoration : MonoBehaviour
     }
 
     public Vector3 Position(int index) => objects[index].transform.position;
+    public bool IsFuseAvailable(int index) => index >= 0 && index < 3 &&
+        objects[index] != null && owners[index] == 0;
 
     public void ApplyState(string[] parts)
     {
