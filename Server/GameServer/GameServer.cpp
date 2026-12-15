@@ -73,6 +73,7 @@ struct NavigationUpload
 static ServerNavigation navigation;
 static int activeMonsterCount = 2;
 static constexpr int MaxPlayers = 4;
+static constexpr int DownedDurationSeconds = 60;
 static SOCKET matchSockets[MaxPlayers + 1] = {};
 static int matchPlayerCount = 0;
 static std::string resumeTokens[MaxPlayers + 1];
@@ -718,7 +719,7 @@ bool ResolvePendingMonsterAttack(MonsterState& monster, PlayerState players[],
     {
         target.hp = 0;
         target.isDead = true;
-        target.downedUntil = GetTimeSeconds() + 10.0;
+        target.downedUntil = GetTimeSeconds() + DownedDurationSeconds;
     }
 
     std::ostringstream oss;
@@ -733,7 +734,8 @@ bool ResolvePendingMonsterAttack(MonsterState& monster, PlayerState players[],
         std::to_string(target.hp));
     if (target.hp == 0)
         BroadcastPacket(clientSocket1, clientSocket2,
-            "S_PLAYER_DOWNED|" + std::to_string(target.playerId) + "|10");
+            "S_PLAYER_DOWNED|" + std::to_string(target.playerId) + "|" +
+            std::to_string(DownedDurationSeconds));
 
     std::cout << "[SERVER DAMAGE] monster "
         << monster.monsterId
@@ -2083,7 +2085,7 @@ void ProcessClientPacket(
         if (players[playerId].hp == 0)
         {
             players[playerId].isDead = true;
-            players[playerId].downedUntil = GetTimeSeconds() + 10.0;
+            players[playerId].downedUntil = GetTimeSeconds() + DownedDurationSeconds;
         }
         BroadcastPacket(clientSocket1, clientSocket2,
             "S_PLAYER_DAMAGE|" + std::to_string(playerId) + "|" +
@@ -2093,7 +2095,8 @@ void ProcessClientPacket(
             std::to_string(players[playerId].hp));
         if (players[playerId].hp == 0)
             BroadcastPacket(clientSocket1, clientSocket2,
-                "S_PLAYER_DOWNED|" + std::to_string(playerId) + "|10");
+                "S_PLAYER_DOWNED|" + std::to_string(playerId) + "|" +
+                std::to_string(DownedDurationSeconds));
         return;
     }
 

@@ -51,7 +51,7 @@ public class PlayerController : MonoBehaviour
     private bool isDowned;
     private float downedEndsAt;
     public float crawlSpeed = 0.5f;
-    public float crawlDuration = 10f;
+    public float crawlDuration = 60f;
     private bool canRun = true;
 
     // NetworkClient가 읽을 애니메이션/상태값
