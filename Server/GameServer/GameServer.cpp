@@ -989,7 +989,7 @@ bool ProcessMovePacket(const std::vector<std::string>& parts, int senderPlayerId
     {
         double elapsed = std::max(0.0, now - player.lastMoveAt);
         float allowed = player.isDead
-            ? 0.4f + 2.2f * static_cast<float>(std::min(elapsed, 2.0))
+            ? 0.1f + 0.65f * static_cast<float>(std::min(elapsed, 2.0))
             : 1.5f + 12.0f * static_cast<float>(std::min(elapsed, 2.0));
         if (Distance2D(position, player.position) > allowed ||
             std::fabs(position.y - player.position.y) > allowed)

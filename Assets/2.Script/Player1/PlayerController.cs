@@ -50,7 +50,7 @@ public class PlayerController : MonoBehaviour
     private bool isDead;
     private bool isDowned;
     private float downedEndsAt;
-    public float crawlSpeed = 2f;
+    public float crawlSpeed = 0.5f;
     public float crawlDuration = 10f;
     private bool canRun = true;
 
@@ -108,7 +108,7 @@ public class PlayerController : MonoBehaviour
 
     void Update()
     {
-        if (isDowned && (NetworkClient.Instance == null || NetworkClient.Instance.offlineMode) && Time.time >= downedEndsAt)
+        if (isDowned && Time.unscaledTime >= downedEndsAt)
             CompleteDeath();
 
         if (isDowned && animator != null &&
@@ -406,12 +406,12 @@ public class PlayerController : MonoBehaviour
         if (isDead && !isDowned) return;
         if (isDowned)
         {
-            downedEndsAt = Time.time + Mathf.Max(0f, seconds);
+            downedEndsAt = Mathf.Min(downedEndsAt, Time.unscaledTime + Mathf.Max(0f, seconds));
             return;
         }
         isDead = true;
         isDowned = true;
-        downedEndsAt = Time.time + Mathf.Max(0f, seconds);
+        downedEndsAt = Time.unscaledTime + Mathf.Max(0f, seconds);
         isRunning = false;
         isCrouching = false;
         CurrentAnimSpeed = 0f;
