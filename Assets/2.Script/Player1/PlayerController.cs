@@ -203,6 +203,9 @@ public class PlayerController : MonoBehaviour
             UpdateUI();
             return;
         }
+        if (!Input.GetKey(KeyCode.LeftShift))
+            canRun = true;
+
         if (isRunning)
         {
             currentStamina -= staminaDrainPerSecond * Time.deltaTime;
@@ -221,8 +224,6 @@ public class PlayerController : MonoBehaviour
             if (currentStamina >= maxStamina)
                 currentStamina = maxStamina;
 
-            if (currentStamina > 0f)
-                canRun = true;
         }
 
         UpdateUI();
