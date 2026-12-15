@@ -75,13 +75,11 @@ try {
         Send-Packet $peer "C_NAV_END|$id"
     }
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_NAV_READY$' }
-    Send-Packet $peers[0] 'MOVE|1|1|0|1|0|0|0|0|1|0'
-    Start-Sleep -Milliseconds 200
-
     Send-Packet $peers[0] 'MOVE|1|8|0|8|0|0|0|0|1|0'
     Send-Packet $peers[0] 'C_PROP_USE|1|Chair|1|1'
     $null = Wait-Packet $peers[0] '^S_PROP_DENIED\|RANGE$'
     $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Chair\|1\|0\|0$'
+    Start-Sleep -Milliseconds 900
     Send-Packet $peers[0] 'MOVE|1|1|0|1|0|0|0|0|1|0'
 
     Send-Packet $peers[0] 'C_PROP_USE|1|Cabinet|1'
