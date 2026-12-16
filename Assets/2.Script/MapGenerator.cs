@@ -257,7 +257,31 @@ public class MapGenerator : MonoBehaviour
         AddInteractionMarkers();
         MapMinimap minimap = GetComponent<MapMinimap>();
         if (minimap == null) minimap = gameObject.AddComponent<MapMinimap>();
-        minimap.SetLayout(map, tileSize);
+        int[,] minimapCells = (int[,])map.Clone();
+        float minimapOrigin = -(mapSize * tileSize) / 2f + tileSize / 2f;
+        foreach (Vector3 center in walkableCenters)
+        {
+            int x = Mathf.RoundToInt((center.x - minimapOrigin) / tileSize);
+            int z = Mathf.RoundToInt((center.z - minimapOrigin) / tileSize);
+            if (x >= 0 && z >= 0 && x < mapSize && z < mapSize && minimapCells[x, z] == 0)
+                minimapCells[x, z] = 1;
+        }
+        byte[,] minimapEdges = new byte[mapSize, mapSize];
+        Vector2Int[] directions = { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
+        for (int x = 0; x < mapSize; x++)
+        for (int z = 0; z < mapSize; z++)
+        {
+            if (minimapCells[x, z] == 0) continue;
+            Vector2Int cell = new Vector2Int(x, z);
+            for (int direction = 0; direction < directions.Length; direction++)
+            {
+                Vector2Int next = cell + directions[direction];
+                if (next.x < 0 || next.y < 0 || next.x >= mapSize || next.y >= mapSize ||
+                    minimapCells[next.x, next.y] == 0 || !IsWalkableEdge(cell, next)) continue;
+                minimapEdges[x, z] |= (byte)(1 << direction);
+            }
+        }
+        minimap.SetLayout(minimapCells, minimapEdges, tileSize);
         // Every spawned role uses the same movement sound, including remote players.
         foreach (PlayerController player in playersRoot.GetComponentsInChildren<PlayerController>(true))
             if (player.GetComponent<PlayerFootsteps>() == null)

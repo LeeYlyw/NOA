@@ -13,17 +13,21 @@ public class MapMinimap : MonoBehaviour
     static readonly Color32 Wall = new Color32(177, 198, 198, 255);
 
     int[,] cells;
+    byte[,] openEdges;
     float tileSize;
     Canvas canvas;
     Texture2D texture;
     RawImage image;
     RectTransform[] markers = new RectTransform[5];
 
-    public void SetLayout(int[,] source, float worldTileSize)
+    public void SetLayout(int[,] source, byte[,] edges, float worldTileSize)
     {
         ClearLayout();
-        if (source == null || worldTileSize <= 0f) return;
+        if (source == null || edges == null || worldTileSize <= 0f ||
+            source.GetLength(0) != edges.GetLength(0) ||
+            source.GetLength(1) != edges.GetLength(1)) return;
         cells = (int[,])source.Clone();
+        openEdges = (byte[,])edges.Clone();
         tileSize = worldTileSize;
         BuildTexture();
         CreateUI();
@@ -32,6 +36,7 @@ public class MapMinimap : MonoBehaviour
     public void ClearLayout()
     {
         cells = null;
+        openEdges = null;
         if (canvas != null) Destroy(canvas.gameObject);
         if (texture != null) Destroy(texture);
         canvas = null;
@@ -55,7 +60,7 @@ public class MapMinimap : MonoBehaviour
         float worldSize = size * tileSize;
         Transform localPlayer = network.localPlayerTransform;
         if (localPlayer == null) return;
-        Vector3 localPosition = transform.InverseTransformPoint(localPlayer.position);
+        Vector3 localPosition = localPlayer.position;
         float viewFraction = Mathf.Min(1f, VisibleCells / size);
         float viewX = Mathf.Clamp(localPosition.x / worldSize + 0.5f - viewFraction * 0.5f,
             0f, 1f - viewFraction);
@@ -68,7 +73,7 @@ public class MapMinimap : MonoBehaviour
             bool show = player != null && player.gameObject.activeInHierarchy &&
                 (network.offlineMode ? player == network.localPlayerTransform : true);
             if (!show) { markers[id].gameObject.SetActive(false); continue; }
-            Vector3 pos = transform.InverseTransformPoint(player.position);
+            Vector3 pos = player.position;
             float x = (pos.x / worldSize + 0.5f - viewX) / viewFraction;
             float z = (pos.z / worldSize + 0.5f - viewZ) / viewFraction;
             // A teammate outside the local view remains available in the distance HUD.
@@ -114,10 +119,9 @@ public class MapMinimap : MonoBehaviour
     bool IsWall(int x, int z, int nx, int nz)
     {
         if (nx < 0 || nz < 0 || nx >= cells.GetLength(0) || nz >= cells.GetLength(1)) return true;
-        int a = cells[x, z], b = cells[nx, nz];
-        if (b == 0) return true;
-        // Room entrances occupy their own door cell; other room/corridor edges are walls.
-        return (a == 2 && b == 1) || (a == 1 && b == 2);
+        if (cells[nx, nz] == 0) return true;
+        byte direction = nx > x ? (byte)2 : nx < x ? (byte)8 : nz > z ? (byte)1 : (byte)4;
+        return (openEdges[x, z] & direction) == 0;
     }
 
     void CreateUI()
@@ -135,8 +139,8 @@ public class MapMinimap : MonoBehaviour
         RectTransform panel = new GameObject("Minimap panel", typeof(RectTransform), typeof(Image))
             .GetComponent<RectTransform>();
         panel.SetParent(root.transform, false);
-        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0, 1);
-        panel.anchoredPosition = new Vector2(20, -20);
+        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1, 0);
+        panel.anchoredPosition = new Vector2(-20, 20);
         panel.sizeDelta = new Vector2(PanelSize, PanelSize);
         Image background = panel.GetComponent<Image>();
         background.color = new Color(0.025f, 0.045f, 0.065f, 0.94f);
