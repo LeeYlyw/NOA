@@ -100,7 +100,10 @@ try {
         if ($first[$id] -ne $second[$id]) { throw "Monster $id state differs between peers" }
     }
 
-    Send-Packet $peers[0] 'MOVE|1|0|0|7|0|0|0|0|1|0'
+    $move = 'MOVE|1|0|0|7|0|0|0|0|1|0|100.0'
+    Send-Packet $peers[0] $move
+    $relayedMove = Wait-Packet $peers[1] '^MOVE\|1\|0\|0\|7\|0\|0\|0\|0\|1\|0\|100\.0$'
+    if ($relayedMove -ne $move) { throw 'The 12-field player movement was not relayed unchanged' }
     $attack1 = Wait-Packet $peers[0] '^S_MONSTER_STATE\|6\|Vision\|Attack\|'
     $attack2 = Wait-Packet $peers[1] '^S_MONSTER_STATE\|6\|Vision\|Attack\|'
     if ($attack1 -ne $attack2) { throw 'Monster 6 attack state differs between peers' }
@@ -114,7 +117,7 @@ try {
     $null = Wait-Packet $peers[1] '^S_PLAYER_HP\|1\|90$'
 
     Start-Sleep -Milliseconds 900
-    Send-Packet $peers[0] 'MOVE|1|3|0|0|0|0|0|0|1|0'
+    Send-Packet $peers[0] 'MOVE|1|3|0|0|0|0|0|0|1|0|95.0'
     $spell1 = Wait-Packet $peers[0] '^S_MONSTER_STATE\|2\|Sound\|Attack\|'
     $spell2 = Wait-Packet $peers[1] '^S_MONSTER_STATE\|2\|Sound\|Attack\|'
     if ($spell1 -ne $spell2) { throw 'Monster 2 ranged attack state differs between peers' }

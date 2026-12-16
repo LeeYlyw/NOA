@@ -12,6 +12,7 @@ public class RemoteMonster : MonoBehaviour
 
     private Animator animator;
     private bool isSoundMonster;
+    private bool isMeleeMonster;
     private MonsterSpellVisual spellVisual;
 
     private float targetSpeed;
@@ -21,6 +22,7 @@ public class RemoteMonster : MonoBehaviour
     private int lastAttackSequence;
     private float attackVisualUntil;
     private static readonly int AttackState = Animator.StringToHash("Base Layer.MonsterAttack");
+    private const float MeleeAttackGroundOffset = 0.08f;
     public string PresentationState { get; set; } = "Idle";
     public int PresentationAttackSequence => lastAttackSequence;
 
@@ -30,6 +32,7 @@ public class RemoteMonster : MonoBehaviour
         if (animator == null) animator = GetComponentInChildren<Animator>();
         MonsterNetworkSetup setup = GetComponent<MonsterNetworkSetup>();
         isSoundMonster = setup != null && setup.monsterId % 3 == 2;
+        isMeleeMonster = setup != null && setup.monsterId % 3 == 1;
         if (setup != null && (setup.monsterId - 2) % 3 == 0)
             spellVisual = gameObject.AddComponent<MonsterSpellVisual>();
 
@@ -77,7 +80,11 @@ public class RemoteMonster : MonoBehaviour
         // Monster animation clips contain curves on the root Transform. Unity
         // evaluates them after Update, so they can pull both server monsters
         // back near the scene origin. Restore the interpolated server pose last.
-        transform.SetPositionAndRotation(displayedPosition, displayedRotation);
+        Vector3 position = displayedPosition;
+        if (isMeleeMonster && animator != null &&
+            animator.GetCurrentAnimatorStateInfo(0).fullPathHash == AttackState)
+            position.y -= MeleeAttackGroundOffset;
+        transform.SetPositionAndRotation(position, displayedRotation);
     }
 
     public void SetState(Vector3 position, Quaternion rotation)

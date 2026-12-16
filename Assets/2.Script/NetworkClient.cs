@@ -999,10 +999,9 @@ public class NetworkClient : MonoBehaviour
                 {
                     string reason = parts.Length > 1 ? parts[1] : "ALL_DOWN";
                     if (reason == "ALL_DOWN" && localPlayerController != null &&
-                        localPlayerController.IsFullyDeadState)
-                        StartCoroutine(ShowDefeatAfterBlackout(reason));
-                    else
-                        ClueManager.instance.ShowDefeat(reason);
+                        localPlayerController.IsDownedState)
+                        localPlayerController.CompleteDeath();
+                    ClueManager.instance.ShowDefeat(reason);
                 }
                 break;
             case "S_RESTART":
@@ -1126,13 +1125,6 @@ public class NetworkClient : MonoBehaviour
             !float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float pitch) ||
             float.IsNaN(pitch) || float.IsInfinity(pitch)) return;
         targetRemotePitches[id] = Mathf.Clamp(pitch, -80f, 80f);
-    }
-
-    System.Collections.IEnumerator ShowDefeatAfterBlackout(string reason)
-    {
-        yield return new WaitForSecondsRealtime(2.8f);
-        if (GameStarted && ClueManager.instance != null && !ClueManager.instance.IsEnding)
-            ClueManager.instance.ShowDefeat(reason);
     }
 
     void ProcessMonsterStatePacket(string[] parts)

@@ -3156,10 +3156,9 @@ int main()
         {
             if (matchSockets[id]!=INVALID_SOCKET && !restoring[id]) {
                 anyConnected=true;
-                allDown=allDown && players[id].hasState && players[id].isDead &&
-                    GetTimeSeconds() >= players[id].downedUntil;
+                allDown=allDown && players[id].hasState && players[id].isDead;
             } else if (reconnectUntil[id]>GetTimeSeconds() &&
-                (!players[id].isDead || GetTimeSeconds() < players[id].downedUntil)) allDown=false;
+                !players[id].isDead) allDown=false;
         }
         if (allDown && anyConnected)
         {
