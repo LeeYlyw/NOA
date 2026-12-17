@@ -25,6 +25,7 @@ public class MapGenerator : MonoBehaviour
 
     [Header("배치할 방 목록")]
     public List<RoomData> roomsToSpawn;
+    public GameObject room111LeverPrefab;
 
     [Header("스폰할 프리팹 설정")]
     public GameObject player1Prefab;
@@ -95,6 +96,7 @@ public class MapGenerator : MonoBehaviour
     private readonly Vector3[] powerRoomCenters = new Vector3[3];
     private readonly Vector3[] powerRoomBreakerPositions = new Vector3[3];
     private readonly float[] powerRoomDoorOuterX = new float[3];
+    private readonly bool[] powerRoomHasLever = new bool[3];
     private int powerRoomCount;
     private AudioSource mapAmbience;
 
@@ -559,7 +561,9 @@ public class MapGenerator : MonoBehaviour
         for (int i = 0; i < powerRoomCount; i++)
         {
             Vector3 wallPosition = powerRoomBreakerPositions[i];
-            if (BreakerPositionReachable(wallPosition, powerRoomDoorOuterX[i], origin.position, path)) continue;
+            if ((powerRoomHasLever[i]
+                ? SouthBreakerPositionReachable(wallPosition, origin.position, path)
+                : BreakerPositionReachable(wallPosition, powerRoomDoorOuterX[i], origin.position, path))) continue;
             Debug.LogWarning($"[MapGenerator] Breaker {i + 1} is not reachable on the wall beside Room111 door at {wallPosition}.");
             return false;
         }
@@ -572,6 +576,15 @@ public class MapGenerator : MonoBehaviour
         return NavMesh.SamplePosition(corridorApproach, out NavMeshHit access, 1.2f, NavMesh.AllAreas) &&
             Vector3.Distance(corridorApproach, access.position) <= 1.2f &&
             access.position.x > doorOuterX + 0.2f &&
+            NavMesh.CalculatePath(origin, access.position, NavMesh.AllAreas, path) &&
+            path.status == NavMeshPathStatus.PathComplete;
+    }
+
+    static bool SouthBreakerPositionReachable(Vector3 position, Vector3 origin, NavMeshPath path)
+    {
+        Vector3 approach = position + Vector3.back * 0.8f;
+        return NavMesh.SamplePosition(approach, out NavMeshHit access, 1.2f, NavMesh.AllAreas) &&
+            Vector3.Distance(approach, access.position) <= 1.2f &&
             NavMesh.CalculatePath(origin, access.position, NavMesh.AllAreas, path) &&
             path.status == NavMeshPathStatus.PathComplete;
     }
@@ -713,8 +726,13 @@ public class MapGenerator : MonoBehaviour
         List<RoomData> layoutRooms = new List<RoomData>(roomsToSpawn);
         RoomData room111 = roomsToSpawn.Find(room => room != null && room.prefab != null && room.prefab.name == "Room111");
         if (room111 != null)
-            for (int count = roomsToSpawn.FindAll(room => room != null && room.prefab != null && room.prefab.name == "Room111").Count;
-                count < 3; count++) layoutRooms.Add(room111);
+        {
+            int count = roomsToSpawn.FindAll(room => room != null && room.prefab != null && room.prefab.name == "Room111").Count;
+            while (count < 2) { layoutRooms.Add(room111); count++; }
+            layoutRooms.Add(room111LeverPrefab != null
+                ? new RoomData { prefab = room111LeverPrefab, sizeX = 4, sizeZ = 1 }
+                : room111);
+        }
         for (int i = 0; i < layoutRooms.Count; i++)
         {
             var room = layoutRooms[i];
@@ -751,7 +769,8 @@ public class MapGenerator : MonoBehaviour
                     }
 
                     bool isRoom212 = room.prefab.name == "Room212 1" || room.prefab.name == "Room212 2";
-                    int doorX = rx + (room.sizeX / 2);
+                    bool isLeverRoom = room.prefab.name == "Room111 1";
+                    int doorX = rx + (isLeverRoom ? room.sizeX - 1 : room.sizeX / 2);
                     int doorZ = rz - 1;
                     map[doorX, doorZ] = 3;
                     roomDoors.Add(new Vector2Int(doorX, doorZ));
@@ -768,14 +787,25 @@ public class MapGenerator : MonoBehaviour
 
                     float posX = startOffset + (rx * tileSize) + ((room.sizeX - 1) * tileSize / 2f);
                     float posZ = startOffset + (rz * tileSize) + ((room.sizeZ - 1) * tileSize / 2f);
-                    if (powerRoomCount < 3 && room.prefab.name == "Room111")
+                    int assignedPowerIndex = -1;
+                    if (powerRoomCount < 3 && (room.prefab.name == "Room111" || isLeverRoom))
                     {
-                        powerRoomCenters[powerRoomCount] = new Vector3(posX, 0f, posZ);
+                        assignedPowerIndex = powerRoomCount;
+                        powerRoomHasLever[powerRoomCount] = isLeverRoom;
+                        powerRoomCenters[powerRoomCount] = isLeverRoom
+                            ? new Vector3(posX - 12.43f, 0f, posZ)
+                            : new Vector3(posX, 0f, posZ);
                         powerRoomCount++;
                     }
-                    GameObject roomInstance = Instantiate(room.prefab, new Vector3(posX, 0, posZ),
+                    GameObject roomInstance = Instantiate(room.prefab, new Vector3(posX + (isLeverRoom ? 7.5f : 0f), 0, posZ),
                                                           isRoom212 ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity,
                                                           roomsRoot);
+                    if (isLeverRoom)
+                    {
+                        Room111LeverGate gate = roomInstance.GetComponent<Room111LeverGate>();
+                        if (gate == null) gate = roomInstance.AddComponent<Room111LeverGate>();
+                        gate.Initialize(1);
+                    }
                     Transform room212ItemSpawn = roomInstance.transform.Find("Random Item Spawn - Broken Grower");
                     if (room212ItemSpawn != null)
                     {
@@ -830,12 +860,16 @@ public class MapGenerator : MonoBehaviour
                                     Mathf.Max(leafVisual.bounds.size.x, leafVisual.bounds.size.z) + 0.1f);
                         }
                         for (int powerIndex = 0; powerIndex < powerRoomCount; powerIndex++)
-                            if (room.prefab.name == "Room111" &&
-                                Vector3.Distance(roomInstance.transform.position, powerRoomCenters[powerIndex]) < 0.1f)
+                            if (powerIndex == assignedPowerIndex)
                             {
                                 door.RequiredBreakerIndex = powerIndex;
-                                powerRoomBreakerPositions[powerIndex] = BreakerBesideRoom111Door(door, roomInstance.transform.position.x + tileSize * 0.5f);
-                                powerRoomDoorOuterX[powerIndex] = roomInstance.transform.position.x + tileSize * 0.5f;
+                                powerRoomBreakerPositions[powerIndex] = isLeverRoom
+                                    ? new Vector3(roomInstance.transform.position.x + 2.5f, 0f,
+                                        roomInstance.transform.position.z - 6.2f)
+                                    : BreakerBesideRoom111Door(door, roomInstance.transform.position.x + tileSize * 0.5f);
+                                powerRoomDoorOuterX[powerIndex] = isLeverRoom
+                                    ? roomInstance.transform.position.x + 5.13f
+                                    : roomInstance.transform.position.x + tileSize * 0.5f;
                             }
                         spawnedDoors.Add(door);
                     }

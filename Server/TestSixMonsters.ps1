@@ -91,6 +91,7 @@ try {
         Send-Packet $peer "C_NAV_BEGIN|$id|$seed|5|5|0|0|2|4|4|1|$spawns"
         for ($item=1; $item -le 3; $item++) { Send-Packet $peer "C_NAV_ITEM|$id|$item|Clue|1|0.85|1" }
         Send-Packet $peer "C_NAV_ITEM|$id|160|Decoy|3|0|0"
+        Send-Packet $peer "C_NAV_PROP|$id|Lever|1|0|0|0|0"
         Send-Packet $peer "C_NAV_CHUNK|$id|0|$mask"
         Send-Packet $peer "C_NAV_END|$id"
     }
@@ -100,6 +101,20 @@ try {
     for ($id=1; $id -le 6; $id++) {
         if ($first[$id] -ne $second[$id]) { throw "Monster $id state differs between peers" }
     }
+
+    Send-Packet $peers[0] 'MOVE|1|0|0|0|0|0|0|0|1|0|100.0'
+    $null = Wait-Packet $peers[1] '^MOVE\|1\|0\|0\|0\|'
+    Send-Packet $peers[0] 'C_PROP_USE|1|Lever|1|1'
+    $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Lever\|1\|1\|0$'
+    $null = Wait-Packet $peers[1] '^S_PROP_STATE\|Lever\|1\|1\|0$'
+    Send-Packet $peers[0] 'C_PROP_USE|1|Lever|1|0'
+    $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Lever\|1\|0\|0$'
+    $null = Wait-Packet $peers[1] '^S_PROP_STATE\|Lever\|1\|0\|0$'
+    Send-Packet $peers[0] 'C_PROP_USE|1|Lever|1|1'
+    $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Lever\|1\|1\|0$'
+    $null = Wait-Packet $peers[1] '^S_PROP_STATE\|Lever\|1\|1\|0$'
+    $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Lever\|1\|0\|0$'
+    $null = Wait-Packet $peers[1] '^S_PROP_STATE\|Lever\|1\|0\|0$'
 
     $move = 'MOVE|1|0|0|7|0|0|0|0|1|0|100.0'
     Send-Packet $peers[0] $move

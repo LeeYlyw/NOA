@@ -587,7 +587,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &5041222622377455280
 Transform:
   m_ObjectHideFlags: 0
@@ -615,8 +615,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d17ceaef798b5804fbbdbe3490ee3e75, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   interactionUI: {fileID: 8681157209339189772}
   doorHinge: {fileID: 5813862063421665852}
   rightLeaf: {fileID: 0}
@@ -845,6 +845,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1927976319400920981}
+  - component: {fileID: 771117777111777711}
   m_Layer: 0
   m_Name: Room111 1
   m_TagString: Untagged
@@ -901,6 +902,18 @@ Transform:
   - {fileID: 2772729398905653919}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &771117777111777711
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5296163832799662373}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d44311d3bfc4f3a8ebd61453e560aac, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
 --- !u!1 &5826463653495755231
 GameObject:
   m_ObjectHideFlags: 0

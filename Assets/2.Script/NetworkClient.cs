@@ -519,6 +519,9 @@ public class NetworkClient : MonoBehaviour
         const int chunkSize = 1000;
         SlidingDoorInteraction exitDoor = FindObjectOfType<SlidingDoorInteraction>();
         if (exitDoor != null) SendNavigationProp("ExitDoor", 1, 0, exitDoor.NetworkAnchor);
+        Room111LeverGate leverGate = FindObjectOfType<Room111LeverGate>();
+        if (leverGate != null)
+            SendNavigationProp("Lever", leverGate.NetworkId, 0, leverGate.LeverPosition);
         for (int offset = 0, sequence = 0; offset < edgeMask.Length; offset += chunkSize, sequence++)
             SendMessageToServer("C_NAV_CHUNK|" + playerId + "|" + sequence + "|" +
                                 edgeMask.Substring(offset, Mathf.Min(chunkSize, edgeMask.Length - offset)) +
@@ -1338,6 +1341,11 @@ public class NetworkClient : MonoBehaviour
         {
             foreach (CabinetInteraction prop in FindObjectsOfType<CabinetInteraction>())
                 if (prop.NetworkId == id) { prop.ApplyServerState(active != 0, receivingSnapshot); break; }
+        }
+        else if (parts[1] == "Lever")
+        {
+            Room111LeverGate gate = FindObjectOfType<Room111LeverGate>();
+            if (gate != null && gate.NetworkId == id) gate.ApplyServerState(active != 0);
         }
         else if (parts[1] == "Bed" && active != 0)
         {

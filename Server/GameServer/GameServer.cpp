@@ -44,6 +44,7 @@ struct PropState
     bool active = false;
     bool revealed = false;
     double startedAt = 0.0;
+    int holder = 0;
 };
 
 #include "ServerNavigation.h"
@@ -1431,7 +1432,8 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
         prop.kind = parts[2];
         int rewardBase = prop.kind == "Chair" ? 1000 : prop.kind == "Cassette" ? 2000 :
             prop.kind == "Barrel" ? 3000 : prop.kind == "Bed" ? 4000 : prop.kind == "Cabinet" ? 5000 : 0;
-        if ((rewardBase == 0 && !(prop.kind == "ExitDoor" && prop.id == 1 && prop.rewardId == 0)) || (prop.rewardId != 0 &&
+        if ((rewardBase == 0 && !(prop.kind == "ExitDoor" && prop.id == 1 && prop.rewardId == 0) &&
+            !(prop.kind == "Lever" && prop.id == 1 && prop.rewardId == 0)) || (prop.rewardId != 0 &&
             (prop.rewardId < rewardBase || prop.rewardId >= rewardBase + 1000))) return;
         upload.props.emplace(prop.kind + ":" + std::to_string(prop.id), prop);
         return;
@@ -1787,7 +1789,25 @@ void ProcessClientPacket(
             return;
         }
         PropState& state = propStates[key];
-        if (found->second.kind == "Barrel" || found->second.kind == "Bed")
+        if (found->second.kind == "Lever")
+        {
+            if (requested < 0) return;
+            if (requested == 1)
+            {
+                if (state.active && state.holder != playerId) return;
+                state.startedAt = GetTimeSeconds();
+                state.holder = playerId;
+                if (state.active) return;
+                state.active = true;
+            }
+            else
+            {
+                if (!state.active || state.holder != playerId) return;
+                state.active = false;
+                state.holder = 0;
+            }
+        }
+        else if (found->second.kind == "Barrel" || found->second.kind == "Bed")
         {
             if (state.active) return;
             state.active = true;
@@ -3003,6 +3023,16 @@ int main()
             for (const auto& entry : trustedPropSpawns)
             {
                 PropState& state = propStates[entry.first];
+                if (entry.second.kind == "Lever" && state.active &&
+                    (GetTimeSeconds() - state.startedAt > 0.45 ||
+                     !players[state.holder].hasState || players[state.holder].isDead ||
+                     matchSockets[state.holder] == INVALID_SOCKET))
+                {
+                    state.active = false;
+                    state.holder = 0;
+                    BroadcastPacket(clientSocket1, clientSocket2,
+                        "S_PROP_STATE|Lever|" + std::to_string(entry.second.id) + "|0|0");
+                }
                 if (entry.second.kind == "ExitDoor" && state.active &&
                     GetTimeSeconds() - state.startedAt >= 0.65)
                 {
