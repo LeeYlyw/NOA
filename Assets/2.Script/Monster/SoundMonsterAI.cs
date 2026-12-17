@@ -397,7 +397,7 @@ public class SoundMonsterAI : MonoBehaviour
                     int attackState = Animator.StringToHash("Base Layer.MonsterAttack");
                     if (animator.HasState(0, attackState))
                     {
-                        animator.CrossFadeInFixedTime(attackState, 0.16f, 0, 0f);
+                        animator.CrossFadeInFixedTime(attackState, 0.30f, 0, 0f);
                     }
                     else animator.SetTrigger("Attack");
                 }

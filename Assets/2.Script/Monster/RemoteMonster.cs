@@ -124,7 +124,8 @@ public class RemoteMonster : MonoBehaviour
             if (animator.HasState(0, AttackState))
             {
                 animator.CrossFadeInFixedTime(AttackState,
-                    isMeleeMonster ? 0.14f : isStealthMonster ? 0.12f : 0.16f, 0, normalizedStart);
+                    isMeleeMonster ? 0.14f : isStealthMonster ? 0.12f : isSoundMonster ? 0.30f : 0.16f,
+                    0, normalizedStart);
             }
             else
                 animator.SetTrigger("Attack");
