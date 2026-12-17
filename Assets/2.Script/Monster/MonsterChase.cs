@@ -121,7 +121,7 @@ public class MonsterChase : MonoBehaviour
             case State.Search: UpdateSearch(); break;
             case State.Attack: AttackPlayer(); break;
         }
-        if (animator != null) animator.speed = state == State.Attack ? 2f : 1f;
+        if (animator != null) animator.speed = state == State.Attack ? 1.75f : 1f;
     }
 
     void OnDisable()
@@ -381,10 +381,7 @@ public class MonsterChase : MonoBehaviour
                     int attackState = Animator.StringToHash("Base Layer.MonsterAttack");
                     if (animator.HasState(0, attackState))
                     {
-                        if (animator.GetCurrentAnimatorStateInfo(0).fullPathHash == attackState)
-                            animator.CrossFadeInFixedTime(attackState, 0.08f, 0, 0f);
-                        else
-                            animator.Play(attackState, 0, 0f);
+                        animator.CrossFadeInFixedTime(attackState, 0.14f, 0, 0f);
                     }
                     else animator.SetTrigger("Attack");
                 }
