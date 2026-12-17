@@ -7,10 +7,11 @@ using Unity.AI.Navigation;
 public sealed class Room111LeverGate : MonoBehaviour
 {
     public int NetworkId { get; private set; } = 1;
-    public Vector3 LeverPosition => transform.TransformPoint(new Vector3(7.5f, 1.2f, -5.45f));
+    public Vector3 LeverPosition => lever.position;
 
-    private Transform[] blocks;
-    private Vector3[] closedPositions;
+    private Transform lever;
+    private Transform wall;
+    private Vector3 closedPosition;
     private bool raised;
     private bool wasHolding;
     private float nextHeartbeat;
@@ -22,26 +23,16 @@ public sealed class Room111LeverGate : MonoBehaviour
 
     private void Awake()
     {
-        // These meshes and colliders are serialized in the prefab, so the room
-        // is visibly blocked in prefab mode before the scene is played.
-        blocks = new Transform[4];
-        closedPositions = new Vector3[blocks.Length];
-        for (int i = 0; i < blocks.Length; i++)
-        {
-            blocks[i] = transform.Find("Lift wall " + (i + 1));
-            if (blocks[i] == null) { enabled = false; return; }
-            closedPositions[i] = blocks[i].localPosition;
-            NavMeshModifier modifier = blocks[i].GetComponent<NavMeshModifier>();
-            if (modifier == null) modifier = blocks[i].gameObject.AddComponent<NavMeshModifier>();
-            modifier.ignoreFromBuild = true;
-            NavMeshObstacle obstacle = blocks[i].GetComponent<NavMeshObstacle>();
-            if (obstacle == null) obstacle = blocks[i].gameObject.AddComponent<NavMeshObstacle>();
-            obstacle.shape = NavMeshObstacleShape.Box;
-            obstacle.size = new Vector3(5f, 6.67f, 9.2f);
-            obstacle.center = new Vector3(0.25f, 3.335f, 0f);
-            obstacle.carving = true;
-            obstacle.carveOnlyStationary = false;
-        }
+        lever = transform.Find("Lever");
+        wall = transform.Find("Lift wall 1");
+        closedPosition = wall.localPosition;
+        wall.gameObject.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
+        var obstacle = wall.gameObject.AddComponent<NavMeshObstacle>();
+        obstacle.shape = NavMeshObstacleShape.Box;
+        obstacle.size = new Vector3(20f, 6.67f, 9.5f);
+        obstacle.center = Vector3.up * 3.335f;
+        obstacle.carving = true;
+        obstacle.carveOnlyStationary = false;
     }
 
     private void Update()
@@ -64,12 +55,8 @@ public sealed class Room111LeverGate : MonoBehaviour
         wasHolding = holding;
 
         float lift = raised ? 5f : 0f;
-        for (int i = 0; i < blocks.Length; i++)
-        {
-            Vector3 target = closedPositions[i] + Vector3.up * lift;
-            blocks[i].localPosition = Vector3.MoveTowards(blocks[i].localPosition, target,
-                Time.deltaTime * 7f);
-        }
+        wall.localPosition = Vector3.MoveTowards(wall.localPosition,
+            closedPosition + Vector3.up * lift, Time.deltaTime * 7f);
     }
 
     public void ApplyServerState(bool active) { raised = active; }

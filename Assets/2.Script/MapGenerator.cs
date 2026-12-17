@@ -96,7 +96,6 @@ public class MapGenerator : MonoBehaviour
     private readonly Vector3[] powerRoomCenters = new Vector3[3];
     private readonly Vector3[] powerRoomBreakerPositions = new Vector3[3];
     private readonly float[] powerRoomDoorOuterX = new float[3];
-    private readonly bool[] powerRoomHasLever = new bool[3];
     private int powerRoomCount;
     private AudioSource mapAmbience;
 
@@ -561,9 +560,7 @@ public class MapGenerator : MonoBehaviour
         for (int i = 0; i < powerRoomCount; i++)
         {
             Vector3 wallPosition = powerRoomBreakerPositions[i];
-            if ((powerRoomHasLever[i]
-                ? SouthBreakerPositionReachable(wallPosition, origin.position, path)
-                : BreakerPositionReachable(wallPosition, powerRoomDoorOuterX[i], origin.position, path))) continue;
+            if (BreakerPositionReachable(wallPosition, powerRoomDoorOuterX[i], origin.position, path)) continue;
             Debug.LogWarning($"[MapGenerator] Breaker {i + 1} is not reachable on the wall beside Room111 door at {wallPosition}.");
             return false;
         }
@@ -576,15 +573,6 @@ public class MapGenerator : MonoBehaviour
         return NavMesh.SamplePosition(corridorApproach, out NavMeshHit access, 1.2f, NavMesh.AllAreas) &&
             Vector3.Distance(corridorApproach, access.position) <= 1.2f &&
             access.position.x > doorOuterX + 0.2f &&
-            NavMesh.CalculatePath(origin, access.position, NavMesh.AllAreas, path) &&
-            path.status == NavMeshPathStatus.PathComplete;
-    }
-
-    static bool SouthBreakerPositionReachable(Vector3 position, Vector3 origin, NavMeshPath path)
-    {
-        Vector3 approach = position + Vector3.back * 0.8f;
-        return NavMesh.SamplePosition(approach, out NavMeshHit access, 1.2f, NavMesh.AllAreas) &&
-            Vector3.Distance(approach, access.position) <= 1.2f &&
             NavMesh.CalculatePath(origin, access.position, NavMesh.AllAreas, path) &&
             path.status == NavMeshPathStatus.PathComplete;
     }
@@ -791,13 +779,13 @@ public class MapGenerator : MonoBehaviour
                     if (powerRoomCount < 3 && (room.prefab.name == "Room111" || isLeverRoom))
                     {
                         assignedPowerIndex = powerRoomCount;
-                        powerRoomHasLever[powerRoomCount] = isLeverRoom;
                         powerRoomCenters[powerRoomCount] = isLeverRoom
-                            ? new Vector3(posX - 12.43f, 0f, posZ)
+                            ? new Vector3(posX - 14.93f, 0f, posZ)
                             : new Vector3(posX, 0f, posZ);
                         powerRoomCount++;
                     }
-                    GameObject roomInstance = Instantiate(room.prefab, new Vector3(posX + (isLeverRoom ? 7.5f : 0f), 0, posZ),
+                    // The first three cells contain the room. The eastern cell is the lever landing.
+                    GameObject roomInstance = Instantiate(room.prefab, new Vector3(posX + (isLeverRoom ? 5f : 0f), 0, posZ),
                                                           isRoom212 ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity,
                                                           roomsRoot);
                     if (isLeverRoom)
@@ -864,8 +852,8 @@ public class MapGenerator : MonoBehaviour
                             {
                                 door.RequiredBreakerIndex = powerIndex;
                                 powerRoomBreakerPositions[powerIndex] = isLeverRoom
-                                    ? new Vector3(roomInstance.transform.position.x + 2.5f, 0f,
-                                        roomInstance.transform.position.z - 6.2f)
+                                    ? new Vector3(roomInstance.transform.position.x + 5.13f, 0f,
+                                        roomInstance.transform.position.z + 3.6f)
                                     : BreakerBesideRoom111Door(door, roomInstance.transform.position.x + tileSize * 0.5f);
                                 powerRoomDoorOuterX[powerIndex] = isLeverRoom
                                     ? roomInstance.transform.position.x + 5.13f
