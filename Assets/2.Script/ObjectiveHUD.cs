@@ -24,6 +24,7 @@ public class ObjectiveHUD : MonoBehaviour
     Font font;
     bool visibilityLogged;
     InventoryUI inventoryUI;
+    SlidingDoorInteraction exitDoor;
     readonly Color accent = new Color(0.32f, 0.88f, 0.81f);
     readonly Color muted = new Color(0.53f, 0.59f, 0.65f);
 
@@ -110,7 +111,10 @@ public class ObjectiveHUD : MonoBehaviour
         if (count >= manager.needClueCount)
         {
             objective.text = "단서 완료 · 탈출문으로";
-            instruction.text = "탈출문으로 가서 문을 여세요.";
+            if (exitDoor == null) exitDoor = FindFirstObjectByType<SlidingDoorInteraction>();
+            instruction.text = exitDoor != null && exitDoor.IsOpen
+                ? "전원이 문 안으로 들어가 탈출문을 닫으세요."
+                : "탈출문을 열고 전원이 문 안으로 들어가세요.";
         }
         else
         {

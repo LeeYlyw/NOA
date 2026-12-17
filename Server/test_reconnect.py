@@ -91,6 +91,7 @@ def upload(peer, player_id, seed):
     peer.send(f"C_NAV_PAD|{player_id}|2|3|0|1")
     for item in range(1, 4):
         peer.send(f"C_NAV_ITEM|{player_id}|{item}|Clue|1|0.85|1")
+    peer.send(f"C_NAV_PROP|{player_id}|ExitDoor|1|0|1|0|1")
     peer.send(f"C_NAV_ITEM|{player_id}|4|Stealth|1|0.85|1")
     peer.send(f"C_NAV_ITEM|{player_id}|5|Heal|1|0.85|1")
     peer.send(f"C_NAV_DOOR|{player_id}|1|7|0|7")
@@ -246,13 +247,24 @@ def run_four_players():
     group[2].wait("S_PUZZLE_SOLVED")
     for item in range(1, 4):
         group[2].send(f"C_ITEM_PICKUP|3|{item}|Clue")
-    for peer in group[1:]:
-        peer.wait("S_GAME_CLEAR")
+    group[2].wait("S_CLUE_COUNT|3|3")
     group[0] = resume(tokens[0])
     restore(group[0])
-    group[0].wait("S_GAME_CLEAR")
     group[0].wait("S_PUZZLE_SOLVED")
     group[0].wait("S_CLUE_COUNT|3|3")
+    for index, peer in enumerate(group, 1):
+        peer.send(f"MOVE|{index}|3|0|1|0|0|0|0|1|0")
+    pump(0.2)
+    seed_value = int(seed)
+    code = f"{(seed_value % 10 + 7) % 10}{(seed_value // 10 + 14) % 10}{(seed_value // 100 + 21) % 10}"
+    group[2].send(f"C_PROP_USE|3|ExitDoor|1|1|{code}")
+    for peer in group:
+        peer.wait("S_PROP_STATE|ExitDoor|1|1|1")
+    pump(0.7)
+    group[2].send("C_PROP_USE|3|ExitDoor|1|0")
+    for peer in group:
+        peer.wait("S_PROP_STATE|ExitDoor|1|0|1")
+        peer.wait("S_GAME_CLEAR")
     # A disconnected voter cannot leave the other three stuck at the result screen.
     for index in range(3):
         group[index].send(f"C_RESTART|{index + 1}")

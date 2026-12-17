@@ -166,9 +166,18 @@ def run():
         group[0].wait(f"S_ITEM_PICKUP|{clue_id}|1|Clue")
     for peer in group:
         peer.wait("S_CLUE_COUNT|3|3")
-    group[0].send("C_PROP_USE|1|ExitDoor|1")
+    seed_value = int(seed)
+    code = f"{(seed_value % 10 + 7) % 10}{(seed_value // 10 + 14) % 10}{(seed_value // 100 + 21) % 10}"
+    group[0].send(f"C_PROP_USE|1|ExitDoor|1|1|{code}")
     for peer in group:
-        peer.wait("S_PROP_STATE|ExitDoor|1|1|0")
+        peer.wait("S_PROP_STATE|ExitDoor|1|1|1")
+    pump(0.7)
+    group[0].send("MOVE|1|3|0|1|0|0|0|0|1|0")
+    group[1].send("MOVE|2|3|0|1|0|0|0|0|1|0")
+    pump(0.2)
+    group[0].send("C_PROP_USE|1|ExitDoor|1|0")
+    for peer in group:
+        peer.wait("S_PROP_STATE|ExitDoor|1|0|1")
         peer.wait("S_GAME_CLEAR")
     print("PASS two clients, three locked doors, three clues, exit, reconnect and clear", flush=True)
 

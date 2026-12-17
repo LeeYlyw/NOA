@@ -45,6 +45,7 @@ def main():
             send(sock, f"C_NAV_BEGIN|{player_id}|{header}")
             send(sock, f"C_NAV_PAD|{player_id}|1|1|0|1")
             send(sock, f"C_NAV_PAD|{player_id}|2|3|0|1")
+            send(sock, f"C_NAV_PROP|{player_id}|ExitDoor|1|0|1|0|1")
             for item_id in range(1, 4):
                 send(sock, f"C_NAV_ITEM|{player_id}|{item_id}|Clue|1|0.85|1")
             send(sock, f"C_NAV_CHUNK|{player_id}|0|{make_mask()}")
@@ -90,10 +91,20 @@ def main():
         if "--complete-clues" in sys.argv:
             for item_id in range(1, 4):
                 send(sockets[0], f"C_ITEM_PICKUP|1|{item_id}|Clue")
+            read_until([sockets[0]], lambda line: line == "S_CLUE_COUNT|3|3")
+            seed = int(start.split('|')[1])
+            code = f"{(seed % 10 + 7) % 10}{(seed // 10 + 14) % 10}{(seed // 100 + 21) % 10}"
+            send(sockets[0], f"C_PROP_USE|1|ExitDoor|1|1|{code}")
+            read_until([sockets[0]], lambda line: line == "S_PROP_STATE|ExitDoor|1|1|1")
+            time.sleep(0.7)
+            for player_id, sock in enumerate(sockets, start=1):
+                send(sock, f"MOVE|{player_id}|3|0|1|0|0|0|0|1|0")
+            time.sleep(0.2)
+            send(sockets[0], "C_PROP_USE|1|ExitDoor|1|0")
+            read_until([sockets[0]], lambda line: line == "S_PROP_STATE|ExitDoor|1|0|1")
             for sock in sockets:
-                _, seen = read_until([sock], lambda line: line == "S_GAME_CLEAR", 2)
-                assert "S_CLUE_COUNT|3|3" in seen, seen[-10:]
-            print("PASS: third server-confirmed clue broadcasts clear to both clients")
+                read_until([sock], lambda line: line == "S_GAME_CLEAR", 2)
+            print("PASS: clues and team exit closure clear the match")
             return
         print(f"PASS: players {blue_id}/{orange_id} own pads; wrong answer resets; three rounds solve with {player_count} clients")
     finally:

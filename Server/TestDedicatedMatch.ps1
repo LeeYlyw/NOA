@@ -55,37 +55,40 @@ try {
             Send-Packet $peer "C_NAV_BEGIN|$id|$seed|5|5|0|0|2|4|4|1|0|0|4|0|0|4"
             Send-Packet $peer "C_NAV_PAD|$id|1|1|0|1"
             Send-Packet $peer "C_NAV_PAD|$id|2|3|0|1"
-            if ($WithExitDoor) { Send-Packet $peer "C_NAV_PROP|$id|ExitDoor|1|0|1|0|1" }
+            Send-Packet $peer "C_NAV_PROP|$id|ExitDoor|1|0|1|0|1"
             for($item=1;$item -le 3;$item++){Send-Packet $peer "C_NAV_ITEM|$id|$item|Clue|1|0.85|1"}
             Send-Packet $peer "C_NAV_CHUNK|$id|0|$mask"
             Send-Packet $peer "C_NAV_END|$id"
         }
         foreach($peer in $peers){$null=Wait-Packet $peer '^S_NAV_READY$'}
-        Send-Packet $peers[0] 'MOVE|1|1|0|1|0|0|0|0|1|0'
-        if ($WithExitDoor) { Send-Packet $peers[1] 'MOVE|2|1|0|1|0|0|0|0|1|0' }
+        for($id=1;$id -le $count;$id++){Send-Packet $peers[$id-1] "MOVE|$id|1|0|1|0|0|0|0|1|0"}
+        for($item=1;$item -le 3;$item++){
+            Send-Packet $peers[0] "C_ITEM_PICKUP|1|$item|Clue"
+            $null=Wait-Packet $peers[0] "^S_ITEM_PICKUP\|$item\|"
+        }
+        $code = "$(($seed % 10 + 7) % 10)$((([math]::Floor($seed / 10) + 14) % 10))$((([math]::Floor($seed / 100) + 21) % 10))"
         if ($WithExitDoor) {
-            $code = "$(($seed % 10 + 7) % 10)$((([math]::Floor($seed / 10) + 14) % 10))$((([math]::Floor($seed / 100) + 21) % 10))"
             $wrong = if ($code -eq '000') { '001' } else { '000' }
-            # Use a different player for the valid attempt. A 10-second wait in
-            # this tiny arena lets the monsters kill the stationary test peer.
             $wrongPeer = $peers[1]
             $wrongPlayer = 2
             Send-Packet $wrongPeer "C_PROP_USE|$wrongPlayer|ExitDoor|1|1|$wrong"
             $null=Wait-Packet $wrongPeer '^S_PROP_DENIED\|CODE$'
             Send-Packet $wrongPeer "C_PROP_USE|$wrongPlayer|ExitDoor|1|1|$code"
             $null=Wait-Packet $wrongPeer '^S_PROP_DENIED\|CODE_WAIT$'
-            Send-Packet $peers[0] "C_PROP_USE|1|ExitDoor|1|1|$code"
-            foreach($peer in $peers){$null=Wait-Packet $peer '^S_PROP_STATE\|ExitDoor\|1\|1\|0$'}
         }
-        else {
-            for($item=1;$item -le 3;$item++){Send-Packet $peers[0] "C_ITEM_PICKUP|1|$item|Clue"}
-        }
+        Send-Packet $peers[0] "C_PROP_USE|1|ExitDoor|1|1|$code"
+        foreach($peer in $peers){$null=Wait-Packet $peer '^S_PROP_STATE\|ExitDoor\|1\|1\|1$'}
+        Start-Sleep -Milliseconds 700
+        for($id=1;$id -le $count;$id++){Send-Packet $peers[$id-1] "MOVE|$id|3|0|1|0|0|0|0|1|0"}
+        Start-Sleep -Milliseconds 200
+        Send-Packet $peers[0] 'C_PROP_USE|1|ExitDoor|1|0'
+        foreach($peer in $peers){$null=Wait-Packet $peer '^S_PROP_STATE\|ExitDoor\|1\|0\|1$'}
         foreach($peer in $peers){$null=Wait-Packet $peer '^S_GAME_CLEAR$'}
         for($id=1;$id -le $count;$id++){Send-Packet $peers[$id-1] "C_RESTART|$id"}
         foreach($peer in $peers){$null=Wait-Packet $peer '^S_RESTART$'; $peer.Client.Close()}
         Start-Sleep -Milliseconds 200
         if($server.HasExited){throw 'Server exited after restart'}
-        Write-Output "PASS: $count players, navigation, $(if ($WithExitDoor) {'early exit code and cooldown'} else {'three clues without puzzle'}), clear, restart vote"
+        Write-Output "PASS: $count players, navigation, clues, team exit closure, restart vote"
     }
     Write-Output 'PASS: second complete match on the same server; items reset'
 } finally {

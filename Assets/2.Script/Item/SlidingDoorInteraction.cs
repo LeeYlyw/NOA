@@ -22,10 +22,12 @@ public class SlidingDoorInteraction : MonoBehaviour
     private AudioSource openingAudio;
     private AudioClip openingClip;
     private bool isOpen;
+    private bool isUnlocked;
     private bool codeEntryOpen;
     private string enteredCode = "";
     private float wrongCodeUntil;
     public Vector3 NetworkAnchor => interactionPoint;
+    public bool IsOpen => isOpen;
     private static int lastUseFrame = -1;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -36,9 +38,12 @@ public class SlidingDoorInteraction : MonoBehaviour
         Transform left = null, right = null, doorFrame = null;
         foreach (GameObject root in scene.GetRootGameObjects())
         {
-            if (root.name == "SM_Door_Left") left = root.transform;
-            else if (root.name == "SM_Door_Right") right = root.transform;
-            else if (root.name == "SM_Door_Frame") doorFrame = root.transform;
+            foreach (Transform part in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (part.name == "SM_Door_Left") left = part;
+                else if (part.name == "SM_Door_Right") right = part;
+                else if (part.name == "SM_Door_Frame") doorFrame = part;
+            }
         }
         if (left == null || right == null || doorFrame == null)
         {
@@ -175,14 +180,47 @@ public class SlidingDoorInteraction : MonoBehaviour
         return offset.sqrMagnitude <= interactionRange * interactionRange;
     }
 
+    private bool IsLocalPlayerInside()
+    {
+        NetworkClient network = NetworkClient.Instance;
+        if (network == null || network.localPlayerTransform == null) return false;
+        Vector3 position = network.localPlayerTransform.position;
+        // MapGeneration_Test의 탈출실은 끝 벽의 +X 방향에 있다.
+        return position.x > interactionPoint.x + 0.8f &&
+            Mathf.Abs(position.z - interactionPoint.z) < 3f &&
+            Mathf.Abs(position.y - interactionPoint.y) < 2.5f;
+    }
+
     private void Update()
     {
-        if (!CanUse() || isOpen || !Input.GetKeyDown(KeyCode.F) ||
+        if (!CanUse() || !Input.GetKeyDown(KeyCode.F) ||
             lastUseFrame == Time.frameCount ||
             ItemPickupInteraction.BlocksDoorInteraction || CassetteInteraction.BlocksOtherInteraction ||
             BarrelInteraction.BlocksOtherInteraction || BedInteraction.BlocksOtherInteraction ||
             ChairInteraction.BlocksDoorInteraction || CabinetInteraction.BlocksOtherInteraction) return;
         lastUseFrame = Time.frameCount;
+        if (isOpen)
+        {
+            if (!IsLocalPlayerInside()) return;
+            NetworkClient network = NetworkClient.Instance;
+            if (network.offlineMode)
+            {
+                if (ClueManager.instance != null &&
+                    ClueManager.instance.clueCount >= ClueManager.instance.needClueCount)
+                    ApplyServerClose();
+            }
+            else network.SendPropUse("ExitDoor", 1, false);
+            return;
+        }
+        if (isUnlocked)
+        {
+            NetworkClient network = NetworkClient.Instance;
+            if (network.offlineMode) ApplyServerOpen();
+            else network.SendPropUse("ExitDoor", 1, true);
+            return;
+        }
+        if (ClueManager.instance == null ||
+            ClueManager.instance.clueCount < ClueManager.instance.needClueCount) return;
         codeEntryOpen = true;
         enteredCode = "";
     }
@@ -191,6 +229,7 @@ public class SlidingDoorInteraction : MonoBehaviour
     {
         if (isOpen) return;
         isOpen = true;
+        isUnlocked = true;
         if (restoring)
         {
             leftLeaf.position = leftClosed - slideAxis * slideDistance;
@@ -199,6 +238,22 @@ public class SlidingDoorInteraction : MonoBehaviour
         }
         if (NetworkClient.Instance != null && !NetworkClient.Instance.offlineMode) slideDuration = 0.65f;
         // 열림이 확정된 순간에만 묵직한 미닫이문 소리를 한 번 재생한다.
+        if (openingClip != null) openingAudio.PlayOneShot(openingClip, openingVolume);
+        if (motion != null) StopCoroutine(motion);
+        motion = StartCoroutine(Slide());
+    }
+
+    public void ApplyServerClose(bool restoring = false, bool unlocked = false)
+    {
+        if (unlocked) isUnlocked = true;
+        if (!isOpen) return;
+        isOpen = false;
+        if (restoring)
+        {
+            leftLeaf.position = leftClosed;
+            rightLeaf.position = rightClosed;
+            return;
+        }
         if (openingClip != null) openingAudio.PlayOneShot(openingClip, openingVolume);
         if (motion != null) StopCoroutine(motion);
         motion = StartCoroutine(Slide());
@@ -221,17 +276,24 @@ public class SlidingDoorInteraction : MonoBehaviour
         leftLeaf.position = leftTarget;
         rightLeaf.position = rightTarget;
         motion = null;
-        // 문이 실제로 다 열린 뒤 오프라인 엔딩을 보여 준다.
-        if (isOpen && ClueManager.instance != null && NetworkClient.Instance != null &&
-            NetworkClient.Instance.offlineMode)
+        // 오프라인도 문을 닫은 뒤 탈출실 안에 있어야 승리한다.
+        if (!isOpen && ClueManager.instance != null && NetworkClient.Instance != null &&
+            NetworkClient.Instance.offlineMode && IsLocalPlayerInside())
             ClueManager.instance.ShowEnding();
     }
 
     private void OnGUI()
     {
         if (codeEntryOpen) { DrawCodeEntry(); return; }
-        if (!CanUse() || isOpen || ItemPickupInteraction.BlocksDoorInteraction) return;
-        InteractionPrompt.Draw("F", "탈출 코드 입력");
+        if (!CanUse() || ItemPickupInteraction.BlocksDoorInteraction) return;
+        if (isOpen)
+        {
+            if (IsLocalPlayerInside()) InteractionPrompt.Draw("F", "모두 들어온 뒤 탈출문 닫기");
+            return;
+        }
+        if (!isUnlocked && (ClueManager.instance == null ||
+            ClueManager.instance.clueCount < ClueManager.instance.needClueCount)) return;
+        InteractionPrompt.Draw("F", isUnlocked ? "탈출문 다시 열기" : "탈출 코드 입력");
     }
 
     private void DrawCodeEntry()
@@ -268,7 +330,9 @@ public class SlidingDoorInteraction : MonoBehaviour
         if (network == null || !CanUse() || Time.unscaledTime < wrongCodeUntil) return;
         if (network.offlineMode)
         {
-            if (ClueManager.instance != null && enteredCode == ClueManager.instance.EscapeCode)
+            if (ClueManager.instance != null &&
+                ClueManager.instance.clueCount >= ClueManager.instance.needClueCount &&
+                enteredCode == ClueManager.instance.EscapeCode)
             { codeEntryOpen = false; ApplyServerOpen(); }
             else ApplyWrongCodeCooldown();
         }

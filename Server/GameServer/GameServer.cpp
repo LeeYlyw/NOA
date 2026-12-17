@@ -43,6 +43,7 @@ struct PropState
 {
     bool active = false;
     bool revealed = false;
+    bool unlocked = false;
     double startedAt = 0.0;
 };
 
@@ -263,6 +264,22 @@ struct PlayerState
     bool isStealth = false;
     double stealthEndTime = 0.0;
 };
+
+static bool AllPlayersInsideExit(const PlayerState players[], const Vec3& door)
+{
+    if (matchPlayerCount < 1) return false;
+    for (int id = 1; id <= matchPlayerCount; ++id)
+    {
+        const PlayerState& player = players[id];
+        // The exit room in MapGeneration_Test is on the +X side of its end wall.
+        if (!player.hasState || player.isDead || restoring[id] ||
+            player.position.x <= door.x + 0.8f ||
+            std::fabs(player.position.z - door.z) >= 3.0f ||
+            std::fabs(player.position.y - door.y) >= 2.5f)
+            return false;
+    }
+    return true;
+}
 
 struct MonsterState
 {
@@ -1289,12 +1306,6 @@ void ProcessItemPickupPacket(
         clueOss << "S_CLUE_COUNT|" << clueCount << "|" << needClueCount;
         BroadcastPacket(clientSocket1, clientSocket2, clueOss.str());
 
-        if (clueCount >= needClueCount && matchResult == 0 &&
-            trustedPropSpawns.count("ExitDoor:1") == 0)
-        {
-            matchResult = 1;
-            BroadcastPacket(clientSocket1, clientSocket2, "S_GAME_CLEAR");
-        }
     }
 
     std::cout << "[ITEM PICKUP] item " << itemId
@@ -1793,22 +1804,56 @@ void ProcessClientPacket(
         }
         else if (found->second.kind == "ExitDoor")
         {
-            if (state.active) return;
-            if (GetTimeSeconds() < nextEscapeCodeAttemptAt[playerId])
+            if (clueCount < needClueCount)
             {
-                SendPacket(matchSockets[playerId], "S_PROP_DENIED|CODE_WAIT");
+                SendPacket(matchSockets[playerId], "S_PROP_DENIED|EXIT_CLUES");
                 return;
             }
-            const std::string expected = std::to_string(EscapeDigit(1)) +
-                std::to_string(EscapeDigit(2)) + std::to_string(EscapeDigit(3));
-            if (parts.size() != 6 || parts[5] != expected)
+            const double now = GetTimeSeconds();
+            if (requested == 0)
             {
-                nextEscapeCodeAttemptAt[playerId] = GetTimeSeconds() + 10.0;
-                SendPacket(matchSockets[playerId], "S_PROP_DENIED|CODE");
-                return;
+                if (!state.active) return;
+                if (now - state.startedAt < 0.65)
+                {
+                    SendPacket(matchSockets[playerId], "S_PROP_DENIED|EXIT_WAIT");
+                    return;
+                }
+                if (!AllPlayersInsideExit(players, found->second.position))
+                {
+                    SendPacket(matchSockets[playerId], "S_PROP_DENIED|EXIT_PLAYERS");
+                    return;
+                }
+                state.active = false;
             }
-            state.active = true;
-            state.startedAt = GetTimeSeconds();
+            else
+            {
+                if (state.active) return;
+                if (state.startedAt > 0.0 && now - state.startedAt < 0.65)
+                {
+                    SendPacket(matchSockets[playerId], "S_PROP_DENIED|EXIT_WAIT");
+                    return;
+                }
+                if (!state.unlocked)
+                {
+                    if (now < nextEscapeCodeAttemptAt[playerId])
+                    {
+                        SendPacket(matchSockets[playerId], "S_PROP_DENIED|CODE_WAIT");
+                        return;
+                    }
+                    const std::string expected = std::to_string(EscapeDigit(1)) +
+                        std::to_string(EscapeDigit(2)) + std::to_string(EscapeDigit(3));
+                    if (parts.size() != 6 || parts[5] != expected)
+                    {
+                        nextEscapeCodeAttemptAt[playerId] = now + 10.0;
+                        SendPacket(matchSockets[playerId], "S_PROP_DENIED|CODE");
+                        return;
+                    }
+                    state.unlocked = true;
+                    state.revealed = true;
+                }
+                state.active = true;
+            }
+            state.startedAt = now;
         }
         else if (found->second.kind == "Cassette")
         {
@@ -2836,7 +2881,7 @@ int main()
             SendPacket(socket, "S_DOOR_STATE|" + std::to_string(door.id) + "|" +
                 std::to_string(door.open || door.openingUntil > 0.0) + "|" + std::to_string(door.direction));
         SendPacket(socket, "S_CLUE_COUNT|" + std::to_string(clueCount) + "|" +
-            std::to_string(powerQuestEnabled ? 4 : 3));
+            std::to_string(needClueCount));
         if (powerQuestEnabled) SendPacket(socket, "S_POWER|" + std::to_string(fuseOwner[0]) + "|" +
             std::to_string(fuseOwner[1]) + "|" + std::to_string(fuseOwner[2]) + "|" +
             std::to_string(breakerRepaired[0]) + "|" + std::to_string(breakerRepaired[1]) + "|" +
@@ -2947,9 +2992,16 @@ int main()
             for (const auto& entry : trustedPropSpawns)
             {
                 PropState& state = propStates[entry.first];
-                if (entry.second.kind == "ExitDoor" && state.active &&
-                    GetTimeSeconds() - state.startedAt >= 0.65)
+                if (entry.second.kind == "ExitDoor" && state.unlocked && !state.active &&
+                    state.startedAt > 0.0 && GetTimeSeconds() - state.startedAt >= 0.65)
                 {
+                    if (!AllPlayersInsideExit(players, entry.second.position))
+                    {
+                        // Closing without the whole team inside cannot finish the match.
+                        // They can reopen the unlocked door and try again.
+                        state.startedAt = 0.0;
+                        continue;
+                    }
                     bool inTime = state.startedAt + 0.65 < matchStartedAt + MatchDurationSeconds;
                     matchResult = inTime ? 1 : 2;
                     if (!inTime) matchEndReason = "TIME";
