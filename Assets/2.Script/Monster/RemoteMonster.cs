@@ -118,13 +118,13 @@ public class RemoteMonster : MonoBehaviour
             // MonsterAttack. A trigger alone does not restart that same state.
             animator.SetBool("isAttack", true);
             attackVisualUntil = Time.time + Mathf.Max(0.1f, 1.5f - attackElapsed);
-            float normalizedStart = isSoundMonster ? attackElapsed * 1.75f / 2.3f :
+            float normalizedStart = isSoundMonster ? attackElapsed * 1.75f / 2.6333334f :
                 isMeleeMonster ? attackElapsed * 1.75f / 2.6333334f :
                 isStealthMonster ? attackElapsed / 1.5f : 0f;
             if (animator.HasState(0, AttackState))
             {
                 animator.CrossFadeInFixedTime(AttackState,
-                    isMeleeMonster ? 0.14f : isStealthMonster ? 0.12f : 0.08f, 0, normalizedStart);
+                    isMeleeMonster ? 0.14f : isStealthMonster ? 0.12f : 0.16f, 0, normalizedStart);
             }
             else
                 animator.SetTrigger("Attack");
