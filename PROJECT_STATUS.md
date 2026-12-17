@@ -1308,3 +1308,8 @@
 - 로컬의 111방 여닫이 문과 새 111방 프리팹, 원격의 미니맵·UI·몬스터 분산·서버 테스트 변경을 병합했다. 상태 문서의 두 기록을 모두 보존했다. 기존 씬의 미커밋 공백·프리팹 참조 변경은 병합 커밋에서 제외해 보존한다.
 - C# 전체 컴파일 및 C++ Release 빌드 성공. `TestSixMonsters`, `TestPlayerAbilities`, `TestDedicatedMatch -WithExitDoor`, `TestPropSync` 통과. Unity 실제 화면과 두 PC 검증은 별도 확인이 필요하다.
 
+## 2026-12-18 212 1호실 모니터 끼임 수정
+
+- `Room212 1.prefab`의 `SM_LabDisplay01_2` 인스턴스에서 추가된 BoxCollider를 제거했다. 원본 메시 콜라이더 제거 상태는 유지한다. 모니터가 놓인 `SM_LabDesk03_2`의 바닥부터 상판까지 이어지는 BoxCollider가 해당 공간의 충돌을 담당한다.
+- 프리팹 참조와 변경 파일의 공백 오류는 정적 검사로 확인했다. Unity 플레이에서 모니터 앞과 책상 모서리를 따라 이동하며 끼임이 사라졌는지 확인이 필요하다.
+
