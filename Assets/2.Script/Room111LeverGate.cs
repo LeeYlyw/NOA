@@ -9,18 +9,11 @@ public sealed class Room111LeverGate : MonoBehaviour
     public int NetworkId { get; private set; } = 1;
     public Vector3 LeverPosition => transform.TransformPoint(new Vector3(7.5f, 1.2f, -5.45f));
 
-    private readonly Vector3[] blockCenters = {
-        new Vector3(-12.5f, 1.8f, 0f),
-        new Vector3(-7.5f, 1.8f, 0f),
-        new Vector3(-2.5f, 1.8f, 0f),
-        new Vector3(2.5f, 1.8f, 0f)
-    };
     private Transform[] blocks;
     private Vector3[] closedPositions;
     private bool raised;
     private bool wasHolding;
     private float nextHeartbeat;
-    private Material wallMaterial;
 
     public void Initialize(int id)
     {
@@ -29,65 +22,24 @@ public sealed class Room111LeverGate : MonoBehaviour
 
     private void Awake()
     {
-        // The old east door is a logical navigation ID only. Its visible leaf,
-        // collider and F interaction are removed by disabling its GameObject.
-        Transform oldDoor = transform.Find("door (1)");
-        if (oldDoor != null) oldDoor.gameObject.SetActive(false);
-        Transform lever = transform.Find("Lever");
-        if (lever != null)
-        {
-            Vector3 position = lever.localPosition;
-            position.x = 7.5f;
-            position.z = -5.45f;
-            lever.localPosition = position;
-        }
-
-        // Open the south wall next to the lever so both players can enter the
-        // first chamber. The removed east opening is sealed by a solid wall.
-        foreach (Transform child in transform)
-            if (child.name == "SM_Wall (20)" ||
-                child.name == "SM_MWall03-350x350-1 (34)" ||
-                child.name == "SM_MWall03-350x350-1 (40)")
-                child.gameObject.SetActive(false);
-
-        Renderer source = GetComponentInChildren<Renderer>();
-        if (source != null) wallMaterial = source.sharedMaterial;
-        CreateWall("Sealed east doorway", new Vector3(9.95f, 1.8f, -2.36f),
-            new Vector3(0.5f, 3.6f, 3.5f), false);
-        CreateWall("South entrance left", new Vector3(2.25f, 1.8f, -5f),
-            new Vector3(4.5f, 3.6f, 0.5f), false);
-        CreateWall("South entrance right", new Vector3(8.25f, 1.8f, -5f),
-            new Vector3(3.5f, 3.6f, 0.5f), false);
-
-        blocks = new Transform[blockCenters.Length];
+        // These meshes and colliders are serialized in the prefab, so the room
+        // is visibly blocked in prefab mode before the scene is played.
+        blocks = new Transform[4];
         closedPositions = new Vector3[blocks.Length];
         for (int i = 0; i < blocks.Length; i++)
         {
-            blocks[i] = CreateWall("Lift wall " + (i + 1), blockCenters[i],
-                new Vector3(5f, 3.6f, 9.2f), true);
+            blocks[i] = transform.Find("Lift wall " + (i + 1));
+            if (blocks[i] == null) { enabled = false; return; }
             closedPositions[i] = blocks[i].localPosition;
-        }
-    }
-
-    private Transform CreateWall(string label, Vector3 position, Vector3 scale, bool moving)
-    {
-        GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        cube.name = label;
-        cube.transform.SetParent(transform, false);
-        cube.transform.localPosition = position;
-        cube.transform.localScale = scale;
-        if (wallMaterial != null) cube.GetComponent<Renderer>().sharedMaterial = wallMaterial;
-        if (moving)
-        {
-            // Bake the floor below the gate; the obstacle supplies its live collision.
-            NavMeshModifier modifier = cube.AddComponent<NavMeshModifier>();
+            NavMeshModifier modifier = blocks[i].GetComponent<NavMeshModifier>();
+            if (modifier == null) modifier = blocks[i].gameObject.AddComponent<NavMeshModifier>();
             modifier.ignoreFromBuild = true;
-            NavMeshObstacle obstacle = cube.AddComponent<NavMeshObstacle>();
+            NavMeshObstacle obstacle = blocks[i].GetComponent<NavMeshObstacle>();
+            if (obstacle == null) obstacle = blocks[i].gameObject.AddComponent<NavMeshObstacle>();
             obstacle.shape = NavMeshObstacleShape.Box;
             obstacle.carving = true;
             obstacle.carveOnlyStationary = false;
         }
-        return cube.transform;
     }
 
     private void Update()
