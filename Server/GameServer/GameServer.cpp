@@ -74,6 +74,10 @@ static ServerNavigation navigation;
 static int activeMonsterCount = 2;
 static constexpr int MaxPlayers = 4;
 static constexpr int DownedDurationSeconds = 60;
+static constexpr double DecoyDurationSeconds = 10.0;
+static constexpr float DecoyRadius = 18.0f;
+struct DecoySignal { Vec3 position; double expiresAt; };
+static std::vector<DecoySignal> decoySignals;
 static SOCKET matchSockets[MaxPlayers + 1] = {};
 static int matchPlayerCount = 0;
 static std::string resumeTokens[MaxPlayers + 1];
@@ -168,7 +172,8 @@ enum class ItemType
     Heal,
     Resurrection,
     Clue,
-    Flashlight
+    Flashlight,
+    Decoy
 };
 
 struct ItemState
@@ -200,6 +205,7 @@ void ResetSession()
     authorityPlayer = 1;
     authorityEpoch = 1;
     navigation = ServerNavigation{};
+    decoySignals.clear();
     matchPlayerCount = 0;
     trustedItemSpawns.clear();
     trustedPropSpawns.clear();
@@ -397,6 +403,7 @@ ItemType StringToItemType(const std::string& value)
     if (value == "Resurrection") return ItemType::Resurrection;
     if (value == "Clue") return ItemType::Clue;
     if (value == "Flashlight") return ItemType::Flashlight;
+    if (value == "Decoy") return ItemType::Decoy;
     return ItemType::Unknown;
 }
 
@@ -410,6 +417,7 @@ std::string ItemTypeToString(ItemType type)
     case ItemType::Resurrection: return "Resurrection";
     case ItemType::Clue: return "Clue";
     case ItemType::Flashlight: return "Flashlight";
+    case ItemType::Decoy: return "Decoy";
     default: return "Unknown";
     }
 }
@@ -2297,6 +2305,16 @@ void ProcessClientPacket(
             { deny(); return; }
             players[playerId].position = destination;
         }
+        else if (requestedType == ItemType::Decoy)
+        {
+            if (targetId != 0 || !navigation.ready ||
+                Distance2D(destination, players[playerId].position) > 10.0f ||
+                std::fabs(destination.y - players[playerId].position.y) > 2.0f ||
+                navigation.ClosestCell(destination) < 0 ||
+                !navigation.HasLineOfSight(players[playerId].position, destination))
+            { deny(); return; }
+            decoySignals.push_back({destination, GetTimeSeconds() + DecoyDurationSeconds});
+        }
         else { deny(); return; }
 
         item->second.isConsumed = true;
@@ -2517,9 +2535,38 @@ void UpdateMonsters(
     float deltaTime,
     double now)
 {
+    decoySignals.erase(std::remove_if(decoySignals.begin(), decoySignals.end(),
+        [now](const DecoySignal& signal) { return now >= signal.expiresAt; }), decoySignals.end());
     for (int i = 0; i < activeMonsterCount; ++i)
     {
         monsters[i].pendingDoorId = 0;
+        const DecoySignal* nearestDecoy = nullptr;
+        float nearestDistance = DecoyRadius;
+        for (const DecoySignal& signal : decoySignals)
+        {
+            float distance = Distance2D(monsters[i].position, signal.position);
+            if (distance < nearestDistance)
+            { nearestDistance = distance; nearestDecoy = &signal; }
+        }
+        if (nearestDecoy != nullptr)
+        {
+            MonsterState& monster = monsters[i];
+            monster.isAttack = false;
+            monster.attackPending = false;
+            monster.targetPlayerId = 0;
+            monster.lostSightAt = 0.0;
+            monster.state = MonsterAIState::Investigate;
+            monster.moveSpeed = monster.searchSpeed;
+            if (nearestDistance > 0.6f)
+                MoveToward(monster, nearestDecoy->position, deltaTime);
+            else
+            {
+                monster.isWalk = false;
+                monster.currentSpeed = 0.0f;
+                FaceTarget(monster, nearestDecoy->position);
+            }
+            continue;
+        }
         if (monsters[i].type == MonsterType::Vision)
         {
             UpdateVisionMonster(monsters[i], monsters, players, clientSocket1, clientSocket2, deltaTime, now);
@@ -2831,6 +2878,15 @@ int main()
             const auto& item = entry.second;
             if (item.isPicked) SendPacket(socket, "S_SNAPSHOT_ITEM|" + std::to_string(item.itemId) + "|" +
                 std::to_string(item.isConsumed ? 0 : item.pickedByPlayerId) + "|" + ItemTypeToString(item.type));
+        }
+        for (const DecoySignal& signal : decoySignals)
+        {
+            double remaining = signal.expiresAt - GetTimeSeconds();
+            if (remaining <= 0.0) continue;
+            std::ostringstream active;
+            active << "S_DECOY_ACTIVE|" << signal.position.x << "|" << signal.position.y
+                   << "|" << signal.position.z << "|" << remaining;
+            SendPacket(socket, active.str());
         }
         for (const auto& door : navigation.doors)
             SendPacket(socket, "S_DOOR_STATE|" + std::to_string(door.id) + "|" +

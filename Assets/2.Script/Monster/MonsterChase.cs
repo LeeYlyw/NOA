@@ -75,6 +75,21 @@ public class MonsterChase : MonoBehaviour
     {
         if (agent == null || !agent.enabled || !agent.isOnNavMesh) return;
 
+        if (DecoyEffectVisual.TryGetTarget(transform.position, out Vector3 decoyTarget))
+        {
+            state = State.Search;
+            player = null;
+            pendingHitAt = -1f;
+            pendingTarget = null;
+            lastSeenPosition = decoyTarget;
+            searchingAround = false;
+            agent.speed = searchSpeed;
+            if (WaitForNearbyDoor()) { agent.isStopped = true; return; }
+            MoveTo(decoyTarget);
+            SetWalking(Vector3.Distance(transform.position, decoyTarget) > 0.6f);
+            return;
+        }
+
         agent.speed = state == State.Chase || state == State.Attack ? chaseSpeed :
                       state == State.Search ? searchSpeed : patrolSpeed;
 

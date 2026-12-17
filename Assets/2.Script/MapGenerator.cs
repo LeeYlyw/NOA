@@ -1798,6 +1798,24 @@ public class MapGenerator : MonoBehaviour
         for (int i = 0; i < 6; i++)
             power.CreateObject(i, i >= 3 ? powerRoomBreakerPositions[i - 3] : GetFuseSpawnAwayFromPowerRooms(i));
 
+        // Two visible throwables per stage, with IDs outside the room reward ranges.
+        List<Vector3> decoySpawns = corridorMonsterSpawns.FindAll(point =>
+            Vector3.Distance(point, p1Pos) > tileSize * 1.5f &&
+            Vector3.Distance(point, p2Pos) > tileSize * 1.5f &&
+            System.Array.TrueForAll(spawnedMonsters, monster =>
+                monster == null || Vector3.Distance(point, monster.transform.position) > tileSize));
+        System.Random decoyRandom = new System.Random(generationSeed ^ 0xDEC0);
+        for (int i = 0; i < 2 && decoySpawns.Count > 0; i++)
+        {
+            int index = decoyRandom.Next(decoySpawns.Count);
+            Vector3 floor = decoySpawns[index];
+            decoySpawns.RemoveAt(index);
+            decoySpawns.RemoveAll(point => Vector3.Distance(point, floor) < tileSize * 2f);
+            PotionItem decoy = CreateDecoyPickup(floor, 160 + i);
+            spawnedEntities.Add(decoy.gameObject);
+            spawnedPotions.Add(decoy);
+        }
+
         // Room 212 has visible pickups beside the broken grower and inside the open box.
         if (room212ItemSpawns.Count > 0)
         {
@@ -2350,6 +2368,44 @@ public class MapGenerator : MonoBehaviour
                 view.transform.position = cameraPosition;
             }
         }
+    }
+
+    static ItemData decoyItemData;
+
+    static ItemData GetDecoyItemData()
+    {
+        if (decoyItemData != null) return decoyItemData;
+        decoyItemData = ScriptableObject.CreateInstance<ItemData>();
+        decoyItemData.itemName = "소리 유인탄";
+        decoyItemData.type = ItemData.ItemType.Decoy;
+        Texture2D icon = new Texture2D(48, 48, TextureFormat.RGBA32, false);
+        for (int y = 0; y < 48; y++)
+        for (int x = 0; x < 48; x++)
+        {
+            float radius = Vector2.Distance(new Vector2(x, y), new Vector2(23.5f, 23.5f));
+            bool signal = radius < 7f || (radius > 12f && radius < 15f) ||
+                (radius > 20f && radius < 23f);
+            icon.SetPixel(x, y, signal ? new Color(0.3f, 0.95f, 1f) : Color.clear);
+        }
+        icon.Apply();
+        decoyItemData.icon = Sprite.Create(icon, new Rect(0, 0, 48, 48),
+            new Vector2(0.5f, 0.5f));
+        return decoyItemData;
+    }
+
+    PotionItem CreateDecoyPickup(Vector3 floor, int id)
+    {
+        GameObject item = new GameObject("소리 유인탄 " + id);
+        item.transform.SetParent(itemsRoot, false);
+        item.transform.position = floor + Vector3.up * 0.65f;
+        PotionItem pickup = item.AddComponent<PotionItem>();
+        pickup.itemId = id;
+        pickup.itemData = GetDecoyItemData();
+        pickup.SetInteractionPosition(floor);
+        pickup.SetProximityInteraction(1.5f);
+        AddCluePart(item.transform, PrimitiveType.Sphere, "Item visual", Vector3.zero,
+            new Vector3(0.5f, 0.5f, 0.5f), new Color(0.2f, 0.9f, 1f));
+        return pickup;
     }
 
     PotionItem CreateCluePickup(Vector3 floorPosition, ItemData clueData, int id)

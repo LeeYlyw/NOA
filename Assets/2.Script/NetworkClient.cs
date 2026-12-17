@@ -983,6 +983,7 @@ public class NetworkClient : MonoBehaviour
                 connectionNoticeUntil = Time.unscaledTime + 3f;
                 break;
             case "S_ITEM_USED": ProcessItemUsedPacket(parts); break;
+            case "S_DECOY_ACTIVE": ProcessDecoyActivePacket(parts); break;
             case "S_ITEM_USE_DENIED": ProcessItemUseDeniedPacket(parts); break;
             case "S_DOOR_STATE": ProcessDoorStatePacket(parts); break;
             case "S_ITEM_PICKUP_DENIED": ProcessItemPickupDeniedPacket(parts); break;
@@ -1407,6 +1408,12 @@ public class NetworkClient : MonoBehaviour
             if (target != null && ItemEffectManager.Instance != null)
                 ItemEffectManager.Instance.PlayResurrectionEffect(target.transform.position);
         }
+        else if (parts[3] == "Decoy")
+        {
+            if (ItemEffectManager.Instance != null)
+                ItemEffectManager.Instance.PlayDecoyEffect(new Vector3(x, y, z), 10f,
+                    owner.transform.position + Vector3.up * 1.4f);
+        }
         if (ownerId == playerId)
         {
             InventoryManager inventory = FindObjectOfType<InventoryManager>();
@@ -1420,6 +1427,18 @@ public class NetworkClient : MonoBehaviour
         InventoryManager inventory = FindObjectOfType<InventoryManager>();
         if (inventory != null) inventory.ApplyItemUse(itemId, false);
         Debug.LogWarning("[Item] Server rejected item use " + itemId);
+    }
+
+    void ProcessDecoyActivePacket(string[] parts)
+    {
+        if (parts.Length != 5 ||
+            !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float x) ||
+            !float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float y) ||
+            !float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float z) ||
+            !float.TryParse(parts[4], NumberStyles.Float, CultureInfo.InvariantCulture, out float remaining) ||
+            remaining <= 0f) return;
+        if (ItemEffectManager.Instance != null)
+            ItemEffectManager.Instance.PlayDecoyEffect(new Vector3(x, y, z), remaining);
     }
 
     void ProcessPlayerStealthPacket(string[] parts)

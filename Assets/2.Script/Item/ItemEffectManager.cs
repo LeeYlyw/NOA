@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 // Visuals are spawned only after an item use is accepted. They never carry
 // PotionItem, inventory state, or world pickup colliders.
@@ -31,6 +32,28 @@ public class ItemEffectManager : MonoBehaviour
     public void PlayTeleportEffect(Vector3 position) => Play(teleportEffectPrefab, position);
     public void PlayResurrectionEffect(Vector3 position) => Play(resurrectionEffectPrefab, position);
 
+    public void PlayDecoyEffect(Vector3 position, float seconds, Vector3? throwOrigin = null)
+    {
+        GameObject signal = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        signal.name = "소리 유인탄 효과";
+        signal.transform.position = throwOrigin ?? position + Vector3.up * 0.3f;
+        Collider collider = signal.GetComponent<Collider>();
+        if (collider != null) Destroy(collider);
+        Renderer renderer = signal.GetComponent<Renderer>();
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (shader == null) shader = Shader.Find("Unlit/Color");
+        if (shader == null && renderer.sharedMaterial != null)
+            shader = renderer.sharedMaterial.shader;
+        if (shader != null)
+        {
+            Material material = new Material(shader);
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", new Color(0.2f, 0.9f, 1f));
+            else material.color = new Color(0.2f, 0.9f, 1f);
+            renderer.material = material;
+        }
+        signal.AddComponent<DecoyEffectVisual>().Initialize(position, seconds, throwOrigin);
+    }
+
     static void Play(GameObject prefab, Vector3 position)
     {
         if (prefab == null) return;
@@ -60,5 +83,61 @@ public class ItemEffectManager : MonoBehaviour
             if (main.loop) particle.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
         Destroy(effect, Mathf.Clamp(lifetime + 0.4f, 1f, 6f));
+    }
+}
+
+public class DecoyEffectVisual : MonoBehaviour
+{
+    static readonly List<DecoyEffectVisual> active = new List<DecoyEffectVisual>();
+    Vector3 attractionPosition;
+    Vector3 throwOrigin;
+    float launchedAt;
+    bool flying;
+    float expiresAt;
+
+    public void Initialize(Vector3 position, float seconds, Vector3? origin)
+    {
+        attractionPosition = position;
+        throwOrigin = origin ?? position;
+        flying = origin.HasValue;
+        launchedAt = Time.time;
+        expiresAt = Time.time + seconds;
+        active.Add(this);
+        Destroy(gameObject, seconds);
+    }
+
+    public static bool TryGetTarget(Vector3 monsterPosition, out Vector3 target)
+    {
+        target = Vector3.zero;
+        float nearest = 18f;
+        foreach (DecoyEffectVisual signal in active)
+        {
+            if (signal == null || Time.time >= signal.expiresAt) continue;
+            float distance = Vector3.Distance(monsterPosition, signal.attractionPosition);
+            if (distance >= nearest) continue;
+            nearest = distance;
+            target = signal.attractionPosition;
+        }
+        return nearest < 18f;
+    }
+
+    void Update()
+    {
+        if (flying)
+        {
+            float progress = Mathf.Clamp01((Time.time - launchedAt) / 0.4f);
+            transform.position = Vector3.Lerp(throwOrigin, attractionPosition + Vector3.up * 0.3f,
+                progress) + Vector3.up * (Mathf.Sin(progress * Mathf.PI) * 1.1f);
+            if (progress >= 1f) flying = false;
+        }
+        float pulse = 0.42f + 0.08f * Mathf.Sin(Time.time * 9f);
+        transform.localScale = Vector3.one * pulse;
+    }
+
+    void OnDestroy()
+    {
+        active.Remove(this);
+        Renderer renderer = GetComponent<Renderer>();
+        if (renderer != null && renderer.material != null) Destroy(renderer.material);
     }
 }
