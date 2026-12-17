@@ -15,6 +15,7 @@ public class DoorInteraction : MonoBehaviour
     public float rotateSpeed = 2f;
     public bool useSlidingDoor;
     [Min(0.1f)] public float slideDistance = 1.5f;
+    public bool swingHingeAtLeafEdge;
 
     [Header("Door Sounds")]
     public AudioClip openSound;
@@ -29,7 +30,9 @@ public class DoorInteraction : MonoBehaviour
         (CoopShapePuzzle.Instance == null || !CoopShapePuzzle.Instance.IsSolved);
     private bool IsMissionLocked => IsPowerLocked || IsPuzzleLocked;
     public void SetNetworkId(int id) { NetworkId = id; }
-    public Vector3 GetNetworkAnchor() => rightLeaf != null ? (doorHinge.position + rightLeaf.position) * 0.5f : doorHinge != null ? doorHinge.position : transform.position;
+    public Vector3 GetNetworkAnchor() => swingHingeAtLeafEdge ? transform.position :
+        rightLeaf != null ? (doorHinge.position + rightLeaf.position) * 0.5f :
+        doorHinge != null ? doorHinge.position : transform.position;
 
     private AudioSource audioSource;
     private bool isNear;
@@ -54,6 +57,9 @@ public class DoorInteraction : MonoBehaviour
             enabled = false;
             return;
         }
+
+        if (swingHingeAtLeafEdge && !useSlidingDoor && rightLeaf == null)
+            MoveHingeToLeafEdge();
 
         closedRotation = doorHinge.localRotation;
         closedUpWorld = doorHinge.up;
@@ -96,6 +102,27 @@ public class DoorInteraction : MonoBehaviour
         audioSource.playOnAwake = false;
 
         BuildPrompt();
+    }
+
+    private void MoveHingeToLeafEdge()
+    {
+        Renderer leaf = doorHinge.GetComponentInChildren<Renderer>(true);
+        if (leaf == null) return;
+        Bounds bounds = leaf.bounds;
+        Vector3 widthAxis = bounds.size.z >= bounds.size.x ? Vector3.forward : Vector3.right;
+        float width = Mathf.Max(bounds.size.x, bounds.size.z);
+        if (width < 0.2f) return;
+        Vector3 pivot = new Vector3(bounds.center.x, doorHinge.position.y, bounds.center.z) -
+            widthAxis * (width * 0.5f - 0.04f);
+        Transform[] children = new Transform[doorHinge.childCount];
+        Vector3[] positions = new Vector3[children.Length];
+        for (int i = 0; i < children.Length; i++)
+        {
+            children[i] = doorHinge.GetChild(i);
+            positions[i] = children[i].position;
+        }
+        doorHinge.position = pivot;
+        for (int i = 0; i < children.Length; i++) children[i].position = positions[i];
     }
 
     private void Update()
