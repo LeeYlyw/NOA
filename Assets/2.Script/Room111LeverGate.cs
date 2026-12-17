@@ -37,6 +37,8 @@ public sealed class Room111LeverGate : MonoBehaviour
             NavMeshObstacle obstacle = blocks[i].GetComponent<NavMeshObstacle>();
             if (obstacle == null) obstacle = blocks[i].gameObject.AddComponent<NavMeshObstacle>();
             obstacle.shape = NavMeshObstacleShape.Box;
+            obstacle.size = new Vector3(5f, 3.5f, 9.2f);
+            obstacle.center = new Vector3(0f, 1.75f, 0f);
             obstacle.carving = true;
             obstacle.carveOnlyStationary = false;
         }
