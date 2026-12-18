@@ -1845,7 +1845,6 @@ public class MapGenerator : MonoBehaviour
             {
                 PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
                 return item != null && item.itemData != null &&
-                    item.itemData.type != ItemData.ItemType.Resurrection &&
                     item.itemData.type != ItemData.ItemType.Clue;
             });
             if (floorItemPrefabs.Count > 0)
@@ -1889,7 +1888,6 @@ public class MapGenerator : MonoBehaviour
             {
                 PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
                 return item != null && item.itemData != null &&
-                    item.itemData.type != ItemData.ItemType.Resurrection &&
                     item.itemData.type != ItemData.ItemType.Clue;
             });
             if (shelfItemPrefabs.Count > 0)
@@ -1937,7 +1935,6 @@ public class MapGenerator : MonoBehaviour
             {
                 PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
                 return item != null && item.itemData != null &&
-                    item.itemData.type != ItemData.ItemType.Resurrection &&
                     item.itemData.type != ItemData.ItemType.Clue;
             });
             if (capsuleItems.Count > 0)
@@ -1993,7 +1990,6 @@ public class MapGenerator : MonoBehaviour
             {
                 PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
                 return item != null && item.itemData != null &&
-                    item.itemData.type != ItemData.ItemType.Resurrection &&
                     item.itemData.type != ItemData.ItemType.Clue;
             });
             if (bookshelfItems.Count > 0)
@@ -2078,12 +2074,11 @@ public class MapGenerator : MonoBehaviour
         NetworkClient currentNetwork = NetworkClient.Instance;
         if (currentNetwork != null && spawnedChairs.Count > 0)
         {
-            // 부활 아이템은 제외하고, 단서 4개는 고정 퀘스트 아이템으로 유지한다.
+            // 단서 4개는 고정 퀘스트 아이템으로 유지한다.
             List<GameObject> hiddenItemPrefabs = ordinaryItemPrefabs.FindAll(prefab =>
             {
                 PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
                 return item != null && item.itemData != null &&
-                    item.itemData.type != ItemData.ItemType.Resurrection &&
                     item.itemData.type != ItemData.ItemType.Clue;
             });
             if (hiddenItemPrefabs.Count > 0)
@@ -2131,18 +2126,21 @@ public class MapGenerator : MonoBehaviour
 
         if (currentNetwork != null && spawnedCassettes.Count > 0)
         {
-            GameObject resurrectionPrefab = ordinaryItemPrefabs.Find(prefab =>
+            List<GameObject> cassetteItemPrefabs = ordinaryItemPrefabs.FindAll(prefab =>
             {
                 PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
                 return item != null && item.itemData != null &&
-                    item.itemData.type == ItemData.ItemType.Resurrection;
+                    item.itemData.type != ItemData.ItemType.Clue;
             });
-            if (resurrectionPrefab != null)
+            if (cassetteItemPrefabs.Count > 0)
             {
+                System.Random cassetteRandom = new System.Random(generationSeed ^ 0xCA55E);
                 for (int i = 0; i < spawnedCassettes.Count; i++)
                 {
                     CassetteInteraction cassette = spawnedCassettes[i];
-                    GameObject reward = Instantiate(resurrectionPrefab, cassette.transform.position,
+                    GameObject reward = Instantiate(
+                        cassetteItemPrefabs[cassetteRandom.Next(cassetteItemPrefabs.Count)],
+                        cassette.transform.position,
                         Quaternion.identity, itemsRoot);
                     PotionItem pickup = reward.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(reward); continue; }
@@ -2152,7 +2150,7 @@ public class MapGenerator : MonoBehaviour
                     spawnedPotions.Add(pickup);
                 }
             }
-            else Debug.LogWarning("[MapGenerator] No resurrection prefab for cassette rewards.");
+            else Debug.LogWarning("[MapGenerator] No eligible item prefab for cassette rewards.");
         }
 
         // 드럼통 세 개가 있는 방도 보상은 방마다 하나만 준다. 나머지 드럼통은 비어 있다.
@@ -2162,7 +2160,6 @@ public class MapGenerator : MonoBehaviour
             {
                 PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
                 return item != null && item.itemData != null &&
-                    item.itemData.type != ItemData.ItemType.Resurrection &&
                     item.itemData.type != ItemData.ItemType.Clue;
             });
             if (barrelItemPrefabs.Count > 0)
@@ -2199,7 +2196,6 @@ public class MapGenerator : MonoBehaviour
             {
                 PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
                 return item != null && item.itemData != null &&
-                    item.itemData.type != ItemData.ItemType.Resurrection &&
                     item.itemData.type != ItemData.ItemType.Clue;
             });
             if (bedItemPrefabs.Count > 0)
@@ -2235,12 +2231,11 @@ public class MapGenerator : MonoBehaviour
             foreach (CabinetInteraction cabinet in roomCabinets) cabinet.NetworkId = ++cabinetId;
         if (currentNetwork != null && cabinetRooms.Count > 0)
         {
-            // 부활 아이템과 진행에 필요한 단서는 캐비닛의 랜덤 보상에서 제외한다.
+            // 진행에 필요한 단서는 캐비닛의 랜덤 보상에서 제외한다.
             List<GameObject> cabinetItems = ordinaryItemPrefabs.FindAll(prefab =>
             {
                 PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
                 return item != null && item.itemData != null &&
-                    item.itemData.type != ItemData.ItemType.Resurrection &&
                     item.itemData.type != ItemData.ItemType.Clue;
             });
             if (cabinetItems.Count > 0)
