@@ -521,7 +521,10 @@ public class NetworkClient : MonoBehaviour
         if (exitDoor != null) SendNavigationProp("ExitDoor", 1, 0, exitDoor.NetworkAnchor);
         Room111LeverGate leverGate = FindObjectOfType<Room111LeverGate>();
         if (leverGate != null)
+        {
             SendNavigationProp("Lever", leverGate.NetworkId, 0, leverGate.LeverPosition);
+            SendNavigationProp("EmergencyExit", leverGate.NetworkId, 0, leverGate.EmergencyPosition);
+        }
         for (int offset = 0, sequence = 0; offset < edgeMask.Length; offset += chunkSize, sequence++)
             SendMessageToServer("C_NAV_CHUNK|" + playerId + "|" + sequence + "|" +
                                 edgeMask.Substring(offset, Mathf.Min(chunkSize, edgeMask.Length - offset)) +
@@ -1350,6 +1353,11 @@ public class NetworkClient : MonoBehaviour
             foreach (CabinetInteraction prop in FindObjectsOfType<CabinetInteraction>())
                 if (prop.NetworkId == id) { prop.ApplyServerState(active != 0, receivingSnapshot); break; }
         }
+        else if (parts[1] == "EmergencyExit")
+        {
+            Room111LeverGate gate = FindObjectOfType<Room111LeverGate>();
+            if (gate != null && gate.NetworkId == id) gate.ApplyEmergencyState(active != 0);
+        }
         else if (parts[1] == "Lever")
         {
             Room111LeverGate gate = FindObjectOfType<Room111LeverGate>();
@@ -1469,6 +1477,11 @@ public class NetworkClient : MonoBehaviour
     {
         if (parts.Length < 2 || !int.TryParse(parts[1], out int itemId)) return;
         Debug.LogWarning("[Item] Server denied pickup: item=" + itemId);
+        string reason = parts.Length >= 3 ? parts[2] : "UNAVAILABLE";
+        GamePresentation.Ensure().Notify(reason == "INVENTORY_FULL"
+            ? "인벤토리가 가득 찼습니다. 아이템을 사용한 뒤 다시 시도하세요."
+            : reason == "ALREADY_PICKED" ? "이미 다른 플레이어가 획득한 아이템입니다."
+            : "아이템을 획득하지 못했습니다. 가까이에서 다시 시도하세요.", null);
         if (potionItems == null || potionItems.Length == 0)
             potionItems = FindObjectsOfType<PotionItem>(true);
         foreach (PotionItem item in potionItems)

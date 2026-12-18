@@ -1220,9 +1220,9 @@ void ProcessItemPickupPacket(
     if (playerId != senderPlayerId || itemId <= 0)
         return;
 
-    auto denyPickup = [&]() {
+    auto denyPickup = [&](const std::string& reason = "UNAVAILABLE") {
         SendPacket(GetSocketByPlayerId(senderPlayerId, clientSocket1, clientSocket2),
-            "S_ITEM_PICKUP_DENIED|" + std::to_string(itemId));
+            "S_ITEM_PICKUP_DENIED|" + std::to_string(itemId) + "|" + reason);
     };
 
     auto trusted = trustedItemSpawns.find(itemId);
@@ -1269,7 +1269,7 @@ void ProcessItemPickupPacket(
     if (item.isPicked)
     {
         std::cout << "[ITEM DENY] already picked itemId " << itemId << std::endl;
-        denyPickup();
+        denyPickup("ALREADY_PICKED");
         return;
     }
 
@@ -1278,20 +1278,6 @@ void ProcessItemPickupPacket(
     {
         denyPickup();
         return;
-    }
-
-    if (item.type != ItemType::Clue)
-    {
-        int carried = 0;
-        for (const auto& entry : items)
-            if (entry.second.isPicked && !entry.second.isConsumed &&
-                entry.second.pickedByPlayerId == playerId &&
-                entry.second.type != ItemType::Clue) ++carried;
-        if (carried >= 6)
-        {
-            denyPickup();
-            return;
-        }
     }
 
     item.isPicked = true;
@@ -1444,7 +1430,8 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
         int rewardBase = prop.kind == "Chair" ? 1000 : prop.kind == "Cassette" ? 2000 :
             prop.kind == "Barrel" ? 3000 : prop.kind == "Bed" ? 4000 : prop.kind == "Cabinet" ? 5000 : 0;
         if ((rewardBase == 0 && !(prop.kind == "ExitDoor" && prop.id == 1 && prop.rewardId == 0) &&
-            !(prop.kind == "Lever" && prop.id == 1 && prop.rewardId == 0)) || (prop.rewardId != 0 &&
+            !(prop.kind == "Lever" && prop.id == 1 && prop.rewardId == 0) &&
+            !(prop.kind == "EmergencyExit" && prop.id == 1 && prop.rewardId == 0)) || (prop.rewardId != 0 &&
             (prop.rewardId < rewardBase || prop.rewardId >= rewardBase + 1000))) return;
         upload.props.emplace(prop.kind + ":" + std::to_string(prop.id), prop);
         return;
@@ -1800,7 +1787,15 @@ void ProcessClientPacket(
             return;
         }
         PropState& state = propStates[key];
-        if (found->second.kind == "Lever")
+        if (found->second.kind == "EmergencyExit")
+        {
+            // The room is west of its escape passage; exterior requests cannot open it.
+            if (requested != 1 || player.position.x > found->second.position.x + 0.2f)
+                return;
+            state.active = true;
+            state.startedAt = GetTimeSeconds();
+        }
+        else if (found->second.kind == "Lever")
         {
             if (requested < 0) return;
             if (requested == 1)
@@ -3055,6 +3050,26 @@ int main()
             for (const auto& entry : trustedPropSpawns)
             {
                 PropState& state = propStates[entry.first];
+                if (entry.second.kind == "EmergencyExit" && state.active &&
+                    GetTimeSeconds() - state.startedAt >= 10.0)
+                {
+                    bool occupied = false;
+                    for (int id = 1; id <= matchPlayerCount; ++id)
+                    {
+                        const Vec3& p = players[id].position;
+                        const Vec3& anchor = entry.second.position;
+                        if (players[id].hasState && !players[id].isDead &&
+                            p.x > anchor.x - 1.1f && p.x < anchor.x + 21.4f &&
+                            std::fabs(p.z - anchor.z) < 1.6f && std::fabs(p.y - anchor.y) < 3.0f)
+                            occupied = true;
+                    }
+                    if (!occupied)
+                    {
+                        state.active = false;
+                        BroadcastPacket(clientSocket1, clientSocket2,
+                            "S_PROP_STATE|EmergencyExit|" + std::to_string(entry.second.id) + "|0|0");
+                    }
+                }
                 if (entry.second.kind == "Lever" && state.active &&
                     (GetTimeSeconds() - state.startedAt > 0.45 ||
                      !players[state.holder].hasState || players[state.holder].isDead ||

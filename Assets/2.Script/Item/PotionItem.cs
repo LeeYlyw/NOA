@@ -108,6 +108,7 @@ public class PotionItem : MonoBehaviour
         else if (isRequestingPickup && Time.unscaledTime - pickupRequestSentAt > 3f)
         {
             Debug.LogWarning("[Item] Pickup response timed out for item " + itemId);
+            GamePresentation.Ensure().Notify("획득 응답이 지연되고 있습니다. 다시 시도하세요.", null);
             DenyPickup();
         }
         if (proximityInteractionRadius <= 0f || !hasInteractionPosition) return;
@@ -176,6 +177,7 @@ public class PotionItem : MonoBehaviour
             if (requestingInventory == null || !requestingInventory.TryReservePickup(itemId, itemData))
             {
                 Debug.Log("[Item] Inventory is full; pickup remains in the world.");
+                GamePresentation.Ensure().Notify("인벤토리를 확인한 뒤 다시 시도하세요.", null);
                 return false;
             }
         }
