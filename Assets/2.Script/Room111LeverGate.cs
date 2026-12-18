@@ -8,6 +8,7 @@ public sealed class Room111LeverGate : MonoBehaviour
 {
     public int NetworkId { get; private set; } = 1;
     public Vector3 LeverPosition => lever.position;
+    public Vector3 EmergencyPosition => transform.TransformPoint(new Vector3(-15.4f, 0f, 0f));
 
     private Transform lever;
     private Transform wall;
@@ -15,6 +16,11 @@ public sealed class Room111LeverGate : MonoBehaviour
     private bool raised;
     private bool wasHolding;
     private float nextHeartbeat;
+    private Transform emergencyDoor;
+    private bool emergencyOpen;
+    private float emergencyUntil;
+
+    public void ApplyEmergencyState(bool open) { emergencyOpen = open; }
 
     public void Initialize(int id)
     {
@@ -33,16 +39,74 @@ public sealed class Room111LeverGate : MonoBehaviour
         obstacle.center = Vector3.up * 3.335f;
         obstacle.carving = true;
         obstacle.carveOnlyStationary = false;
+        // Cut a separate, straight escape passage through the thick lifting core.
+        obstacle.enabled = false;
+        Transform core = wall.Find("Solid lift core");
+        if (core != null)
+        {
+            core.gameObject.SetActive(false);
+            Material material = core.GetComponent<Renderer>().sharedMaterial;
+            CreateBlock("Escape passage left", wall, new Vector3(-0.2f, 3.32f, -2.86f),
+                new Vector3(19.6f, 6.64f, 3.52f), material, true);
+            CreateBlock("Escape passage right", wall, new Vector3(-0.2f, 3.32f, 2.86f),
+                new Vector3(19.6f, 6.64f, 3.52f), material, true);
+            CreateBlock("Escape passage ceiling", wall, new Vector3(-0.2f, 4.72f, 0),
+                new Vector3(19.6f, 3.84f, 2.2f), material, true);
+            CreateBlock("Escape passage floor", transform, new Vector3(-5.2f, -0.1f, 0),
+                new Vector3(20.4f, 0.2f, 2.2f), material, false);
+            emergencyDoor = CreateBlock("Emergency exit", transform, new Vector3(-15.1f, 1.4f, 0),
+                new Vector3(0.2f, 2.8f, 2.2f), material, true);
+        }
+    }
+
+    private static Transform CreateBlock(string name, Transform parent, Vector3 position,
+        Vector3 size, Material material, bool carve)
+    {
+        GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        block.name = name;
+        block.transform.SetParent(parent, false);
+        block.transform.localPosition = position;
+        block.transform.localScale = size;
+        block.GetComponent<Renderer>().sharedMaterial = material;
+        if (carve)
+        {
+            block.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
+            NavMeshObstacle blocker = block.AddComponent<NavMeshObstacle>();
+            blocker.shape = NavMeshObstacleShape.Box;
+            blocker.size = Vector3.one;
+            blocker.carving = true;
+            blocker.carveOnlyStationary = false;
+        }
+        return block.transform;
     }
 
     private void Update()
     {
         NetworkClient network = NetworkClient.Instance;
         Transform player = network != null ? network.localPlayerTransform : null;
+        PlayerController controller = player != null ? player.GetComponent<PlayerController>() : null;
+        bool alive = controller != null && !controller.IsDeadState;
+        Vector3 local = player != null ? transform.InverseTransformPoint(player.position) : Vector3.zero;
+        bool insideExit = alive && local.x <= -15.2f &&
+            Vector3.Distance(player.position, EmergencyPosition) <= 2.7f;
+        if (insideExit && Cursor.lockState == CursorLockMode.Locked && Input.GetKeyDown(KeyCode.F))
+        {
+            if (network.offlineMode) { emergencyOpen = true; emergencyUntil = Time.unscaledTime + 10f; }
+            else network.SendPropUse("EmergencyExit", NetworkId, true);
+        }
+        if (network != null && network.offlineMode && emergencyOpen && Time.unscaledTime >= emergencyUntil)
+        {
+            if (alive && local.x > -16.5f && local.x < 6f && Mathf.Abs(local.z) < 1.6f)
+                emergencyUntil = Time.unscaledTime + 1f;
+            else emergencyOpen = false;
+        }
+        if (emergencyDoor != null)
+            emergencyDoor.localPosition = Vector3.MoveTowards(emergencyDoor.localPosition,
+                new Vector3(-15.1f, emergencyOpen || raised ? 4.4f : 1.4f, 0), Time.deltaTime * 7f);
         bool inRange = player != null &&
             Vector2.Distance(new Vector2(player.position.x, player.position.z),
                 new Vector2(LeverPosition.x, LeverPosition.z)) <= 2.7f;
-        bool holding = inRange && Input.GetKey(KeyCode.F);
+        bool holding = alive && inRange && Cursor.lockState == CursorLockMode.Locked && Input.GetKey(KeyCode.F);
         if (network == null || network.offlineMode)
             ApplyServerState(holding);
         else if (holding && (Time.unscaledTime >= nextHeartbeat || !wasHolding))
@@ -65,6 +129,10 @@ public sealed class Room111LeverGate : MonoBehaviour
     {
         NetworkClient network = NetworkClient.Instance;
         Transform player = network != null ? network.localPlayerTransform : null;
+        if (player != null && transform.InverseTransformPoint(player.position).x <= -15.2f &&
+            Vector3.Distance(player.position, EmergencyPosition) <= 2.7f)
+            GUI.Label(new Rect(Screen.width * 0.5f - 130f, Screen.height * 0.64f, 300f, 28f),
+                "F : 비상 출구 열기 (10초)");
         if (player == null || Vector3.Distance(player.position, LeverPosition) > 2.8f) return;
         GUI.Label(new Rect(Screen.width * 0.5f - 95f, Screen.height * 0.64f, 230f, 28f),
             "F를 누르고 있으면 벽이 올라갑니다");
