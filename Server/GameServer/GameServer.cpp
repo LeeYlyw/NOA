@@ -1220,9 +1220,9 @@ void ProcessItemPickupPacket(
     if (playerId != senderPlayerId || itemId <= 0)
         return;
 
-    auto denyPickup = [&]() {
+    auto denyPickup = [&](const std::string& reason = "UNAVAILABLE") {
         SendPacket(GetSocketByPlayerId(senderPlayerId, clientSocket1, clientSocket2),
-            "S_ITEM_PICKUP_DENIED|" + std::to_string(itemId));
+            "S_ITEM_PICKUP_DENIED|" + std::to_string(itemId) + "|" + reason);
     };
 
     auto trusted = trustedItemSpawns.find(itemId);
@@ -1269,7 +1269,7 @@ void ProcessItemPickupPacket(
     if (item.isPicked)
     {
         std::cout << "[ITEM DENY] already picked itemId " << itemId << std::endl;
-        denyPickup();
+        denyPickup("ALREADY_PICKED");
         return;
     }
 
@@ -1278,20 +1278,6 @@ void ProcessItemPickupPacket(
     {
         denyPickup();
         return;
-    }
-
-    if (item.type != ItemType::Clue)
-    {
-        int carried = 0;
-        for (const auto& entry : items)
-            if (entry.second.isPicked && !entry.second.isConsumed &&
-                entry.second.pickedByPlayerId == playerId &&
-                entry.second.type != ItemType::Clue) ++carried;
-        if (carried >= 6)
-        {
-            denyPickup();
-            return;
-        }
     }
 
     item.isPicked = true;

@@ -1471,6 +1471,11 @@ public class NetworkClient : MonoBehaviour
     {
         if (parts.Length < 2 || !int.TryParse(parts[1], out int itemId)) return;
         Debug.LogWarning("[Item] Server denied pickup: item=" + itemId);
+        string reason = parts.Length >= 3 ? parts[2] : "UNAVAILABLE";
+        GamePresentation.Ensure().Notify(reason == "INVENTORY_FULL"
+            ? "인벤토리가 가득 찼습니다. 아이템을 사용한 뒤 다시 시도하세요."
+            : reason == "ALREADY_PICKED" ? "이미 다른 플레이어가 획득한 아이템입니다."
+            : "아이템을 획득하지 못했습니다. 가까이에서 다시 시도하세요.", null);
         if (potionItems == null || potionItems.Length == 0)
             potionItems = FindObjectsOfType<PotionItem>(true);
         foreach (PotionItem item in potionItems)
