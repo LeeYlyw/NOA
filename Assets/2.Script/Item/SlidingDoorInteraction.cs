@@ -110,14 +110,6 @@ public class SlidingDoorInteraction : MonoBehaviour
                     KeypadPart(root.transform, "Key " + row + "-" + column,
                         new Vector3((column - 1) * 0.105f, 0.075f - row * 0.105f, 0.065f),
                         new Vector3(0.075f, 0.075f, 0.025f), new Color(0.25f, 0.32f, 0.34f));
-            TextMesh hint = new GameObject("RGB code order").AddComponent<TextMesh>();
-            hint.transform.SetParent(root.transform, false);
-            hint.transform.localPosition = new Vector3(0f, 0.36f, 0.06f);
-            hint.text = "R  G  B";
-            hint.anchor = TextAnchor.MiddleCenter;
-            hint.fontSize = 48;
-            hint.characterSize = 0.012f;
-            hint.color = Color.white;
         }
     }
 
