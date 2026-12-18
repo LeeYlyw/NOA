@@ -79,7 +79,7 @@ try {
         Send-Packet $peers[0] "C_PROP_USE|1|ExitDoor|1|1|$code"
         foreach($peer in $peers){$null=Wait-Packet $peer '^S_PROP_STATE\|ExitDoor\|1\|1\|1$'}
         Start-Sleep -Milliseconds 700
-        for($id=1;$id -lt $count;$id++){Send-Packet $peers[$id-1] "MOVE|$id|3|0|1|0|0|0|0|1|0"}
+        for($id=1;$id -lt $count;$id++){Send-Packet $peers[$id-1] "MOVE|$id|1.4|0|1|0|0|0|0|1|0"}
         Start-Sleep -Milliseconds 200
         foreach($peer in $peers){
             $stream=$peer.Client.GetStream()
@@ -90,7 +90,7 @@ try {
             }
             if($peer.Buffer -match 'S_GAME_CLEAR') { throw 'Match cleared before the last player entered' }
         }
-        Send-Packet $peers[$count-1] "MOVE|$count|3|0|1|0|0|0|0|1|0"
+        Send-Packet $peers[$count-1] "MOVE|$count|1.4|0|1|0|0|0|0|1|0"
         foreach($peer in $peers){$null=Wait-Packet $peer '^S_GAME_CLEAR$'}
         for($id=1;$id -le $count;$id++){Send-Packet $peers[$id-1] "C_RESTART|$id"}
         foreach($peer in $peers){$null=Wait-Packet $peer '^S_RESTART$'; $peer.Client.Close()}
