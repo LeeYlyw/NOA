@@ -55,7 +55,7 @@ try {
             Send-Packet $peer "C_NAV_BEGIN|$id|$seed|5|5|0|0|2|4|4|1|0|0|4|0|0|4"
             Send-Packet $peer "C_NAV_PAD|$id|1|1|0|1"
             Send-Packet $peer "C_NAV_PAD|$id|2|3|0|1"
-            Send-Packet $peer "C_NAV_PROP|$id|ExitDoor|1|0|1|0|1"
+            Send-Packet $peer "C_NAV_PROP|$id|ExitDoor|1|0|1|3|1"
             for($item=1;$item -le 3;$item++){Send-Packet $peer "C_NAV_ITEM|$id|$item|Clue|1|0.85|1"}
             Send-Packet $peer "C_NAV_CHUNK|$id|0|$mask"
             Send-Packet $peer "C_NAV_END|$id"

@@ -281,8 +281,7 @@ static bool AllPlayersInsideExit(const PlayerState players[], const Vec3& door)
         // The exit room in MapGeneration_Test is on the +X side of its end wall.
         if (!player.hasState || player.isDead || restoring[id] ||
             player.position.x <= door.x + 0.25f ||
-            std::fabs(player.position.z - door.z) >= 3.0f ||
-            std::fabs(player.position.y - door.y) >= 2.5f)
+            std::fabs(player.position.z - door.z) >= 3.0f)
             return false;
     }
     return true;

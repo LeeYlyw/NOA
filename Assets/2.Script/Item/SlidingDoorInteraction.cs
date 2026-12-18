@@ -179,8 +179,7 @@ public class SlidingDoorInteraction : MonoBehaviour
         Vector3 position = network.localPlayerTransform.position;
         // MapGeneration_Test의 탈출실은 끝 벽의 +X 방향에 있다.
         return position.x > interactionPoint.x + 0.25f &&
-            Mathf.Abs(position.z - interactionPoint.z) < 3f &&
-            Mathf.Abs(position.y - interactionPoint.y) < 2.5f;
+            Mathf.Abs(position.z - interactionPoint.z) < 3f;
     }
 
     private void Update()
