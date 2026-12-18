@@ -43,6 +43,7 @@ public class MonsterChase : MonoBehaviour
     private NavMeshAgent agent;
     private DoorInteraction[] nearbyDoors;
     private Animator animator;
+    private bool isStealthMonster;
     private State state = State.Patrol;
     private Vector3 lastSeenPosition;
     private float lastSeenTime;
@@ -68,6 +69,8 @@ public class MonsterChase : MonoBehaviour
         nearbyDoors = FindObjectsByType<DoorInteraction>(FindObjectsSortMode.None);
         animator = GetComponent<Animator>();
         if (animator == null) animator = GetComponentInChildren<Animator>();
+        MonsterNetworkSetup setup = GetComponent<MonsterNetworkSetup>();
+        isStealthMonster = setup != null && setup.monsterId % 3 == 0;
         pauseUntil = Time.time + patrolPause;
     }
 
@@ -136,7 +139,7 @@ public class MonsterChase : MonoBehaviour
             case State.Search: UpdateSearch(); break;
             case State.Attack: AttackPlayer(); break;
         }
-        if (animator != null) animator.speed = state == State.Attack ? 2f : 1f;
+        if (animator != null) animator.speed = state == State.Attack && !isStealthMonster ? 1.75f : 1f;
     }
 
     void OnDisable()
@@ -396,10 +399,8 @@ public class MonsterChase : MonoBehaviour
                     int attackState = Animator.StringToHash("Base Layer.MonsterAttack");
                     if (animator.HasState(0, attackState))
                     {
-                        if (animator.GetCurrentAnimatorStateInfo(0).fullPathHash == attackState)
-                            animator.CrossFadeInFixedTime(attackState, 0.08f, 0, 0f);
-                        else
-                            animator.Play(attackState, 0, 0f);
+                        animator.CrossFadeInFixedTime(attackState,
+                            isStealthMonster ? 0.12f : 0.14f, 0, 0f);
                     }
                     else animator.SetTrigger("Attack");
                 }

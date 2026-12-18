@@ -13,6 +13,7 @@ public class RemoteMonster : MonoBehaviour
     private Animator animator;
     private bool isSoundMonster;
     private bool isMeleeMonster;
+    private bool isStealthMonster;
     private MonsterSpellVisual spellVisual;
 
     private float targetSpeed;
@@ -33,6 +34,7 @@ public class RemoteMonster : MonoBehaviour
         MonsterNetworkSetup setup = GetComponent<MonsterNetworkSetup>();
         isSoundMonster = setup != null && setup.monsterId % 3 == 2;
         isMeleeMonster = setup != null && setup.monsterId % 3 == 1;
+        isStealthMonster = setup != null && setup.monsterId % 3 == 0;
         if (setup != null && (setup.monsterId - 2) % 3 == 0)
             spellVisual = gameObject.AddComponent<MonsterSpellVisual>();
 
@@ -66,7 +68,8 @@ public class RemoteMonster : MonoBehaviour
             animator.SetFloat("Speed", targetSpeed);
             animator.SetBool("isWalk", targetIsWalk);
             AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
-            animator.speed = state.fullPathHash == AttackState ? (isSoundMonster ? 1.75f : 2f) : 1f;
+            animator.speed = state.fullPathHash == AttackState ?
+                (isStealthMonster ? 1f : isSoundMonster || isMeleeMonster ? 1.75f : 2f) : 1f;
             bool finishingSwing = !targetIsWalk && Time.time < attackVisualUntil &&
                 state.fullPathHash == AttackState && state.normalizedTime < 1f;
             animator.SetBool("isAttack", targetIsAttack || finishingSwing);
@@ -115,13 +118,14 @@ public class RemoteMonster : MonoBehaviour
             // MonsterAttack. A trigger alone does not restart that same state.
             animator.SetBool("isAttack", true);
             attackVisualUntil = Time.time + Mathf.Max(0.1f, 1.5f - attackElapsed);
-            float normalizedStart = isSoundMonster ? attackElapsed * 1.75f / 2.3f : 0f;
+            float normalizedStart = isSoundMonster ? attackElapsed * 1.75f / 2.6333334f :
+                isMeleeMonster ? attackElapsed * 1.75f / 2.6333334f :
+                isStealthMonster ? attackElapsed / 1.5f : 0f;
             if (animator.HasState(0, AttackState))
             {
-                if (animator.GetCurrentAnimatorStateInfo(0).fullPathHash == AttackState)
-                    animator.CrossFadeInFixedTime(AttackState, 0.08f, 0, normalizedStart);
-                else
-                    animator.Play(AttackState, 0, normalizedStart);
+                animator.CrossFadeInFixedTime(AttackState,
+                    isMeleeMonster ? 0.14f : isStealthMonster ? 0.12f : isSoundMonster ? 0.30f : 0.16f,
+                    0, normalizedStart);
             }
             else
                 animator.SetTrigger("Attack");
