@@ -121,9 +121,13 @@ public class SlidingDoorInteraction : MonoBehaviour
         part.transform.localPosition = position;
         part.transform.localScale = scale;
         Destroy(part.GetComponent<Collider>());
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (shader == null) shader = Shader.Find("Unlit/Color");
-        Material material = new Material(shader);
+        Material baseMaterial = Resources.Load<Material>("ExitKeypadBase");
+        if (baseMaterial == null)
+        {
+            Debug.LogError("[SlidingDoor] ExitKeypadBase material is missing from Resources.");
+            return;
+        }
+        Material material = new Material(baseMaterial);
         if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
         else material.color = color;
         part.GetComponent<Renderer>().material = material;
