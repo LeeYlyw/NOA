@@ -193,28 +193,20 @@ public class SlidingDoorInteraction : MonoBehaviour
 
     private void Update()
     {
+        NetworkClient network = NetworkClient.Instance;
+        if (isOpen && network != null && network.offlineMode && IsLocalPlayerInside() &&
+            ClueManager.instance != null && !ClueManager.instance.IsEnding &&
+            ClueManager.instance.clueCount >= ClueManager.instance.needClueCount)
+            ClueManager.instance.ShowEnding();
         if (!CanUse() || !Input.GetKeyDown(KeyCode.F) ||
             lastUseFrame == Time.frameCount ||
             ItemPickupInteraction.BlocksDoorInteraction || CassetteInteraction.BlocksOtherInteraction ||
             BarrelInteraction.BlocksOtherInteraction || BedInteraction.BlocksOtherInteraction ||
             ChairInteraction.BlocksDoorInteraction || CabinetInteraction.BlocksOtherInteraction) return;
         lastUseFrame = Time.frameCount;
-        if (isOpen)
-        {
-            if (!IsLocalPlayerInside()) return;
-            NetworkClient network = NetworkClient.Instance;
-            if (network.offlineMode)
-            {
-                if (ClueManager.instance != null &&
-                    ClueManager.instance.clueCount >= ClueManager.instance.needClueCount)
-                    ApplyServerClose();
-            }
-            else network.SendPropUse("ExitDoor", 1, false);
-            return;
-        }
+        if (isOpen) return;
         if (isUnlocked)
         {
-            NetworkClient network = NetworkClient.Instance;
             if (network.offlineMode) ApplyServerOpen();
             else network.SendPropUse("ExitDoor", 1, true);
             return;
@@ -276,10 +268,6 @@ public class SlidingDoorInteraction : MonoBehaviour
         leftLeaf.position = leftTarget;
         rightLeaf.position = rightTarget;
         motion = null;
-        // 오프라인도 문을 닫은 뒤 탈출실 안에 있어야 승리한다.
-        if (!isOpen && ClueManager.instance != null && NetworkClient.Instance != null &&
-            NetworkClient.Instance.offlineMode && IsLocalPlayerInside())
-            ClueManager.instance.ShowEnding();
     }
 
     private void OnGUI()
@@ -287,10 +275,7 @@ public class SlidingDoorInteraction : MonoBehaviour
         if (codeEntryOpen) { DrawCodeEntry(); return; }
         if (!CanUse() || ItemPickupInteraction.BlocksDoorInteraction) return;
         if (isOpen)
-        {
-            if (IsLocalPlayerInside()) InteractionPrompt.Draw("F", "모두 들어온 뒤 탈출문 닫기");
             return;
-        }
         if (!isUnlocked && (ClueManager.instance == null ||
             ClueManager.instance.clueCount < ClueManager.instance.needClueCount)) return;
         InteractionPrompt.Draw("F", isUnlocked ? "탈출문 다시 열기" : "탈출 코드 입력");

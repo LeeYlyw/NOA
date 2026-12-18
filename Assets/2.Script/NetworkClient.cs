@@ -984,8 +984,6 @@ public class NetworkClient : MonoBehaviour
                     ? "단서 3개와 전원 복구 상태를 확인하세요."
                     : parts.Length > 1 && parts[1] == "EXIT_CLUES"
                     ? "단서를 모두 찾은 뒤 탈출문을 여세요."
-                    : parts.Length > 1 && parts[1] == "EXIT_PLAYERS"
-                    ? "모든 플레이어가 문 안에 들어와야 닫을 수 있습니다."
                     : parts.Length > 1 && parts[1] == "EXIT_WAIT"
                     ? "문이 완전히 움직일 때까지 기다려 주세요."
                     : "조작할 수 없습니다. 가까이 다가가 다시 시도하세요.";

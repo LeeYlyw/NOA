@@ -1839,20 +1839,7 @@ void ProcessClientPacket(
             }
             const double now = GetTimeSeconds();
             if (requested == 0)
-            {
-                if (!state.active) return;
-                if (now - state.startedAt < 0.65)
-                {
-                    SendPacket(matchSockets[playerId], "S_PROP_DENIED|EXIT_WAIT");
-                    return;
-                }
-                if (!AllPlayersInsideExit(players, found->second.position))
-                {
-                    SendPacket(matchSockets[playerId], "S_PROP_DENIED|EXIT_PLAYERS");
-                    return;
-                }
-                state.active = false;
-            }
+                return;
             else
             {
                 if (state.active) return;
@@ -3078,17 +3065,11 @@ int main()
                     BroadcastPacket(clientSocket1, clientSocket2,
                         "S_PROP_STATE|Lever|" + std::to_string(entry.second.id) + "|0|0");
                 }
-                if (entry.second.kind == "ExitDoor" && state.unlocked && !state.active &&
+                if (entry.second.kind == "ExitDoor" && state.unlocked && state.active &&
                     state.startedAt > 0.0 && GetTimeSeconds() - state.startedAt >= 0.65)
                 {
-                    if (!AllPlayersInsideExit(players, entry.second.position))
-                    {
-                        // Closing without the whole team inside cannot finish the match.
-                        // They can reopen the unlocked door and try again.
-                        state.startedAt = 0.0;
-                        continue;
-                    }
-                    bool inTime = state.startedAt + 0.65 < matchStartedAt + MatchDurationSeconds;
+                    if (!AllPlayersInsideExit(players, entry.second.position)) continue;
+                    bool inTime = GetTimeSeconds() < matchStartedAt + MatchDurationSeconds;
                     matchResult = inTime ? 1 : 2;
                     if (!inTime) matchEndReason = "TIME";
                     BroadcastPacket(clientSocket1, clientSocket2, inTime ? "S_GAME_CLEAR" : "S_GAME_OVER|TIME");
