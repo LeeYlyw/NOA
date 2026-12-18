@@ -10,6 +10,9 @@ public class GamePresentation : MonoBehaviour
     CanvasGroup group;
     CanvasGroup damageGroup;
     CanvasGroup downedGroup;
+    CanvasGroup downedTimerGroup;
+    Text downedTimerLabel;
+    float downedEndsAt;
     Texture2D downedVignette;
     bool downedActive;
     CanvasGroup deathGroup;
@@ -92,6 +95,7 @@ public class GamePresentation : MonoBehaviour
         damageGroup.blocksRaycasts = false;
         CreateDamageVignette(damageUi.transform);
         CreateDownedVignette();
+        CreateDownedTimer();
         CreateDeathBlackout();
         CreateSpectatorLabel();
     }
@@ -196,6 +200,43 @@ public class GamePresentation : MonoBehaviour
     public void SetDowned(bool active)
     {
         downedActive = active;
+    }
+
+    void CreateDownedTimer()
+    {
+        var ui = new GameObject("Downed timer", typeof(Canvas), typeof(CanvasScaler), typeof(CanvasGroup));
+        ui.transform.SetParent(transform, false);
+        ui.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+        ui.GetComponent<Canvas>().sortingOrder = 92;
+        CanvasScaler scaler = ui.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.matchWidthOrHeight = 0.5f;
+        downedTimerGroup = ui.GetComponent<CanvasGroup>();
+        downedTimerGroup.alpha = 0f;
+        downedTimerGroup.interactable = false;
+        downedTimerGroup.blocksRaycasts = false;
+
+        downedTimerLabel = new GameObject("Seconds remaining", typeof(RectTransform), typeof(Text))
+            .GetComponent<Text>();
+        downedTimerLabel.transform.SetParent(ui.transform, false);
+        RectTransform rect = downedTimerLabel.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+        rect.pivot = new Vector2(0.5f, 0f);
+        rect.anchoredPosition = new Vector2(0f, 72f);
+        rect.sizeDelta = new Vector2(360f, 52f);
+        downedTimerLabel.font = font;
+        downedTimerLabel.fontSize = 32;
+        downedTimerLabel.fontStyle = FontStyle.Bold;
+        downedTimerLabel.alignment = TextAnchor.MiddleCenter;
+        downedTimerLabel.color = new Color(1f, 0.18f, 0.2f);
+        downedTimerLabel.raycastTarget = false;
+    }
+
+    public void SetDownedTime(float secondsRemaining)
+    {
+        downedActive = true;
+        downedEndsAt = Time.unscaledTime + Mathf.Max(0f, secondsRemaining);
     }
 
     void CreateDamageVignette(Transform parent)
@@ -341,6 +382,10 @@ public class GamePresentation : MonoBehaviour
         group.alpha = Mathf.MoveTowards(group.alpha, alpha, Time.unscaledDeltaTime * 5);
         downedGroup.alpha = Mathf.MoveTowards(downedGroup.alpha,
             downedActive && !ended ? 0.85f : 0f, Time.unscaledDeltaTime * 3f);
+        downedTimerGroup.alpha = downedActive && !ended ? 1f : 0f;
+        if (downedTimerGroup.alpha > 0f)
+            downedTimerLabel.text = "남은 시간 " +
+                Mathf.CeilToInt(Mathf.Max(0f, downedEndsAt - Time.unscaledTime)) + "초";
         float deathTarget = deathBlackoutActive && !ended ? 1f : 0f;
         deathGroup.alpha = Mathf.MoveTowards(deathGroup.alpha, deathTarget,
             Time.unscaledDeltaTime * (deathTarget > deathGroup.alpha ? 0.38f : 1.5f));
