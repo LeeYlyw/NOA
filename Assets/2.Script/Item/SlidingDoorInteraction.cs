@@ -88,8 +88,8 @@ public class SlidingDoorInteraction : MonoBehaviour
 
     private void CreateKeypad(Bounds leftBounds, Bounds rightBounds)
     {
-        // Put a readable panel on each side of the frame so the same exit can
-        // be approached from either side. These are visual only; F opens input.
+        // Put a readable panel on both faces of the left door leaf.
+        // These are visual only; F opens input.
         Vector3 side = slideAxis;
         Vector3 normal = Vector3.Cross(Vector3.up, side).normalized;
         Vector3 basePoint = interactionPoint - side *
@@ -98,7 +98,7 @@ public class SlidingDoorInteraction : MonoBehaviour
         for (int face = -1; face <= 1; face += 2)
         {
             GameObject root = new GameObject(face < 0 ? "Exit keypad back" : "Exit keypad front");
-            root.transform.SetParent(transform, true);
+            root.transform.SetParent(leftLeaf, true);
             root.transform.position = basePoint + normal * (0.18f * face);
             root.transform.rotation = Quaternion.LookRotation(normal * face, Vector3.up);
             KeypadPart(root.transform, "Keypad body", new Vector3(0f, 0f, 0f),
