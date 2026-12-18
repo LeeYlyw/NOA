@@ -115,6 +115,9 @@ public class Slot : MonoBehaviour
                 }
                 targetId = teammateId;
                 break;
+            case ItemData.ItemType.Decoy:
+                if (!TryDecoyDestination(local, out destination)) return;
+                break;
             default:
                 return;
         }
@@ -162,7 +165,36 @@ public class Slot : MonoBehaviour
                 if (ItemEffectManager.Instance != null)
                     ItemEffectManager.Instance.PlayTeleportEffect(destination);
                 break;
+            case ItemData.ItemType.Decoy:
+                if (ItemEffectManager.Instance != null)
+                    ItemEffectManager.Instance.PlayDecoyEffect(destination, 10f,
+                        local.position + Vector3.up * 1.4f);
+                break;
         }
+    }
+
+    private static bool TryDecoyDestination(Transform local, out Vector3 destination)
+    {
+        destination = Vector3.zero;
+        Camera view = local.GetComponentInChildren<Camera>(true);
+        Vector3 aim = view != null ? view.transform.forward : local.forward;
+        Vector3 horizontal = Vector3.ProjectOnPlane(aim, Vector3.up).normalized;
+        if (horizontal.sqrMagnitude < 0.01f) horizontal = local.forward;
+        Vector3 origin = view != null ? view.transform.position : local.position + Vector3.up * 1.4f;
+        Vector3 requested = local.position + horizontal * 8f;
+        float nearest = 9f;
+        foreach (RaycastHit hit in Physics.RaycastAll(origin, aim, nearest,
+                     ~0, QueryTriggerInteraction.Ignore))
+            if (!hit.collider.transform.IsChildOf(local))
+                if (hit.distance < nearest)
+                {
+                    nearest = hit.distance;
+                    requested = hit.point - horizontal * 0.35f;
+                }
+        if (!NavMesh.SamplePosition(requested, out NavMeshHit floor, 1.2f, NavMesh.AllAreas) ||
+            NavMesh.Raycast(local.position, floor.position, out _, NavMesh.AllAreas)) return false;
+        destination = floor.position;
+        return true;
     }
 
     private bool TryTeleportBesideTeammate(Transform local, Transform teammate,

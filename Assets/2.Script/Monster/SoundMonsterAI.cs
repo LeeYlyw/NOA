@@ -118,6 +118,23 @@ public class SoundMonsterAI : MonoBehaviour
         movedThisFrame = (transform.position - lastFramePosition).sqrMagnitude > 0.000025f;
         lastFramePosition = transform.position;
 
+        if (DecoyEffectVisual.TryGetTarget(transform.position, out Vector3 decoyTarget))
+        {
+            currentState = State.Investigate;
+            player = null;
+            pendingHitAt = -1f;
+            pendingTarget = null;
+            investigatePosition = decoyTarget;
+            investigateTimer = Time.time + 1f;
+            agent.speed = searchSpeed;
+            if (WaitForNearbyDoor()) { agent.isStopped = true; return; }
+            agent.isStopped = false;
+            agent.SetDestination(decoyTarget);
+            SetAnimationState(movedThisFrame ? 1f : 0f, movedThisFrame, false);
+            navigationRotation = transform.rotation;
+            return;
+        }
+
         Transform visible = FindNearestVisiblePlayer();
         if (visible != null)
         {

@@ -90,6 +90,8 @@ try {
         $peer=$peers[$id-1]
         Send-Packet $peer "C_NAV_BEGIN|$id|$seed|5|5|0|0|2|4|4|1|$spawns"
         for ($item=1; $item -le 3; $item++) { Send-Packet $peer "C_NAV_ITEM|$id|$item|Clue|1|0.85|1" }
+        Send-Packet $peer "C_NAV_ITEM|$id|160|Decoy|3|0|0"
+        Send-Packet $peer "C_NAV_PROP|$id|Lever|1|0|0|0|0"
         Send-Packet $peer "C_NAV_CHUNK|$id|0|$mask"
         Send-Packet $peer "C_NAV_END|$id"
     }
@@ -99,6 +101,20 @@ try {
     for ($id=1; $id -le 6; $id++) {
         if ($first[$id] -ne $second[$id]) { throw "Monster $id state differs between peers" }
     }
+
+    Send-Packet $peers[0] 'MOVE|1|0|0|0|0|0|0|0|1|0|100.0'
+    $null = Wait-Packet $peers[1] '^MOVE\|1\|0\|0\|0\|'
+    Send-Packet $peers[0] 'C_PROP_USE|1|Lever|1|1'
+    $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Lever\|1\|1\|0$'
+    $null = Wait-Packet $peers[1] '^S_PROP_STATE\|Lever\|1\|1\|0$'
+    Send-Packet $peers[0] 'C_PROP_USE|1|Lever|1|0'
+    $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Lever\|1\|0\|0$'
+    $null = Wait-Packet $peers[1] '^S_PROP_STATE\|Lever\|1\|0\|0$'
+    Send-Packet $peers[0] 'C_PROP_USE|1|Lever|1|1'
+    $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Lever\|1\|1\|0$'
+    $null = Wait-Packet $peers[1] '^S_PROP_STATE\|Lever\|1\|1\|0$'
+    $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Lever\|1\|0\|0$'
+    $null = Wait-Packet $peers[1] '^S_PROP_STATE\|Lever\|1\|0\|0$'
 
     $move = 'MOVE|1|0|0|7|0|0|0|0|1|0|100.0'
     Send-Packet $peers[0] $move
@@ -129,6 +145,18 @@ try {
     $spellDamage2 = Wait-Packet $peers[1] '^S_PLAYER_DAMAGE\|1\|10\|2$'
     if ($spellDamage1 -ne $spellDamage2) { throw 'Monster 2 ranged damage differs between peers' }
 
+    Send-Packet $peers[0] 'C_ITEM_PICKUP|1|160|Decoy'
+    $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP\|160\|1\|Decoy\|'
+    $null = Wait-Packet $peers[1] '^S_ITEM_PICKUP\|160\|1\|Decoy\|'
+    Send-Packet $peers[0] 'C_ITEM_USE|1|160|Decoy|0|4|0|1'
+    $used1 = Wait-Packet $peers[0] '^S_ITEM_USED\|1\|160\|Decoy\|0\|'
+    $used2 = Wait-Packet $peers[1] '^S_ITEM_USED\|1\|160\|Decoy\|0\|'
+    if ($used1 -ne $used2) { throw 'Decoy target differs between peers' }
+    $null = Wait-Packet $peers[0] '^S_MONSTER_STATE\|2\|Sound\|Investigate\|'
+    $null = Wait-Packet $peers[1] '^S_MONSTER_STATE\|2\|Sound\|Investigate\|'
+    Send-Packet $peers[0] 'C_ITEM_USE|1|160|Decoy|0|4|0|1'
+    $null = Wait-Packet $peers[0] '^S_ITEM_USE_DENIED\|160$'
+
     Send-Packet $peers[0] 'MOVE|1|100|0|100|0|0|0|0|1|0'
     Start-Sleep -Milliseconds 150
 
@@ -142,13 +170,16 @@ try {
     Send-Packet $peers[1] 'C_RESUME_READY'
     $null = Wait-Packet $peers[1] '^S_SNAPSHOT_BEGIN$'
     $restored = Check-Monsters $peers[1]
+    if (-not ($peers[1].Seen | Where-Object { $_ -match '^S_DECOY_ACTIVE\|4\|0\|1\|' })) {
+        throw 'Active decoy was not restored after reconnect'
+    }
     if (-not ($peers[1].Seen | Where-Object { $_ -match '^S_SNAPSHOT_PLAYER\|1\|3(\.0+)?\|0(\.0+)?\|0(\.0+)?\|' })) {
         throw 'Server accepted an implausible 100 m movement jump'
     }
     $null = Wait-Packet $peers[1] '^S_SNAPSHOT_END$'
     Send-Packet $peers[1] 'C_RESUME_ACK'
     $null = Wait-Packet $peers[1] '^S_RESUME_COMPLETE$'
-    Write-Output 'PASS: two peers share 5 m monster 2 spell and damage, target/timing fields; implausible movement rejected; reconnect restored state'
+    Write-Output 'PASS: two peers share movement, monster attacks, decoy use and attraction; repeated use denied; reconnect restored active decoy'
 } finally {
     foreach ($peer in $peers) { if ($peer -and $peer.Client) { $peer.Client.Close() } }
     if (!$server.HasExited) { Stop-Process -Id $server.Id }

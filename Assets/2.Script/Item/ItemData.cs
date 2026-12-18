@@ -14,6 +14,7 @@ public class ItemData : ScriptableObject
         Heal,
         Resurrection,
         Clue,
-        Flashlight
+        Flashlight,
+        Decoy
     }
 }

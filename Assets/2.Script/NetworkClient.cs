@@ -519,6 +519,9 @@ public class NetworkClient : MonoBehaviour
         const int chunkSize = 1000;
         SlidingDoorInteraction exitDoor = FindObjectOfType<SlidingDoorInteraction>();
         if (exitDoor != null) SendNavigationProp("ExitDoor", 1, 0, exitDoor.NetworkAnchor);
+        Room111LeverGate leverGate = FindObjectOfType<Room111LeverGate>();
+        if (leverGate != null)
+            SendNavigationProp("Lever", leverGate.NetworkId, 0, leverGate.LeverPosition);
         for (int offset = 0, sequence = 0; offset < edgeMask.Length; offset += chunkSize, sequence++)
             SendMessageToServer("C_NAV_CHUNK|" + playerId + "|" + sequence + "|" +
                                 edgeMask.Substring(offset, Mathf.Min(chunkSize, edgeMask.Length - offset)) +
@@ -989,6 +992,7 @@ public class NetworkClient : MonoBehaviour
                 connectionNoticeUntil = Time.unscaledTime + 3f;
                 break;
             case "S_ITEM_USED": ProcessItemUsedPacket(parts); break;
+            case "S_DECOY_ACTIVE": ProcessDecoyActivePacket(parts); break;
             case "S_ITEM_USE_DENIED": ProcessItemUseDeniedPacket(parts); break;
             case "S_DOOR_STATE": ProcessDoorStatePacket(parts); break;
             case "S_ITEM_PICKUP_DENIED": ProcessItemPickupDeniedPacket(parts); break;
@@ -1348,6 +1352,11 @@ public class NetworkClient : MonoBehaviour
             foreach (CabinetInteraction prop in FindObjectsOfType<CabinetInteraction>())
                 if (prop.NetworkId == id) { prop.ApplyServerState(active != 0, receivingSnapshot); break; }
         }
+        else if (parts[1] == "Lever")
+        {
+            Room111LeverGate gate = FindObjectOfType<Room111LeverGate>();
+            if (gate != null && gate.NetworkId == id) gate.ApplyServerState(active != 0);
+        }
         else if (parts[1] == "Bed" && active != 0)
         {
             foreach (BedInteraction prop in networkBeds)
@@ -1417,6 +1426,12 @@ public class NetworkClient : MonoBehaviour
             if (target != null && ItemEffectManager.Instance != null)
                 ItemEffectManager.Instance.PlayResurrectionEffect(target.transform.position);
         }
+        else if (parts[3] == "Decoy")
+        {
+            if (ItemEffectManager.Instance != null)
+                ItemEffectManager.Instance.PlayDecoyEffect(new Vector3(x, y, z), 10f,
+                    owner.transform.position + Vector3.up * 1.4f);
+        }
         if (ownerId == playerId)
         {
             InventoryManager inventory = FindObjectOfType<InventoryManager>();
@@ -1430,6 +1445,18 @@ public class NetworkClient : MonoBehaviour
         InventoryManager inventory = FindObjectOfType<InventoryManager>();
         if (inventory != null) inventory.ApplyItemUse(itemId, false);
         Debug.LogWarning("[Item] Server rejected item use " + itemId);
+    }
+
+    void ProcessDecoyActivePacket(string[] parts)
+    {
+        if (parts.Length != 5 ||
+            !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float x) ||
+            !float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float y) ||
+            !float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float z) ||
+            !float.TryParse(parts[4], NumberStyles.Float, CultureInfo.InvariantCulture, out float remaining) ||
+            remaining <= 0f) return;
+        if (ItemEffectManager.Instance != null)
+            ItemEffectManager.Instance.PlayDecoyEffect(new Vector3(x, y, z), remaining);
     }
 
     void ProcessPlayerStealthPacket(string[] parts)
