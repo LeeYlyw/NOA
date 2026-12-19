@@ -418,6 +418,8 @@ public class PlayerController : MonoBehaviour
         if (isDowned)
         {
             downedEndsAt = Mathf.Max(downedEndsAt, Time.unscaledTime + Mathf.Max(0f, seconds));
+            if (isLocalPlayer)
+                GamePresentation.Ensure().SetDownedTime(downedEndsAt - Time.unscaledTime);
             return;
         }
         isDead = true;
@@ -443,7 +445,8 @@ public class PlayerController : MonoBehaviour
 
         currentHp = 0;
         UpdateUI();
-        if (isLocalPlayer) GamePresentation.Ensure().SetDowned(true);
+        if (isLocalPlayer)
+            GamePresentation.Ensure().SetDownedTime(downedEndsAt - Time.unscaledTime);
     }
 
     public void CompleteDeath()

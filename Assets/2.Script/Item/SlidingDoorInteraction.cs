@@ -121,9 +121,13 @@ public class SlidingDoorInteraction : MonoBehaviour
         part.transform.localPosition = position;
         part.transform.localScale = scale;
         Destroy(part.GetComponent<Collider>());
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (shader == null) shader = Shader.Find("Unlit/Color");
-        Material material = new Material(shader);
+        Material baseMaterial = Resources.Load<Material>("ExitKeypadBase");
+        if (baseMaterial == null)
+        {
+            Debug.LogError("[SlidingDoor] ExitKeypadBase material is missing from Resources.");
+            return;
+        }
+        Material material = new Material(baseMaterial);
         if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
         else material.color = color;
         part.GetComponent<Renderer>().material = material;
@@ -178,9 +182,8 @@ public class SlidingDoorInteraction : MonoBehaviour
         if (network == null || network.localPlayerTransform == null) return false;
         Vector3 position = network.localPlayerTransform.position;
         // MapGeneration_Test의 탈출실은 끝 벽의 +X 방향에 있다.
-        return position.x > interactionPoint.x + 0.8f &&
-            Mathf.Abs(position.z - interactionPoint.z) < 3f &&
-            Mathf.Abs(position.y - interactionPoint.y) < 2.5f;
+        return position.x > interactionPoint.x + 0.25f &&
+            Mathf.Abs(position.z - interactionPoint.z) < 3f;
     }
 
     private void Update()

@@ -4,7 +4,7 @@ public class ClueDetector : MonoBehaviour
 {
     [Header("¼³Á¤")]
     public AudioSource beepSound;
-    public float maxDetectionDist = 15f;
+    public float maxDetectionDist = 35f;
 
     private PlayerRoleSetup roleSetup;
     private PlayerController player;
