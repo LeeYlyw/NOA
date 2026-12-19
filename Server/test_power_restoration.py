@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import time
 import argparse
+import re
 
 from test_reconnect import Peer, peers, pump, restore, resume, upload
 
@@ -175,9 +176,7 @@ def run():
     group[0].send("MOVE|1|3|0|1|0|0|0|0|1|0")
     group[1].send("MOVE|2|3|0|1|0|0|0|0|1|0")
     pump(0.2)
-    group[0].send("C_PROP_USE|1|ExitDoor|1|0")
     for peer in group:
-        peer.wait("S_PROP_STATE|ExitDoor|1|0|1")
         peer.wait("S_GAME_CLEAR")
     print("PASS two clients, three locked doors, three clues, exit, reconnect and clear", flush=True)
 
@@ -203,12 +202,15 @@ def run_cancel():
         peer.send(f"MOVE|{index}|2|0|1|0|0|0|0|1|0")
         peer.send(f"C_POWER|{index}|{239 + index}")
     group[0].wait("S_POWER|1|2|0|0|0|0")
+    pump(0.25)
     for index, peer in enumerate(group, 1):
         peer.send(f"MOVE|{index}|4|0|1|0|0|0|0|1|0")
     group[0].send("C_POWER|1|243")
     old = group[0].wait("S_REPAIR").split("|")
     group[1].send("C_POWER|2|243")
     group[1].wait("S_REPAIR_END|BUSY")
+    # Allow enough travel time for the server's movement speed validation.
+    pump(0.4)
     group[0].send("MOVE|1|0|0|1|0|0|0|0|1|0")
     group[0].wait("S_REPAIR_END|CANCEL")
     group[1].send("C_POWER|2|243")
@@ -252,6 +254,7 @@ def run_death():
         group[0].send(f"C_MIMIC_HIT|1|{shot}")
         group[1].wait(f"S_PLAYER_HP|1|{max(0, 100 - shot * 30)}")
     group[1].wait("S_POWER|0|0|0|0|0|0")
+    pump(0.4)
     group[1].send("MOVE|2|1|0|1|0|0|0|0|1|0")
     group[1].send("C_POWER|2|240")
     group[1].wait("S_POWER|2|0|0|0|0|0")
@@ -274,7 +277,8 @@ if __name__ == "__main__":
                 scenario()
                 if scenario == run:
                     log.seek(0)
-                    assert b"-> sound monster investigate" in log.read(), "Repair failure did not attract sound monster"
+                    # Mission noise selects the closest eligible responder, including vision monsters.
+                    assert re.search(rb"noiseAmount 10(?:\.0+)? -> monster \d+ investigate", log.read()), "Repair failure did not attract a monster"
             finally:
                 for peer in peers:
                     peer.close()

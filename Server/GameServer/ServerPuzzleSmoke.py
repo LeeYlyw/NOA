@@ -100,11 +100,9 @@ def main():
             for player_id, sock in enumerate(sockets, start=1):
                 send(sock, f"MOVE|{player_id}|3|0|1|0|0|0|0|1|0")
             time.sleep(0.2)
-            send(sockets[0], "C_PROP_USE|1|ExitDoor|1|0")
-            read_until([sockets[0]], lambda line: line == "S_PROP_STATE|ExitDoor|1|0|1")
             for sock in sockets:
                 read_until([sock], lambda line: line == "S_GAME_CLEAR", 2)
-            print("PASS: clues and team exit closure clear the match")
+            print("PASS: clues and all players entering the open exit clear the match")
             return
         print(f"PASS: players {blue_id}/{orange_id} own pads; wrong answer resets; three rounds solve with {player_count} clients")
     finally:

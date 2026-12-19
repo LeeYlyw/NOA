@@ -261,9 +261,7 @@ def run_four_players():
     for peer in group:
         peer.wait("S_PROP_STATE|ExitDoor|1|1|1")
     pump(0.7)
-    group[2].send("C_PROP_USE|3|ExitDoor|1|0")
     for peer in group:
-        peer.wait("S_PROP_STATE|ExitDoor|1|0|1")
         peer.wait("S_GAME_CLEAR")
     # A disconnected voter cannot leave the other three stuck at the result screen.
     for index in range(3):

@@ -1,4 +1,4 @@
-"""Two-client TCP check: clues, both players inside, then door closure clear."""
+"""Two-client TCP check: clues, open exit, then automatic team clear."""
 
 import os
 import select
@@ -118,16 +118,12 @@ def main():
         for peer in peers:
             peer.wait("S_PROP_STATE|ExitDoor|1|1|1")
         peers[0].no_clear(0.9)
-        peers[0].send("C_PROP_USE|1|ExitDoor|1|0")
-        peers[0].wait("S_PROP_DENIED|EXIT_PLAYERS")
-        for player_id, peer in enumerate(peers, 1):
-            peer.send(f"MOVE|{player_id}|3|0|1|0|0|0|0|1|0")
-        time.sleep(0.2)
-        peers[0].send("C_PROP_USE|1|ExitDoor|1|0")
+        peers[0].send("MOVE|1|3|0|1|0|0|0|0|1|0")
+        peers[0].no_clear(0.9)
+        peers[1].send("MOVE|2|3|0|1|0|0|0|0|1|0")
         for peer in peers:
-            peer.wait("S_PROP_STATE|ExitDoor|1|0|1")
             peer.wait("S_GAME_CLEAR", timeout=3)
-        print("PASS: clues alone and door opening do not clear; both players inside and door closed do")
+        print("PASS: clues, door opening and one player inside do not clear; both players inside automatically clear")
     finally:
         for peer in peers:
             peer.socket.close()
