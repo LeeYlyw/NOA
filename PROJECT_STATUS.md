@@ -1417,3 +1417,8 @@
 - 노트북 학교 시연용 `Server/ConfigureServerFirewall.ps1`(기본 LocalSubnet 또는 명시된 IPv4만 허용)과 `Server/RemotePlay.md`를 추가했다. 학교 측 네트워크 정책 및 단말 간 통신 가능 여부는 현장에서 확인해야 한다. 스크립트 문법 검사를 완료했으며 현 PC에는 기존 허용 규칙이 있어 실행하지 않았다.
 - Unity 6000.0.44f1 배치 모드의 `DedicatedClientBuild.Build` 성공. 최신 클라이언트 폴더는 `Builds/WindowsClient`, 노트북에 복사할 서버 ZIP은 `Builds/NOA-SchoolServer.zip`이다. 실행 파일과 폴더는 Git 외 로컬 배포 산출물이다.
 
+## 학교 시연 통합 배포 폴더
+
+- `Builds/NOA_Demo`에 최신 Windows 게임 클라이언트와 동일한 실행 파일·데이터, C++ 서버, 서버 켜기/끄기·게임 실행·학교 방화벽 설정 배치파일 및 사용법을 함께 배치했다. 필수 게임 파일 168개와 서버 실행 파일의 SHA-256을 원본과 대조해 일치를 확인했다. 배포 용량 약 2.19GB.
+- 현재 실행 중인 기존 서버를 유지하면서 중복 포트 실행 거절과 배포 폴더 외 서버 종료 방지 검사를 통과했다. 학교 노트북에서 실제 서버 켜기/끄기, Unity 배포 실행 및 두 PC 접속은 현장 확인이 필요하다.
+
