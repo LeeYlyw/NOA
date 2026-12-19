@@ -25,6 +25,9 @@ public sealed class Room111LeverGate : MonoBehaviour
     private Vector3 backingClosedPosition;
     private bool emergencyOpen;
     private float emergencyUntil;
+    private AudioSource wallAudio;
+    private AudioClip raiseClip;
+    private AudioClip lowerClip;
 
     public void ApplyEmergencyState(bool open) { emergencyOpen = open; }
 
@@ -53,6 +56,17 @@ public sealed class Room111LeverGate : MonoBehaviour
             collider.size = mesh.sharedMesh.bounds.size;
         }
         closedPosition = wall.localPosition;
+        wallAudio = wall.gameObject.AddComponent<AudioSource>();
+        wallAudio.playOnAwake = false;
+        wallAudio.spatialBlend = 1f;
+        wallAudio.rolloffMode = AudioRolloffMode.Logarithmic;
+        wallAudio.minDistance = 12f;
+        wallAudio.maxDistance = 36f;
+        wallAudio.dopplerLevel = 0f;
+        raiseClip = Resources.Load<AudioClip>("Audio/Props/LeverWallRaiseThump");
+        lowerClip = Resources.Load<AudioClip>("Audio/Props/LeverWallLowerCreak");
+        if (raiseClip == null || lowerClip == null)
+            Debug.LogWarning("[Room111LeverGate] Wall movement sounds are missing from Resources.", this);
         wall.gameObject.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
         var obstacle = wall.gameObject.AddComponent<NavMeshObstacle>();
         obstacle.shape = NavMeshObstacleShape.Box;
@@ -155,7 +169,17 @@ public sealed class Room111LeverGate : MonoBehaviour
             closedPosition + Vector3.up * lift, Time.deltaTime * 7f);
     }
 
-    public void ApplyServerState(bool active) { raised = active; }
+    public void ApplyServerState(bool active, bool restoring = false)
+    {
+        if (raised == active) return;
+        raised = active;
+        AudioClip clip = active ? raiseClip : lowerClip;
+        if (!restoring && clip != null)
+        {
+            wallAudio.Stop();
+            wallAudio.PlayOneShot(clip, 1f);
+        }
+    }
 
     private void OnGUI()
     {
