@@ -1411,3 +1411,9 @@
 - 탈출문, 전원 복구, 재접속, 협동 퍼즐 검사를 현재의 전원 입장 시 자동 승리 규칙에 맞췄다. 한 명만 입장했을 때 승리하지 않는 것도 검사한다. 전원 복구 검사에서 이동 거리 검증을 고려한 대기와 현재 몬스터 유인 로그 형식을 반영했다.
 - 갱신한 `test_exit_door.py`, `test_power_restoration.py` 전체 시나리오, `test_reconnect.py` 전체 시나리오, `ServerPuzzleSmoke.py --complete-clues` 및 `TestDedicatedMatch.ps1 -WithExitDoor`가 최신 서버에서 통과했다. 비상문 TCP 검사는 별도로 통과했다.
 
+## 인터넷 직접 접속 및 학교 서버 설치 준비
+
+- 현재 서버 PC의 IPv4와 인터넷에서 확인한 IPv4가 동일한 공인 주소임을 확인했다. 기존 Windows 방화벽의 GameServer.exe TCP 허용 규칙으로 연결할 수 있어 추가 포트포워딩이나 방화벽 변경 없이 기존 서버를 실행했다. 로컬 주소와 공인 주소로 로비 패킷 수신 성공, 독립된 외부 TCP 검사 지점에서도 7777 접속 성공. 팀원이 실제 게임에 접속해 한 판 진행하는 검증은 남았다.
+- 노트북 학교 시연용 `Server/ConfigureServerFirewall.ps1`(기본 LocalSubnet 또는 명시된 IPv4만 허용)과 `Server/RemotePlay.md`를 추가했다. 학교 측 네트워크 정책 및 단말 간 통신 가능 여부는 현장에서 확인해야 한다. 스크립트 문법 검사를 완료했으며 현 PC에는 기존 허용 규칙이 있어 실행하지 않았다.
+- Unity 6000.0.44f1 배치 모드의 `DedicatedClientBuild.Build` 성공. 최신 클라이언트 폴더는 `Builds/WindowsClient`, 노트북에 복사할 서버 ZIP은 `Builds/NOA-SchoolServer.zip`이다. 실행 파일과 폴더는 Git 외 로컬 배포 산출물이다.
+
