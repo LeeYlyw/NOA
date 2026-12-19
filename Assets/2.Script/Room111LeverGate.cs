@@ -39,8 +39,8 @@ public sealed class Room111LeverGate : MonoBehaviour
         wallAudio.playOnAwake = false;
         wallAudio.spatialBlend = 1f;
         wallAudio.rolloffMode = AudioRolloffMode.Logarithmic;
-        wallAudio.minDistance = 3f;
-        wallAudio.maxDistance = 24f;
+        wallAudio.minDistance = 12f;
+        wallAudio.maxDistance = 36f;
         wallAudio.dopplerLevel = 0f;
         raiseClip = Resources.Load<AudioClip>("Audio/Props/LeverWallRaiseThump");
         lowerClip = Resources.Load<AudioClip>("Audio/Props/LeverWallLowerCreak");
@@ -145,7 +145,7 @@ public sealed class Room111LeverGate : MonoBehaviour
         if (!restoring && clip != null)
         {
             wallAudio.Stop();
-            wallAudio.PlayOneShot(clip, active ? 0.95f : 0.8f);
+            wallAudio.PlayOneShot(clip, 1f);
         }
     }
 
