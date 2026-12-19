@@ -39,6 +39,7 @@ def move(peer, recipient, player_id, x, z):
 
 
 def run():
+    rejected_hello(VERSION - 1, JOIN_CODE, "ERROR|Protocol version mismatch")
     rejected_hello(VERSION + 1, JOIN_CODE, "ERROR|Protocol version mismatch")
     rejected_hello(VERSION, "WRONG", "ERROR|Invalid join code")
     candidates = [raw_connection() for _ in range(4)]

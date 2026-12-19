@@ -24,7 +24,8 @@ public class NetworkClient : MonoBehaviour
     public string serverIP = "127.0.0.1";
     public int serverPort = 7777;
     public string joinCode = "";
-    public const int ProtocolVersion = 2;
+    // Increment whenever the deterministic map or its networked contents change.
+    public const int ProtocolVersion = 3;
     private static string rememberedJoinCode = "";
     // 대기실 간이 로그인에 사용할 닉네임. 접속 후 서버에 C_NAME 으로 전달한다.
     public string nickname = "";

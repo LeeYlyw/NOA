@@ -91,7 +91,8 @@ struct ServerNavigation
         return 0;
     }
 
-    bool CanStep(int from, int to, bool ignoreDoors = false) const
+    bool CanStep(int from, int to, bool ignoreDoors = false,
+                 bool (*lockedDoor)(int) = nullptr) const
     {
         if (!ready || from < 0 || to < 0 || from >= static_cast<int>(edges.size()) ||
             to >= static_cast<int>(edges.size())) return false;
@@ -114,7 +115,7 @@ struct ServerNavigation
         Vec3 a = Center(from), b = Center(to);
         for (const NavigationDoor& door : doors)
         {
-            if (ignoreDoors || door.open) continue;
+            if (door.open || (ignoreDoors && (!lockedDoor || !lockedDoor(door.id)))) continue;
             float dx = b.x - a.x, dz = b.z - a.z;
             float lengthSquared = dx * dx + dz * dz;
             float t = lengthSquared > 0.0f
@@ -130,9 +131,10 @@ struct ServerNavigation
         return true;
     }
 
-    bool CanTraverse(int from, int to, bool ignoreDoors = false) const
+    bool CanTraverse(int from, int to, bool ignoreDoors = false,
+                     bool (*lockedDoor)(int) = nullptr) const
     {
-        if (CanStep(from, to, ignoreDoors)) return true;
+        if (CanStep(from, to, ignoreDoors, lockedDoor)) return true;
         if (from < 0 || to < 0 || from >= width * height || to >= width * height)
             return false;
         int fx = from % width, fz = from / width;
@@ -140,8 +142,8 @@ struct ServerNavigation
         if (std::abs(tx - fx) != 1 || std::abs(tz - fz) != 1) return false;
         int viaX = Index(tx, fz), viaZ = Index(fx, tz);
         // Require both routes around the corner, so a diagonal cannot cut a wall.
-        return CanStep(from, viaX, ignoreDoors) && CanStep(viaX, to, ignoreDoors) &&
-               CanStep(from, viaZ, ignoreDoors) && CanStep(viaZ, to, ignoreDoors);
+        return CanStep(from, viaX, ignoreDoors, lockedDoor) && CanStep(viaX, to, ignoreDoors, lockedDoor) &&
+               CanStep(from, viaZ, ignoreDoors, lockedDoor) && CanStep(viaZ, to, ignoreDoors, lockedDoor);
     }
 
     int BlockingDoor(int from, int to) const
@@ -214,7 +216,8 @@ struct ServerNavigation
         return true;
     }
 
-    std::vector<int> FindPath(int start, int goal, bool ignoreDoors = false) const
+    std::vector<int> FindPath(int start, int goal, bool ignoreDoors = false,
+                              bool (*lockedDoor)(int) = nullptr) const
     {
         if (!ready || start < 0 || goal < 0) return {};
         if (start == goal) return { start };
@@ -244,7 +247,7 @@ struct ServerNavigation
                                  Index(x - 1, z + 1), Index(x - 1, z - 1) };
             for (int next : neighbors)
             {
-                if (!CanTraverse(current, next, ignoreDoors)) continue;
+                if (!CanTraverse(current, next, ignoreDoors, lockedDoor)) continue;
                 float travel = (next % width != x && next / width != z) ? 1.41421356f : 1.0f;
                 if (cost[next] <= cost[current] + travel) continue;
                 cost[next] = cost[current] + travel;

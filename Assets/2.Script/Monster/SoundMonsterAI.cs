@@ -12,6 +12,7 @@ public class SoundMonsterAI : MonoBehaviour
     }
 
     public NavMeshAgent agent;
+    private bool followingDecoy;
     public Transform player;
     private Animator animator; // 애니메이터 추가
     private DoorInteraction[] nearbyDoors;
@@ -118,8 +119,9 @@ public class SoundMonsterAI : MonoBehaviour
         movedThisFrame = (transform.position - lastFramePosition).sqrMagnitude > 0.000025f;
         lastFramePosition = transform.position;
 
-        if (DecoyEffectVisual.TryGetTarget(transform.position, out Vector3 decoyTarget))
+        if (DecoyEffectVisual.TryGetTarget(agent, nearbyDoors, out Vector3 decoyTarget))
         {
+            followingDecoy = true;
             currentState = State.Investigate;
             player = null;
             pendingHitAt = -1f;
@@ -133,6 +135,12 @@ public class SoundMonsterAI : MonoBehaviour
             SetAnimationState(movedThisFrame ? 1f : 0f, movedThisFrame, false);
             navigationRotation = transform.rotation;
             return;
+        }
+        if (followingDecoy)
+        {
+            followingDecoy = false;
+            currentState = State.Idle;
+            agent.ResetPath();
         }
 
         Transform visible = FindNearestVisiblePlayer();

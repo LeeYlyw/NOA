@@ -76,7 +76,8 @@ struct NavigationUpload
 static ServerNavigation navigation;
 static int activeMonsterCount = 2;
 static constexpr int MaxPlayers = 4;
-static constexpr int ProtocolVersion = 2;
+// Must match the client, including deterministic map and item layout revisions.
+static constexpr int ProtocolVersion = 3;
 static constexpr double LobbyIdleSeconds = 15.0;
 static constexpr double HandshakeSeconds = 5.0;
 static std::string joinCode;
@@ -370,6 +371,10 @@ struct MonsterState
     double stateUntil = 0.0;
     double lostSightAt = 0.0;
     int searchVisits = 0;
+    bool followingDecoy = false;
+    Vec3 decoyPosition{};
+    double decoyExpiresAt = 0.0;
+    double nextDecoyCheck = 0.0;
 };
 
 static const float PI = 3.1415926535f;
@@ -644,7 +649,8 @@ void FaceTarget(MonsterState& monster, const Vec3& target)
     monster.rotY = std::atan2(dx, dz) * 180.0f / PI;
 }
 
-bool MoveToward(MonsterState& monster, const Vec3& target, float deltaTime)
+bool MoveToward(MonsterState& monster, const Vec3& target, float deltaTime,
+                bool (*lockedDoor)(int) = nullptr)
 {
     if (!navigation.ready) return false;
     int start = navigation.ClosestCell(monster.position);
@@ -663,7 +669,7 @@ bool MoveToward(MonsterState& monster, const Vec3& target, float deltaTime)
     {
         // Plan through ordinary doors, then stop at a closed door until its
         // slower monster opening animation has completed on both clients.
-        monster.path = navigation.FindPath(start, goal, true);
+        monster.path = navigation.FindPath(start, goal, true, lockedDoor);
         monster.pathGoal = goal;
         monster.pathCursor = monster.path.empty() ? 0 : 1;
     }
@@ -2730,33 +2736,65 @@ void UpdateMonsters(
         [now](const DecoySignal& signal) { return now >= signal.expiresAt; }), decoySignals.end());
     for (int i = 0; i < activeMonsterCount; ++i)
     {
-        monsters[i].pendingDoorId = 0;
-        const DecoySignal* nearestDecoy = nullptr;
-        float nearestDistance = DecoyRadius;
-        for (const DecoySignal& signal : decoySignals)
+        MonsterState& monster = monsters[i];
+        monster.pendingDoorId = 0;
+        if (!decoySignals.empty() && now >= monster.nextDecoyCheck)
         {
-            float distance = Distance2D(monsters[i].position, signal.position);
-            if (distance < nearestDistance)
-            { nearestDistance = distance; nearestDecoy = &signal; }
+            // Recheck periodically as mission doors and the monster's cell change.
+            // Ordinary closed doors are openable by monsters; locked mission doors are not.
+            monster.nextDecoyCheck = now + 0.25;
+            monster.decoyExpiresAt = 0.0;
+            float nearestDistance = DecoyRadius;
+            const int start = navigation.ClosestCell(monster.position);
+            for (const DecoySignal& signal : decoySignals)
+            {
+                float distance = Distance2D(monster.position, signal.position);
+                if (distance >= nearestDistance) continue;
+                int goal = navigation.ClosestCell(signal.position);
+                auto route = navigation.FindPath(start, goal, true, IsLockedMissionDoor);
+                if (route.empty()) continue;
+                nearestDistance = distance;
+                monster.decoyPosition = signal.position;
+                monster.decoyExpiresAt = signal.expiresAt;
+                monster.path = std::move(route);
+                monster.pathGoal = goal;
+                monster.pathCursor = 1;
+            }
         }
-        if (nearestDecoy != nullptr)
+        if (monster.decoyExpiresAt > now && !decoySignals.empty() &&
+            Distance2D(monster.position, monster.decoyPosition) < DecoyRadius)
         {
-            MonsterState& monster = monsters[i];
+            monster.followingDecoy = true;
             monster.isAttack = false;
             monster.attackPending = false;
             monster.targetPlayerId = 0;
             monster.lostSightAt = 0.0;
             monster.state = MonsterAIState::Investigate;
             monster.moveSpeed = monster.searchSpeed;
-            if (nearestDistance > 0.6f)
-                MoveToward(monster, nearestDecoy->position, deltaTime);
+            if (Distance2D(monster.position, monster.decoyPosition) > 0.6f)
+            {
+                MoveToward(monster, monster.decoyPosition, deltaTime, IsLockedMissionDoor);
+                if (monster.path.empty())
+                    monster.decoyExpiresAt = 0.0;
+            }
             else
             {
                 monster.isWalk = false;
                 monster.currentSpeed = 0.0f;
-                FaceTarget(monster, nearestDecoy->position);
+                FaceTarget(monster, monster.decoyPosition);
             }
-            continue;
+            if (monster.decoyExpiresAt > now) continue;
+        }
+        if (monster.followingDecoy)
+        {
+            // The decoy expired or became unreachable. Resume ordinary detection
+            // and patrol with no stale destination or pending attack.
+            monster.followingDecoy = false;
+            monster.state = MonsterAIState::Idle;
+            monster.stateUntil = 0.0;
+            monster.targetPosition = monster.position;
+            monster.path.clear();
+            monster.pathGoal = -1;
         }
         if (monsters[i].type == MonsterType::Vision)
         {

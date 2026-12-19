@@ -28,7 +28,7 @@ public class DoorInteraction : MonoBehaviour
     public bool RequiresPuzzleCompletion { get; set; }
     private bool IsPuzzleLocked => RequiresPuzzleCompletion &&
         (CoopShapePuzzle.Instance == null || !CoopShapePuzzle.Instance.IsSolved);
-    private bool IsMissionLocked => IsPowerLocked || IsPuzzleLocked;
+    public bool IsMissionLocked => IsPowerLocked || IsPuzzleLocked;
     public void SetNetworkId(int id) { NetworkId = id; }
     public Vector3 GetNetworkAnchor() => swingHingeAtLeafEdge ? transform.position :
         rightLeaf != null ? (doorHinge.position + rightLeaf.position) * 0.5f :

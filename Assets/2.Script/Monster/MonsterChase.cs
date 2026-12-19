@@ -41,6 +41,7 @@ public class MonsterChase : MonoBehaviour
     public float rotateSpeed = 5f;
 
     private NavMeshAgent agent;
+    private bool followingDecoy;
     private DoorInteraction[] nearbyDoors;
     private Animator animator;
     private bool isStealthMonster;
@@ -78,8 +79,9 @@ public class MonsterChase : MonoBehaviour
     {
         if (agent == null || !agent.enabled || !agent.isOnNavMesh) return;
 
-        if (DecoyEffectVisual.TryGetTarget(transform.position, out Vector3 decoyTarget))
+        if (DecoyEffectVisual.TryGetTarget(agent, nearbyDoors, out Vector3 decoyTarget))
         {
+            followingDecoy = true;
             state = State.Search;
             player = null;
             pendingHitAt = -1f;
@@ -91,6 +93,12 @@ public class MonsterChase : MonoBehaviour
             MoveTo(decoyTarget);
             SetWalking(Vector3.Distance(transform.position, decoyTarget) > 0.6f);
             return;
+        }
+        if (followingDecoy)
+        {
+            followingDecoy = false;
+            state = State.Patrol;
+            agent.ResetPath();
         }
 
         agent.speed = state == State.Chase || state == State.Attack ? chaseSpeed :

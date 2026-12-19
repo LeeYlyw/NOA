@@ -1,5 +1,6 @@
 using UnityEngine;
 using System.Collections.Generic;
+using UnityEngine.AI;
 
 // Visuals are spawned only after an item use is accepted. They never carry
 // PotionItem, inventory state, or world pickup colliders.
@@ -106,19 +107,45 @@ public class DecoyEffectVisual : MonoBehaviour
         Destroy(gameObject, seconds);
     }
 
-    public static bool TryGetTarget(Vector3 monsterPosition, out Vector3 target)
+    public static bool TryGetTarget(NavMeshAgent agent, DoorInteraction[] doors, out Vector3 target)
     {
         target = Vector3.zero;
         float nearest = 18f;
         foreach (DecoyEffectVisual signal in active)
         {
             if (signal == null || Time.time >= signal.expiresAt) continue;
-            float distance = Vector3.Distance(monsterPosition, signal.attractionPosition);
+            float distance = Vector3.Distance(agent.transform.position, signal.attractionPosition);
             if (distance >= nearest) continue;
+            var path = new NavMeshPath();
+            if (!agent.CalculatePath(signal.attractionPosition, path) ||
+                path.status != NavMeshPathStatus.PathComplete ||
+                CrossesLockedDoor(path, doors)) continue;
             nearest = distance;
             target = signal.attractionPosition;
         }
         return nearest < 18f;
+    }
+
+    private static bool CrossesLockedDoor(NavMeshPath path, DoorInteraction[] doors)
+    {
+        if (doors == null) return false;
+        Vector3[] corners = path.corners;
+        foreach (DoorInteraction door in doors)
+        {
+            if (door == null || !door.IsMissionLocked) continue;
+            Vector3 anchor = door.GetNetworkAnchor();
+            Vector2 position = new Vector2(anchor.x, anchor.z);
+            for (int i = 1; i < corners.Length; i++)
+            {
+                Vector2 from = new Vector2(corners[i - 1].x, corners[i - 1].z);
+                Vector2 to = new Vector2(corners[i].x, corners[i].z);
+                Vector2 segment = to - from;
+                if (segment.sqrMagnitude < 0.001f) continue;
+                float t = Mathf.Clamp01(Vector2.Dot(position - from, segment) / segment.sqrMagnitude);
+                if ((from + t * segment - position).sqrMagnitude < 2.25f) return true;
+            }
+        }
+        return false;
     }
 
     void Update()
