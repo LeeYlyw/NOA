@@ -42,7 +42,7 @@ public sealed class Room111LeverGate : MonoBehaviour
         wallAudio.minDistance = 3f;
         wallAudio.maxDistance = 24f;
         wallAudio.dopplerLevel = 0f;
-        raiseClip = Resources.Load<AudioClip>("Audio/Props/LeverWallRaise");
+        raiseClip = Resources.Load<AudioClip>("Audio/Props/LeverWallRaiseThump");
         lowerClip = Resources.Load<AudioClip>("Audio/Props/LeverWallLower");
         if (raiseClip == null || lowerClip == null)
             Debug.LogWarning("[Room111LeverGate] Wall movement sounds are missing from Resources.", this);
