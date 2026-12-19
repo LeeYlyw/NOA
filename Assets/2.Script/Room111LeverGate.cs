@@ -8,7 +8,9 @@ public sealed class Room111LeverGate : MonoBehaviour
 {
     public int NetworkId { get; private set; } = 1;
     public Vector3 LeverPosition => lever.position;
-    public Vector3 EmergencyPosition => transform.TransformPoint(new Vector3(-15.4f, 0f, 0f));
+    // Align the passage with the original moving entrance on the south side.
+    private const float PassageZ = -2.9f;
+    public Vector3 EmergencyPosition => transform.TransformPoint(new Vector3(-15.4f, 0f, PassageZ));
 
     private Transform lever;
     private Transform wall;
@@ -17,6 +19,10 @@ public sealed class Room111LeverGate : MonoBehaviour
     private bool wasHolding;
     private float nextHeartbeat;
     private Transform emergencyDoor;
+    private Transform entrancePanel;
+    private Vector3 entranceClosedPosition;
+    private Transform entranceBacking;
+    private Vector3 backingClosedPosition;
     private bool emergencyOpen;
     private float emergencyUntil;
 
@@ -31,6 +37,21 @@ public sealed class Room111LeverGate : MonoBehaviour
     {
         lever = transform.Find("Lever");
         wall = transform.Find("Lift wall 1");
+        entrancePanel = wall.Find("Lift entrance panel");
+        entranceClosedPosition = entrancePanel.localPosition;
+        entranceBacking = wall.Find("SM_Wall (19)");
+        backingClosedPosition = entranceBacking.localPosition;
+        entranceBacking.gameObject.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
+        // The imported wall model has no collider. Give its moving mesh a
+        // physical barrier and exclude it from the static navigation bake.
+        entrancePanel.gameObject.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
+        foreach (MeshFilter mesh in entrancePanel.GetComponentsInChildren<MeshFilter>())
+        {
+            if (mesh.sharedMesh == null || mesh.GetComponent<Collider>() != null) continue;
+            BoxCollider collider = mesh.gameObject.AddComponent<BoxCollider>();
+            collider.center = mesh.sharedMesh.bounds.center;
+            collider.size = mesh.sharedMesh.bounds.size;
+        }
         closedPosition = wall.localPosition;
         wall.gameObject.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
         var obstacle = wall.gameObject.AddComponent<NavMeshObstacle>();
@@ -46,15 +67,15 @@ public sealed class Room111LeverGate : MonoBehaviour
         {
             core.gameObject.SetActive(false);
             Material material = core.GetComponent<Renderer>().sharedMaterial;
-            CreateBlock("Escape passage left", wall, new Vector3(-0.2f, 3.32f, -2.86f),
-                new Vector3(19.6f, 6.64f, 3.52f), material, true);
-            CreateBlock("Escape passage right", wall, new Vector3(-0.2f, 3.32f, 2.86f),
-                new Vector3(19.6f, 6.64f, 3.52f), material, true);
-            CreateBlock("Escape passage ceiling", wall, new Vector3(-0.2f, 4.72f, 0),
+            CreateBlock("Escape passage left", wall, new Vector3(-0.2f, 3.32f, -4.31f),
+                new Vector3(19.6f, 6.64f, 0.62f), material, true);
+            CreateBlock("Escape passage right", wall, new Vector3(-0.2f, 3.32f, 1.41f),
+                new Vector3(19.6f, 6.64f, 6.42f), material, true);
+            CreateBlock("Escape passage ceiling", wall, new Vector3(-0.2f, 4.72f, PassageZ),
                 new Vector3(19.6f, 3.84f, 2.2f), material, true);
-            CreateBlock("Escape passage floor", transform, new Vector3(-5.2f, -0.1f, 0),
+            CreateBlock("Escape passage floor", transform, new Vector3(-5.2f, -0.1f, PassageZ),
                 new Vector3(20.4f, 0.2f, 2.2f), material, false);
-            emergencyDoor = CreateBlock("Emergency exit", transform, new Vector3(-15.1f, 1.4f, 0),
+            emergencyDoor = CreateBlock("Emergency exit", transform, new Vector3(-15.1f, 1.4f, PassageZ),
                 new Vector3(0.2f, 2.8f, 2.2f), material, true);
         }
     }
@@ -96,13 +117,19 @@ public sealed class Room111LeverGate : MonoBehaviour
         }
         if (network != null && network.offlineMode && emergencyOpen && Time.unscaledTime >= emergencyUntil)
         {
-            if (alive && local.x > -16.5f && local.x < 6f && Mathf.Abs(local.z) < 1.6f)
+            if (alive && local.x > -16.5f && local.x < 6f && Mathf.Abs(local.z - PassageZ) < 1.6f)
                 emergencyUntil = Time.unscaledTime + 1f;
             else emergencyOpen = false;
         }
         if (emergencyDoor != null)
             emergencyDoor.localPosition = Vector3.MoveTowards(emergencyDoor.localPosition,
-                new Vector3(-15.1f, emergencyOpen || raised ? 4.4f : 1.4f, 0), Time.deltaTime * 7f);
+                new Vector3(-15.1f, emergencyOpen || raised ? 4.4f : 1.4f, PassageZ), Time.deltaTime * 7f);
+        // The front panel is part of the main lift. Raise it independently
+        // when the interior emergency exit is in use.
+        entrancePanel.localPosition = Vector3.MoveTowards(entrancePanel.localPosition,
+            entranceClosedPosition + Vector3.up * (emergencyOpen ? 3f : 0f), Time.deltaTime * 7f);
+        entranceBacking.localPosition = Vector3.MoveTowards(entranceBacking.localPosition,
+            backingClosedPosition + Vector3.up * (emergencyOpen ? 3f : 0f), Time.deltaTime * 7f);
         bool inRange = player != null &&
             Vector2.Distance(new Vector2(player.position.x, player.position.z),
                 new Vector2(LeverPosition.x, LeverPosition.z)) <= 2.7f;
