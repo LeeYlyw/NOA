@@ -260,9 +260,13 @@ public class PowerRestoration : MonoBehaviour
         if (repairObject >= 0)
         {
             inputFrame = Time.frameCount;
+            Vector3 playerPosition = network.localPlayerTransform.position;
+            Vector3 breakerPosition = Position(repairObject);
             if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Escape) ||
                 Mathf.Abs(Input.GetAxisRaw("Horizontal")) > 0.1f || Mathf.Abs(Input.GetAxisRaw("Vertical")) > 0.1f ||
-                Vector3.Distance(network.localPlayerTransform.position, Position(repairObject)) > 2f)
+                Vector2.Distance(new Vector2(playerPosition.x, playerPosition.z),
+                    new Vector2(breakerPosition.x, breakerPosition.z)) > 2f ||
+                Mathf.Abs(playerPosition.y - breakerPosition.y) > 2.5f)
             { CancelRepair(network); return; }
             float elapsed = Time.unscaledTime - repairStart;
             if (waitingForRepair)
