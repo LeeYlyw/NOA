@@ -10,9 +10,11 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from network_test_support import PORT, TEST_SERVER, authenticate_if_requested
 
 
-SERVER = Path(__file__).resolve().parents[1] / "x64" / "Release" / "GameServer.exe"
+SERVER = TEST_SERVER
 
 
 def send(sock, text):
@@ -32,6 +34,7 @@ def read_until(sockets, predicate, timeout=8):
             buffers[sock] += data.decode("ascii")
             while "\n" in buffers[sock]:
                 line, buffers[sock] = buffers[sock].split("\n", 1)
+                authenticate_if_requested(sock, line)
                 seen.append(line)
                 if predicate(line):
                     return line, seen
@@ -73,7 +76,7 @@ def main():
             last_error = None
             for _ in range(30):
                 try:
-                    sock = socket.create_connection(("127.0.0.1", 7777), timeout=1)
+                    sock = socket.create_connection(("127.0.0.1", PORT), timeout=1)
                     break
                 except OSError as error:
                     last_error = error

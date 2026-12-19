@@ -1,10 +1,10 @@
 """Real TCP regression for retained matches. Run after BuildServer.ps1."""
-import pathlib
 import select
 import socket
 import subprocess
 import tempfile
 import time
+from network_test_support import PORT, TEST_SERVER, VERSION, authenticate_if_requested
 
 
 peers = []
@@ -12,7 +12,7 @@ peers = []
 
 class Peer:
     def __init__(self):
-        self.socket = socket.create_connection(("127.0.0.1", 7777))
+        self.socket = socket.create_connection(("127.0.0.1", PORT))
         self.buffer = b""
         self.messages = []
         self.heartbeat = False
@@ -69,6 +69,7 @@ def pump(seconds):
             while b"\n" in peer.buffer:
                 line, peer.buffer = peer.buffer.split(b"\n", 1)
                 packet = line.decode().strip()
+                authenticate_if_requested(peer.socket, packet)
                 peer.messages.append(packet)
 
 
@@ -102,7 +103,7 @@ def upload(peer, player_id, seed):
 def resume(token):
     peer = Peer()
     peer.wait("S_RESUME_REQUIRED")
-    peer.send("C_RESUME|" + token)
+    peer.send(f"C_RESUME|{token}|{VERSION}")
     peer.wait("S_RESUME_ACCEPTED")
     peer.wait("START")
     peer.heartbeat = True
@@ -163,7 +164,7 @@ def run():
     # Wrong token and a new player cannot take a retained seat.
     stranger = Peer()
     stranger.wait("S_RESUME_REQUIRED")
-    stranger.send("C_RESUME|invalid")
+    stranger.send(f"C_RESUME|invalid|{VERSION}")
     stranger.wait("S_RESUME_REJECTED")
     stranger.close()
     first = resume(tokens[0])
@@ -185,7 +186,7 @@ def run():
     # Duplicate connections retain the current live connection.
     duplicate = Peer()
     duplicate.wait("S_RESUME_REQUIRED")
-    duplicate.send("C_RESUME|" + tokens[0])
+    duplicate.send(f"C_RESUME|{tokens[0]}|{VERSION}")
     duplicate.wait("S_RESUME_RETRY")
     duplicate.close()
     # The new authority can publish mimic state to its peer.
@@ -203,9 +204,10 @@ def run():
     pump(61)
     expired = Peer()
     expired.wait("S_RESUME_REQUIRED")
-    expired.send("C_RESUME|" + tokens[1])
+    expired.send(f"C_RESUME|{tokens[1]}|{VERSION}")
     expired.wait("S_RESUME_REJECTED")
     expired.close()
+    first.wait("S_GAME_OVER|TEAM_LEFT")
     first.send("C_PING")
     first.wait("S_PONG")
     print("PASS 60-second expiration while remaining player stays connected", flush=True)
@@ -277,8 +279,8 @@ def run_four_players():
 if __name__ == "__main__":
     # Refuse to disturb an existing server.
     with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 7777))
-    executable = pathlib.Path(__file__).with_name("GameServer.exe")
+        probe.bind(("127.0.0.1", PORT))
+    executable = TEST_SERVER
     with tempfile.TemporaryFile() as log:
         server = subprocess.Popen([str(executable)], stdout=log, stderr=log,
                                   creationflags=subprocess.CREATE_NO_WINDOW)

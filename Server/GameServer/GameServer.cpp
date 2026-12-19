@@ -15,6 +15,7 @@
 #include <map>
 #include <iterator>
 #include <random>
+#include <cstdint>
 
 #pragma comment(lib, "ws2_32.lib")
 
@@ -75,6 +76,11 @@ struct NavigationUpload
 static ServerNavigation navigation;
 static int activeMonsterCount = 2;
 static constexpr int MaxPlayers = 4;
+static constexpr int ProtocolVersion = 2;
+static constexpr double LobbyIdleSeconds = 15.0;
+static constexpr double HandshakeSeconds = 5.0;
+static std::string joinCode;
+struct PendingConnection { SOCKET socket; std::string buffer; double deadline; };
 static constexpr int DownedDurationSeconds = 60;
 static constexpr double DecoyDurationSeconds = 10.0;
 static constexpr float DecoyRadius = 18.0f;
@@ -266,6 +272,7 @@ struct PlayerState
     int maxHp = 100;
     bool hasState = false;
     double lastMoveAt = 0.0;
+    double lastCorrectionAt = -1.0;
 
     // [추가] 은신 상태 및 지속 시간
     bool isStealth = false;
@@ -285,6 +292,32 @@ static bool AllPlayersInsideExit(const PlayerState players[], const Vec3& door)
             return false;
     }
     return true;
+}
+
+double GetTimeSeconds();
+static bool OccupiesGate(const PlayerState players[], const Vec3& anchor, bool wholeLift)
+{
+    for (int id = 1; id <= matchPlayerCount; ++id)
+    {
+        const auto& player = players[id];
+        if (!player.hasState || (player.isDead && player.downedUntil <= GetTimeSeconds())) continue;
+        const auto& p = player.position;
+        const float centerZ = anchor.z + (wholeLift ? 2.9f : 0.f);
+        const bool insideX = wholeLift
+            ? (p.x < anchor.x + 20.4f ||
+               (p.x < anchor.x + 20.95f && std::fabs(p.z - anchor.z) < 2.4f))
+            : p.x < anchor.x + 21.4f;
+        if (p.x > anchor.x - (wholeLift ? 0.5f : 1.1f) && insideX &&
+            std::fabs(p.z - centerZ) < (wholeLift ? 5.05f : 1.6f) && std::fabs(p.y - anchor.y) < 3.0f)
+            return true;
+    }
+    return false;
+}
+
+static bool LiftOccupied(const PlayerState players[])
+{
+    auto exit = trustedPropSpawns.find("EmergencyExit:1");
+    return exit != trustedPropSpawns.end() && OccupiesGate(players, exit->second.position, true);
 }
 
 struct MonsterState
@@ -466,23 +499,117 @@ std::string MonsterStateToString(MonsterAIState state)
     }
 }
 
+// All peer sockets are nonblocking. A slow reader has a bounded outgoing
+// queue and is disconnected without delaying the other players or AI tick.
+struct OutgoingSocket {
+    std::string bytes;
+    size_t offset = 0;
+    bool failed = false;
+};
+static std::map<SOCKET, OutgoingSocket> outgoing;
+static constexpr size_t MaxPendingBytes = 256 * 1024;
+static uint64_t bytesIn = 0, bytesOut = 0, packetsIn = 0, packetsOut = 0;
+static uint64_t disconnectsTotal = 0, reconnectsTotal = 0, networkErrors = 0;
+
+bool ConfigurePeer(SOCKET socket)
+{
+    u_long nonblocking = 1;
+    if (ioctlsocket(socket, FIONBIO, &nonblocking) != 0) return false;
+    BOOL noDelay = TRUE;
+    setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&noDelay), sizeof(noDelay));
+    outgoing.emplace(socket, OutgoingSocket{});
+    return true;
+}
+
+void ClosePeer(SOCKET socket)
+{
+    outgoing.erase(socket);
+    if (socket != INVALID_SOCKET) closesocket(socket);
+}
+
+void FailPeer(SOCKET socket, OutgoingSocket& state, const char* reason)
+{
+    if (state.failed) return;
+    state.failed = true;
+    ++networkErrors;
+    std::cout << "[NETWORK ERROR] " << reason << std::endl;
+    shutdown(socket, SD_BOTH);
+}
+
+void FlushPeer(SOCKET socket, OutgoingSocket& state)
+{
+    if (state.failed) return;
+    size_t budget = 64 * 1024;
+    while (state.offset < state.bytes.size() && budget > 0) {
+        int count = static_cast<int>(std::min(budget, state.bytes.size() - state.offset));
+        int sent = send(socket, state.bytes.data() + state.offset, count, 0);
+        if (sent == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) break;
+        if (sent <= 0) { FailPeer(socket, state, "send failed"); return; }
+        packetsOut += std::count(state.bytes.data() + state.offset,
+            state.bytes.data() + state.offset + sent, '\n');
+        state.offset += sent;
+        budget -= sent;
+        bytesOut += sent;
+    }
+    if (state.offset == state.bytes.size()) { state.bytes.clear(); state.offset = 0; }
+}
+
+void FlushOutgoing()
+{
+    for (auto& entry : outgoing) FlushPeer(entry.first, entry.second);
+}
+
+int ReceivePeer(SOCKET socket, char* data, int capacity, int flags)
+{
+    int received = recv(socket, data, capacity, flags);
+    if (received > 0) {
+        bytesIn += received;
+        packetsIn += std::count(data, data + received, '\n');
+    }
+    return received;
+}
+
 void SendPacket(SOCKET socket, const std::string& packet)
 {
-    std::string message = packet;
+    auto found = outgoing.find(socket);
+    if (found == outgoing.end() || found->second.failed) return;
+    auto& state = found->second;
+    if (state.offset > 0) { state.bytes.erase(0, state.offset); state.offset = 0; }
+    if (state.bytes.size() + packet.size() + 1 > MaxPendingBytes) {
+        FailPeer(socket, state, "outgoing queue limit exceeded");
+        return;
+    }
+    state.bytes += packet;
+    if (packet.empty() || packet.back() != '\n') state.bytes += '\n';
+    FlushPeer(socket, state);
+}
 
-    if (message.empty() || message.back() != '\n')
-        message += "\n";
-
-    size_t sent = 0;
-    while (sent < message.size())
-    {
-        int result = send(socket, message.c_str() + sent, static_cast<int>(message.size() - sent), 0);
-        if (result <= 0)
-        {
-            std::cout << "[SEND FAILED] error " << WSAGetLastError() << std::endl;
-            return;
-        }
-        sent += static_cast<size_t>(result);
+void ReportNetworkStats(const SOCKET sockets[], int count, double processingMs)
+{
+    static double lastReport = GetTimeSeconds(), lastLog = lastReport;
+    static uint64_t prevIn = 0, prevOut = 0, prevPacketsIn = 0, prevPacketsOut = 0;
+    static double totalProcessingMs = 0;
+    static unsigned ticks = 0;
+    totalProcessingMs += processingMs;
+    ++ticks;
+    double now = GetTimeSeconds(), interval = now - lastReport;
+    if (interval < 1.0) return;
+    size_t queued = 0;
+    for (const auto& entry : outgoing) queued += entry.second.bytes.size() - entry.second.offset;
+    std::ostringstream report;
+    report << "S_NET_STATS|" << static_cast<uint64_t>((bytesIn - prevIn) / interval) << "|"
+           << static_cast<uint64_t>((bytesOut - prevOut) / interval) << "|"
+           << static_cast<uint64_t>((packetsIn - prevPacketsIn) / interval) << "|"
+           << static_cast<uint64_t>((packetsOut - prevPacketsOut) / interval) << "|"
+           << std::fixed << std::setprecision(2) << totalProcessingMs / ticks << "|"
+           << queued << "|" << disconnectsTotal << "|" << reconnectsTotal << "|" << networkErrors;
+    prevIn = bytesIn; prevOut = bytesOut; prevPacketsIn = packetsIn; prevPacketsOut = packetsOut;
+    totalProcessingMs = 0; ticks = 0; lastReport = now;
+    for (int id = 1; id <= count; ++id)
+        if (sockets[id] != INVALID_SOCKET) SendPacket(sockets[id], report.str());
+    if (now - lastLog >= 5.0) {
+        std::cout << "[NET METRICS] " << report.str() << std::endl;
+        lastLog = now;
     }
 }
 
@@ -1101,7 +1228,19 @@ bool ProcessMovePacket(const std::vector<std::string>& parts, int senderPlayerId
             : 1.5f + 12.0f * static_cast<float>(std::min(elapsed, 2.0));
         if (Distance2D(position, player.position) > allowed ||
             std::fabs(position.y - player.position.y) > allowed)
+        {
+            // Return the last authoritative position so a lagging client can
+            // recover instead of having every subsequent movement rejected.
+            if (now - player.lastCorrectionAt >= 0.25) {
+                player.lastCorrectionAt = now;
+                std::ostringstream correction;
+                correction << std::fixed << std::setprecision(3)
+                           << "S_MOVE_CORRECT|" << player.position.x << "|"
+                           << player.position.y << "|" << player.position.z;
+                SendPacket(matchSockets[playerId], correction.str());
+            }
             return false;
+        }
     }
     if (player.isDead && (running != 0 || crouching != 0 || speed > 1.01f)) return false;
     player.lastMoveAt = now;
@@ -1683,7 +1822,12 @@ void ProcessClientPacket(
         }
         return;
     }
-    if (type == "C_PING") { SendPacket(matchSockets[senderPlayerId], "S_PONG"); return; }
+    if (type == "C_PING") {
+        int sequence;
+        SendPacket(matchSockets[senderPlayerId], parts.size() == 2 && TryParseInt(parts[1], sequence)
+            ? "S_PONG|" + std::to_string(sequence) : "S_PONG");
+        return;
+    }
     if (matchResult != 0) return;
     if (type == "C_FUSE_VISION")
     {
@@ -1799,7 +1943,7 @@ void ProcessClientPacket(
             if (requested < 0) return;
             if (requested == 1)
             {
-                if (state.active && state.holder != playerId) return;
+                if (state.active && state.holder != 0 && state.holder != playerId) return;
                 state.startedAt = GetTimeSeconds();
                 state.holder = playerId;
                 if (state.active) return;
@@ -1808,8 +1952,9 @@ void ProcessClientPacket(
             else
             {
                 if (!state.active || state.holder != playerId) return;
-                state.active = false;
                 state.holder = 0;
+                if (LiftOccupied(players)) return;
+                state.active = false;
             }
         }
         else if (found->second.kind == "Barrel" || found->second.kind == "Bed")
@@ -2691,14 +2836,22 @@ int main()
 
     sockaddr_in serverAddr;
     serverAddr.sin_family = AF_INET;
-    serverAddr.sin_port = htons(7777);
-    serverAddr.sin_addr.s_addr = htonl(INADDR_ANY);
+    int serverPort = 7777;
+    char portSetting[16] = {};
+    DWORD portLength = GetEnvironmentVariableA("NOA_SERVER_PORT", portSetting, sizeof(portSetting));
+    if (portLength > 0 && (portLength >= sizeof(portSetting) ||
+        !TryParseInt(portSetting, serverPort) || serverPort < 1 || serverPort > 65535))
+    { std::cout << "Invalid NOA_SERVER_PORT" << std::endl; ClosePeer(listenSocket); WSACleanup(); return 1; }
+    char loopbackSetting[8] = {};
+    GetEnvironmentVariableA("NOA_BIND_LOOPBACK", loopbackSetting, sizeof(loopbackSetting));
+    serverAddr.sin_port = htons(static_cast<u_short>(serverPort));
+    serverAddr.sin_addr.s_addr = htonl(std::string(loopbackSetting) == "1" ? INADDR_LOOPBACK : INADDR_ANY);
 
     result = bind(listenSocket, (sockaddr*)&serverAddr, sizeof(serverAddr));
     if (result == SOCKET_ERROR)
     {
         std::cout << "bind failed: " << WSAGetLastError() << std::endl;
-        closesocket(listenSocket);
+        ClosePeer(listenSocket);
         WSACleanup();
         return 1;
     }
@@ -2707,24 +2860,43 @@ int main()
     if (result == SOCKET_ERROR)
     {
         std::cout << "listen failed: " << WSAGetLastError() << std::endl;
-        closesocket(listenSocket);
+        ClosePeer(listenSocket);
         WSACleanup();
         return 1;
     }
 
     std::cout << "Server Start" << std::endl;
-    std::cout << "Listen Port : 7777" << std::endl;
+    std::cout << "Listen Port : " << serverPort << std::endl;
     std::cout << "Server Model : two-to-four-client TCP server" << std::endl;
+    char configuredCode[65] = {};
+    DWORD codeLength = GetEnvironmentVariableA("NOA_JOIN_CODE", configuredCode, sizeof(configuredCode));
+    if (codeLength > 0 && codeLength < sizeof(configuredCode))
+        joinCode.assign(configuredCode, codeLength);
+    else
+    {
+        std::random_device random;
+        joinCode = std::to_string(100000 + random() % 900000);
+    }
+    if (joinCode.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != std::string::npos)
+    {
+        std::cout << "Invalid NOA_JOIN_CODE: use only letters and digits." << std::endl;
+        ClosePeer(listenSocket);
+        WSACleanup();
+        return 1;
+    }
+    std::cout << "Lobby join code: " << joinCode << " (protocol " << ProtocolVersion << ")" << std::endl;
 
 
     while (true) {
     ResetSession();
-    std::cout << "Waiting for next session on port 7777." << std::endl;
+    std::cout << "Waiting for next session on port " << serverPort << "." << std::endl;
     SOCKET slots[MaxPlayers + 1] = {INVALID_SOCKET, INVALID_SOCKET, INVALID_SOCKET, INVALID_SOCKET, INVALID_SOCKET};
     int roles[MaxPlayers + 1] = {-1, -1, -1, -1, -1};
     bool ready[MaxPlayers + 1] = {};
     std::string pending[MaxPlayers + 1];
     std::string nicknames[MaxPlayers + 1];
+    double lobbyActivity[MaxPlayers + 1] = {};
+    std::vector<PendingConnection> handshakes;
     int host = 0;
     bool started = false;
     auto publish = [&]() {
@@ -2741,39 +2913,91 @@ int main()
         for (int i=1; i<=MaxPlayers; ++i) out << "|" << (slots[i]!=INVALID_SOCKET ? nicknames[i] : std::string());
         for (int i=1; i<=MaxPlayers; ++i) if (slots[i]!=INVALID_SOCKET) SendPacket(slots[i],out.str());
     };
+    auto removeLobbyPlayer = [&](int i) {
+        ++disconnectsTotal;
+        ClosePeer(slots[i]); slots[i]=INVALID_SOCKET; pending[i].clear();
+        roles[i]=-1; ready[i]=false; nicknames[i].clear();
+        if (host == i) {
+            host=0;
+            for(int candidate=1; candidate<=MaxPlayers; ++candidate)
+                if(slots[candidate]!=INVALID_SOCKET) { host=candidate; break; }
+        }
+        publish(); publishNames();
+    };
     while (!started) {
+        FlushOutgoing();
         fd_set reads; FD_ZERO(&reads); FD_SET(listenSocket,&reads);
         for (int i=1;i<=MaxPlayers;++i) if(slots[i]!=INVALID_SOCKET) FD_SET(slots[i],&reads);
+        for (const auto& handshake : handshakes) FD_SET(handshake.socket, &reads);
         timeval wait = {0,50000};
         if(select(0,&reads,nullptr,nullptr,&wait)==SOCKET_ERROR) return 1;
+        double tickStarted = GetTimeSeconds();
         if(FD_ISSET(listenSocket,&reads)) {
             SOCKET incoming=accept(listenSocket,nullptr,nullptr);
-            int id=0;
-            for (int candidate=1; candidate<=MaxPlayers; ++candidate)
-                if(slots[candidate]==INVALID_SOCKET) { id=candidate; break; }
             if(incoming!=INVALID_SOCKET) {
-                if(!id) { SendPacket(incoming,"ERROR|Lobby full"); closesocket(incoming); }
-                else { slots[id]=incoming; if(!host) host=id; nicknames[id].clear(); SendPacket(incoming,"ID|"+std::to_string(id)); publish(); publishNames(); }
+                if (handshakes.size() >= 8 || !ConfigurePeer(incoming)) ClosePeer(incoming);
+                else {
+                    SendPacket(incoming, "S_HELLO_REQUIRED|" + std::to_string(ProtocolVersion));
+                    handshakes.push_back({incoming, "", GetTimeSeconds() + HandshakeSeconds});
+                }
             }
         }
-        for(int i=1;i<=MaxPlayers;++i) {
-            if(slots[i]==INVALID_SOCKET || !FD_ISSET(slots[i],&reads)) continue;
-            char data[1024]; int n=recv(slots[i],data,sizeof(data),0);
-            if(n<=0) {
-                closesocket(slots[i]); slots[i]=INVALID_SOCKET; pending[i].clear(); roles[i]=-1; ready[i]=false; nicknames[i].clear();
-                if (host == i) {
-                    host=0;
-                    for(int candidate=1; candidate<=MaxPlayers; ++candidate)
-                        if(slots[candidate]!=INVALID_SOCKET) { host=candidate; break; }
+        for (auto it = handshakes.begin(); it != handshakes.end();) {
+            bool finished = GetTimeSeconds() >= it->deadline;
+            if (!finished && FD_ISSET(it->socket, &reads)) {
+                char data[512]; int n = ReceivePeer(it->socket, data, sizeof(data), 0);
+                if (n == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) { ++it; continue; }
+                if (n <= 0) finished = true;
+                else it->buffer.append(data, n);
+                if (it->buffer.size() > 512) finished = true;
+                size_t newline = it->buffer.find('\n');
+                if (!finished && newline != std::string::npos) {
+                    auto parts = Split(it->buffer.substr(0, newline), '|');
+                    int version = 0;
+                    if (parts.size() != 3 || parts[0] != "C_HELLO" ||
+                        !TryParseInt(parts[1], version) || version != ProtocolVersion)
+                        SendPacket(it->socket, "ERROR|Protocol version mismatch");
+                    else if (parts[2] != joinCode) SendPacket(it->socket, "ERROR|Invalid join code");
+                    else {
+                        int id = 0;
+                        for (int candidate=1; candidate<=MaxPlayers; ++candidate)
+                            if (slots[candidate]==INVALID_SOCKET) { id=candidate; break; }
+                        if (!id) SendPacket(it->socket, "ERROR|Lobby full");
+                        else {
+                            slots[id]=it->socket; lobbyActivity[id]=GetTimeSeconds();
+                            it->socket=INVALID_SOCKET;
+                            if(!host) host=id;
+                            SendPacket(slots[id], "ID|"+std::to_string(id)); publish(); publishNames();
+                        }
+                    }
+                    finished = true;
                 }
-                publish(); publishNames(); continue;
             }
+            if (finished) {
+                if (it->socket != INVALID_SOCKET) ClosePeer(it->socket);
+                it = handshakes.erase(it);
+            } else ++it;
+        }
+        for(int i=1;i<=MaxPlayers;++i) {
+            if(slots[i]==INVALID_SOCKET) continue;
+            if(GetTimeSeconds()-lobbyActivity[i]>LobbyIdleSeconds) { removeLobbyPlayer(i); continue; }
+            if(!FD_ISSET(slots[i],&reads)) continue;
+            char data[1024]; int n=ReceivePeer(slots[i],data,sizeof(data),0);
+            if(n==SOCKET_ERROR && WSAGetLastError()==WSAEWOULDBLOCK) continue;
+            if(n<=0) {
+                removeLobbyPlayer(i); continue;
+            }
+            lobbyActivity[i] = GetTimeSeconds();
             pending[i].append(data,n); size_t end;
             while((end=pending[i].find('\n'))!=std::string::npos) {
                 auto parts=Split(pending[i].substr(0,end),'|'); pending[i].erase(0,end+1);
                 if(parts.empty()) continue;
                 int value;
-                if(parts[0]=="C_ROLE" && parts.size()==2 && TryParseInt(parts[1],value) && value>=0 && value<=3) {
+                if(parts[0]=="C_PING") {
+                    SendPacket(slots[i], parts.size()==2 && TryParseInt(parts[1],value)
+                        ? "S_PONG|"+std::to_string(value) : "S_PONG");
+                }
+                else if(parts[0]=="C_ROLE" && parts.size()==2 && TryParseInt(parts[1],value) && value>=0 && value<=3) {
                     bool taken=false;
                     for(int other=1; other<=MaxPlayers; ++other)
                         if(other!=i && slots[other]!=INVALID_SOCKET && roles[other]==value) taken=true;
@@ -2809,7 +3033,9 @@ int main()
             }
             if(pending[i].size()>4096) pending[i].clear();
         }
+        ReportNetworkStats(slots, MaxPlayers, (GetTimeSeconds() - tickStarted) * 1000.0);
     }
+    for (const auto& handshake : handshakes) ClosePeer(handshake.socket);
     // Compact participant IDs at match start so every two-player combination
     // still has puzzle owners 1 and 2.
     for(int id=1; id<=MaxPlayers; ++id) if(slots[id]!=INVALID_SOCKET) {
@@ -2881,8 +3107,10 @@ int main()
         }
     };
     auto disconnectPlayer = [&](int id) {
+        ++disconnectsTotal;
+        std::cout << "[DISCONNECT] player " << id << std::endl;
         repairs[id] = {};
-        closesocket(matchSockets[id]);
+        ClosePeer(matchSockets[id]);
         matchSockets[id] = INVALID_SOCKET;
         if (reconnectUntil[id] == 0.0) reconnectUntil[id] = GetTimeSeconds() + ReconnectSeconds;
         if (!restoring[id]) savedPosition[id] = players[id].hasState;
@@ -2980,6 +3208,7 @@ int main()
     while (true)
     {
         fd_set readSet;
+        FlushOutgoing();
         FD_ZERO(&readSet);
         FD_SET(listenSocket, &readSet);
         for (int id=1; id<=matchPlayerCount; ++id)
@@ -2991,6 +3220,7 @@ int main()
         timeout.tv_usec = 50000; // 0.05초마다 서버 몬스터 루프 갱신
 
         int selectResult = select(0, &readSet, nullptr, nullptr, &timeout);
+        double tickStarted = GetTimeSeconds();
         if (selectResult == SOCKET_ERROR)
         {
             std::cout << "select failed: " << WSAGetLastError() << std::endl;
@@ -3000,9 +3230,9 @@ int main()
         if (FD_ISSET(listenSocket, &readSet)) {
             SOCKET incoming = accept(listenSocket, nullptr, nullptr);
             if (incoming != INVALID_SOCKET) {
-                if (resumes.size() >= 8) closesocket(incoming);
+                if (resumes.size() >= 8 || !ConfigurePeer(incoming)) ClosePeer(incoming);
                 else {
-                    SendPacket(incoming, "S_RESUME_REQUIRED");
+                    SendPacket(incoming, "S_RESUME_REQUIRED|" + std::to_string(ProtocolVersion));
                     resumes.push_back({incoming, "", GetTimeSeconds()+5.0});
                 }
             }
@@ -3010,7 +3240,8 @@ int main()
         for (auto it=resumes.begin(); it!=resumes.end();) {
             bool finished = GetTimeSeconds() >= it->deadline;
             if (!finished && FD_ISSET(it->socket, &readSet)) {
-                int length = recv(it->socket, buffer, sizeof(buffer), 0);
+                int length = ReceivePeer(it->socket, buffer, sizeof(buffer), 0);
+                if (length == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) { ++it; continue; }
                 if (length<=0) finished=true;
                 else it->buffer.append(buffer, length);
                 if (it->buffer.size()>512) finished=true;
@@ -3019,7 +3250,9 @@ int main()
                     auto parts = Split(it->buffer.substr(0,newline), '|');
                     int owner=0;
                     bool busy=false;
-                    if (parts.size()==2 && parts[0]=="C_RESUME")
+                    int version = 0;
+                    if (parts.size()==3 && parts[0]=="C_RESUME" &&
+                        TryParseInt(parts[2], version) && version == ProtocolVersion)
                         for (int id=1; id<=matchPlayerCount; ++id)
                             if (!resumeTokens[id].empty() && parts[1]==resumeTokens[id]) {
                                 busy=matchSockets[id]!=INVALID_SOCKET;
@@ -3028,6 +3261,8 @@ int main()
                     if (owner) {
                         matchSockets[owner]=it->socket;
                         restoring[owner]=true;
+                        ++reconnectsTotal;
+                        std::cout << "[RECONNECT] player " << owner << std::endl;
                         lastReceivedAt[owner]=GetTimeSeconds();
                         SendPacket(it->socket, "ID|"+std::to_string(owner));
                         SendPacket(it->socket, "S_RESUME_ACCEPTED");
@@ -3038,7 +3273,7 @@ int main()
                 }
             }
             if (finished) {
-                if (it->socket!=INVALID_SOCKET) closesocket(it->socket);
+                if (it->socket!=INVALID_SOCKET) ClosePeer(it->socket);
                 it=resumes.erase(it);
             } else ++it;
         }
@@ -3052,17 +3287,7 @@ int main()
                 if (entry.second.kind == "EmergencyExit" && state.active &&
                     GetTimeSeconds() - state.startedAt >= 10.0)
                 {
-                    bool occupied = false;
-                    for (int id = 1; id <= matchPlayerCount; ++id)
-                    {
-                        const Vec3& p = players[id].position;
-                        const Vec3& anchor = entry.second.position;
-                        if (players[id].hasState && !players[id].isDead &&
-                            p.x > anchor.x - 1.1f && p.x < anchor.x + 21.4f &&
-                            std::fabs(p.z - anchor.z) < 1.6f && std::fabs(p.y - anchor.y) < 3.0f)
-                            occupied = true;
-                    }
-                    if (!occupied)
+                    if (!OccupiesGate(players, entry.second.position, false))
                     {
                         state.active = false;
                         BroadcastPacket(clientSocket1, clientSocket2,
@@ -3070,14 +3295,16 @@ int main()
                     }
                 }
                 if (entry.second.kind == "Lever" && state.active &&
-                    (GetTimeSeconds() - state.startedAt > 0.45 ||
+                    (state.holder == 0 || GetTimeSeconds() - state.startedAt > 1.2 ||
                      !players[state.holder].hasState || players[state.holder].isDead ||
                      matchSockets[state.holder] == INVALID_SOCKET))
                 {
-                    state.active = false;
                     state.holder = 0;
-                    BroadcastPacket(clientSocket1, clientSocket2,
-                        "S_PROP_STATE|Lever|" + std::to_string(entry.second.id) + "|0|0");
+                    if (!LiftOccupied(players)) {
+                        state.active = false;
+                        BroadcastPacket(clientSocket1, clientSocket2,
+                            "S_PROP_STATE|Lever|" + std::to_string(entry.second.id) + "|0|0");
+                    }
                 }
                 if (entry.second.kind == "ExitDoor" && state.unlocked && state.active &&
                     state.startedAt > 0.0 && GetTimeSeconds() - state.startedAt >= 0.65)
@@ -3119,7 +3346,8 @@ int main()
             if (GetTimeSeconds()-lastReceivedAt[id]>(restoring[id] || !navigation.ready ? 60.0 : 15.0) ||
                 (restoring[id] && GetTimeSeconds()>=reconnectUntil[id])) { disconnectPlayer(id); continue; }
             if (!FD_ISSET(matchSockets[id], &readSet)) continue;
-            int recvLength = recv(matchSockets[id], buffer, sizeof(buffer) - 1, 0);
+            int recvLength = ReceivePeer(matchSockets[id], buffer, sizeof(buffer) - 1, 0);
+            if (recvLength == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) continue;
             if (recvLength <= 0)
             {
                 std::cout << "Client " << id << " disconnected or recv failed." << std::endl;
@@ -3146,7 +3374,8 @@ int main()
                         publishAuthority();
                         SendPacket(matchSockets[id], "S_AUTHORITY|"+std::to_string(authorityPlayer)+"|"+std::to_string(authorityEpoch));
                         SendPacket(matchSockets[id], "S_RESUME_COMPLETE");
-                    } else if (packet=="C_PING") SendPacket(matchSockets[id], "S_PONG");
+                    } else if (packet=="C_PING" || packet.rfind("C_PING|",0)==0)
+                        ProcessClientPacket(id, packet, clientSocket1, clientSocket2, players, monsters, items, clueCount, needClueCount);
                 }
                 if (receiveBuffers[id].size()>4096) disconnectPlayer(id);
                 continue;
@@ -3183,6 +3412,17 @@ int main()
                 std::to_string(fuseOwner[1]) + "|" + std::to_string(fuseOwner[2]) + "|" +
                 std::to_string(breakerRepaired[0]) + "|" + std::to_string(breakerRepaired[1]) + "|" +
                 std::to_string(breakerRepaired[2]));
+        if (matchResult == 0 && anyRetained)
+        {
+            for (int id = 1; id <= matchPlayerCount; ++id)
+                if (matchSockets[id] == INVALID_SOCKET && reconnectUntil[id] > 0.0 &&
+                    reconnectUntil[id] <= GetTimeSeconds()) {
+                    matchResult = 2;
+                    matchEndReason = "TEAM_LEFT";
+                    BroadcastPacket(clientSocket1, clientSocket2, "S_GAME_OVER|TEAM_LEFT");
+                    break;
+                }
+        }
         bool connectedVoters=false, allConnectedVoted=true;
         for (int id=1; id<=matchPlayerCount; ++id)
             if (matchSockets[id]!=INVALID_SOCKET && !restoring[id]) {
@@ -3305,12 +3545,13 @@ int main()
             BroadcastAllMonsterStates(clientSocket1, clientSocket2, monsters);
             lastMonsterBroadcastTime = now;
         }
+        ReportNetworkStats(matchSockets, matchPlayerCount, (GetTimeSeconds() - tickStarted) * 1000.0);
     }
 
-    for (const auto& pendingResume : resumes) closesocket(pendingResume.socket);
-    for(int id=1; id<=matchPlayerCount; ++id) if(matchSockets[id]!=INVALID_SOCKET) closesocket(matchSockets[id]);
+    for (const auto& pendingResume : resumes) ClosePeer(pendingResume.socket);
+    for(int id=1; id<=matchPlayerCount; ++id) if(matchSockets[id]!=INVALID_SOCKET) ClosePeer(matchSockets[id]);
     } // Keep the listener alive for the next lobby.
-    closesocket(listenSocket);
+    ClosePeer(listenSocket);
     WSACleanup();
 
     std::cout << "Server Closed." << std::endl;

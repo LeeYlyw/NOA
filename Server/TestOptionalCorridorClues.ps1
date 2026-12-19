@@ -1,6 +1,11 @@
 # Run after BuildServer.ps1. The three corridor records are role-gated bonuses.
 $ErrorActionPreference = 'Stop'
-if (Get-NetTCPConnection -LocalPort 7777 -State Listen -ErrorAction SilentlyContinue) { throw 'Port 7777 is occupied.' }
+$testPort = if ($env:NOA_TEST_PORT) { [int]$env:NOA_TEST_PORT } else { 7777 }
+$env:NOA_SERVER_PORT = [string]$testPort
+$env:NOA_BIND_LOOPBACK = '1'
+$env:NOA_JOIN_CODE = 'NOATEST2'
+$testServer = if ($env:NOA_TEST_SERVER) { $env:NOA_TEST_SERVER } else { Join-Path $PSScriptRoot 'GameServer.exe' }
+if (Get-NetTCPConnection -LocalPort $testPort -State Listen -ErrorAction SilentlyContinue) { throw 'Port 7777 is occupied.' }
 function Send-Packet($peer, $line) {
     $bytes = [Text.Encoding]::ASCII.GetBytes($line + "`n")
     $peer.Client.GetStream().Write($bytes, 0, $bytes.Length)
@@ -13,6 +18,7 @@ function Wait-Packet($peer, $pattern) {
             $end = $peer.Buffer.IndexOf("`n")
             $line = $peer.Buffer.Substring(0, $end).Trim()
             $peer.Buffer = $peer.Buffer.Substring($end + 1)
+            if ($line -eq 'S_HELLO_REQUIRED|2') { Send-Packet $peer 'C_HELLO|2|NOATEST2' }
             if ($line -match $pattern) { return $line }
             $seen += $line
         }
@@ -25,12 +31,12 @@ function Wait-Packet($peer, $pattern) {
     }
     throw "Timed out waiting for $pattern; seen: $($seen | Select-Object -First 5)"
 }
-$server = Start-Process (Join-Path $PSScriptRoot 'GameServer.exe') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $PSScriptRoot 'optional-clue-check.log') -RedirectStandardError (Join-Path $PSScriptRoot 'optional-clue-check-error.log')
+$server = Start-Process $testServer -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $PSScriptRoot 'optional-clue-check.log') -RedirectStandardError (Join-Path $PSScriptRoot 'optional-clue-check-error.log')
 $peers = @()
 try {
     Start-Sleep -Milliseconds 700
     for ($id = 1; $id -le 2; $id++) {
-        $client = [Net.Sockets.TcpClient]::new(); $client.Connect('127.0.0.1', 7777)
+        $client = [Net.Sockets.TcpClient]::new(); $client.Connect('127.0.0.1', $testPort)
         $peer = [pscustomobject]@{ Client = $client; Buffer = '' }; $peers += $peer
         $null = Wait-Packet $peer '^LOBBY\|'
         Send-Packet $peer "C_ROLE|$($id - 1)"
@@ -63,13 +69,13 @@ try {
     Send-Packet $peers[1] 'MOVE|2|1|0|1|0|0|0|0|1|0'
     $null = Wait-Packet $peers[1] '^MOVE\|1\|'
     Send-Packet $peers[1] 'C_ITEM_PICKUP|2|5|Clue'
-    $null = Wait-Packet $peers[1] '^S_ITEM_PICKUP_DENIED\|5$'
+    $null = Wait-Packet $peers[1] '^S_ITEM_PICKUP_DENIED\|5(?:\|.*)?$'
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|5|Clue'
     $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP\|5\|1\|Clue\|0$'
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|6|Clue'
     $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP\|6\|1\|Clue\|0$'
     Send-Packet $peers[1] 'C_ITEM_PICKUP|2|7|Clue'
-    $null = Wait-Packet $peers[1] '^S_ITEM_PICKUP_DENIED\|7$'
+    $null = Wait-Packet $peers[1] '^S_ITEM_PICKUP_DENIED\|7(?:\|.*)?$'
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|7|Clue'
     $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP\|7\|1\|Clue\|0$'
     Write-Output 'PASS: other role denied; detector collected all three optional clues; required clue count remained zero.'

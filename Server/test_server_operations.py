@@ -1,11 +1,11 @@
 """Session lifecycle regressions. Run after BuildServer.ps1."""
-import pathlib
 import socket
 import subprocess
 import tempfile
 import time
 
 from test_reconnect import Peer, peers, pump, resume
+from network_test_support import PORT, TEST_SERVER
 
 
 def start_pair():
@@ -78,9 +78,9 @@ def run():
 
 if __name__ == "__main__":
     with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 7777))
+        probe.bind(("127.0.0.1", PORT))
     with tempfile.TemporaryFile() as log:
-        server = subprocess.Popen([str(pathlib.Path(__file__).with_name("GameServer.exe"))],
+        server = subprocess.Popen([str(TEST_SERVER)],
                                   stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
         try:
             time.sleep(0.5)

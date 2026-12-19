@@ -7,6 +7,7 @@ import tempfile
 import time
 
 from test_reconnect import Peer, peers, pump, restore, resume
+from network_test_support import PORT
 
 
 def run():
@@ -62,7 +63,7 @@ def run():
 
 if __name__ == "__main__":
     with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 7777))
+        probe.bind(("127.0.0.1", PORT))
     source = pathlib.Path(__file__).parent / "GameServer"
     msbuild = pathlib.Path(r"C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe")
     with tempfile.TemporaryDirectory(dir=source.parent) as temp:

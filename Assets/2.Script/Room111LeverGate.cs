@@ -135,7 +135,12 @@ public sealed class Room111LeverGate : MonoBehaviour
                 new Vector2(LeverPosition.x, LeverPosition.z)) <= 2.7f;
         bool holding = alive && inRange && Cursor.lockState == CursorLockMode.Locked && Input.GetKey(KeyCode.F);
         if (network == null || network.offlineMode)
-            ApplyServerState(holding);
+        {
+            bool insideX = local.x < 5f || (local.x < 5.55f && Mathf.Abs(local.z - PassageZ) < 2.4f);
+            bool occupied = controller != null && !controller.IsFullyDeadState &&
+                local.x > -15.9f && insideX && Mathf.Abs(local.z) < 5.05f && Mathf.Abs(local.y) < 3f;
+            ApplyServerState(holding || (raised && occupied));
+        }
         else if (holding && (Time.unscaledTime >= nextHeartbeat || !wasHolding))
         {
             network.SendPropUse("Lever", NetworkId, true);

@@ -1,12 +1,17 @@
 param([string]$ServerExe = (Join-Path $PSScriptRoot 'GameServer.exe'))
 $ErrorActionPreference = 'Stop'
-if (Get-NetTCPConnection -LocalPort 7777 -State Listen -ErrorAction SilentlyContinue) {
+$testPort = if ($env:NOA_TEST_PORT) { [int]$env:NOA_TEST_PORT } else { 7777 }
+$env:NOA_SERVER_PORT = [string]$testPort
+$env:NOA_BIND_LOOPBACK = '1'
+$env:NOA_JOIN_CODE = 'NOATEST2'
+$testServer = if ($env:NOA_TEST_SERVER) { $env:NOA_TEST_SERVER } else { Join-Path $PSScriptRoot 'GameServer.exe' }
+if (Get-NetTCPConnection -LocalPort $testPort -State Listen -ErrorAction SilentlyContinue) {
     throw 'Port 7777 is in use; existing server preserved.'
 }
 
 function Connect-Peer {
     $client = [Net.Sockets.TcpClient]::new()
-    $client.Connect('127.0.0.1', 7777)
+    $client.Connect('127.0.0.1', $testPort)
     return [pscustomobject]@{ Client = $client; Buffer = ''; Seen = [Collections.Generic.List[string]]::new() }
 }
 function Send-Packet($peer, [string]$line) {
@@ -20,6 +25,7 @@ function Read-Line($peer) {
         if ($end -ge 0) {
             $line = $peer.Buffer.Substring(0, $end).Trim()
             $peer.Buffer = $peer.Buffer.Substring($end + 1)
+            if ($line -eq 'S_HELLO_REQUIRED|2') { Send-Packet $peer 'C_HELLO|2|NOATEST2' }
             $peer.Seen.Add($line)
             return $line
         }
@@ -35,7 +41,8 @@ function Read-Line($peer) {
 function Wait-Packet($peer, [string]$pattern) {
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     while ([DateTime]::UtcNow -lt $deadline) {
-        $line = Read-Line $peer
+        try { $line = Read-Line $peer }
+        catch { throw "Timed out waiting for $pattern; recent packets: $($peer.Seen | Select-Object -Last 8)" }
         if ($line -match $pattern) { return $line }
     }
     throw "Timed out waiting for $pattern"
@@ -57,9 +64,9 @@ function Check-Monsters($peer) {
     return $found
 }
 
-$server = Start-Process -FilePath $ServerExe -WindowStyle Hidden -PassThru `
-    -RedirectStandardOutput (Join-Path $env:TEMP 'noa-six-monsters-server.log') `
-    -RedirectStandardError (Join-Path $env:TEMP 'noa-six-monsters-error.log')
+$server = Start-Process -FilePath $(if($env:NOA_TEST_SERVER){$testServer}else{$ServerExe}) -WindowStyle Hidden -PassThru `
+    -RedirectStandardOutput (Join-Path $PSScriptRoot 'six-monsters-check.log') `
+    -RedirectStandardError (Join-Path $PSScriptRoot 'six-monsters-check-error.log')
 $peers = @()
 try {
     Start-Sleep -Milliseconds 700
@@ -90,7 +97,7 @@ try {
         $peer=$peers[$id-1]
         Send-Packet $peer "C_NAV_BEGIN|$id|$seed|5|5|0|0|2|4|4|1|$spawns"
         for ($item=1; $item -le 3; $item++) { Send-Packet $peer "C_NAV_ITEM|$id|$item|Clue|1|0.85|1" }
-        Send-Packet $peer "C_NAV_ITEM|$id|160|Decoy|3|0|0"
+        Send-Packet $peer "C_NAV_ITEM|$id|160|Decoy|7|0|4"
         Send-Packet $peer "C_NAV_PROP|$id|Lever|1|0|0|0|0"
         Send-Packet $peer "C_NAV_CHUNK|$id|0|$mask"
         Send-Packet $peer "C_NAV_END|$id"
@@ -102,20 +109,8 @@ try {
         if ($first[$id] -ne $second[$id]) { throw "Monster $id state differs between peers" }
     }
 
-    Send-Packet $peers[0] 'MOVE|1|0|0|0|0|0|0|0|1|0|100.0'
-    $null = Wait-Packet $peers[1] '^MOVE\|1\|0\|0\|0\|'
-    Send-Packet $peers[0] 'C_PROP_USE|1|Lever|1|1'
-    $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Lever\|1\|1\|0$'
-    $null = Wait-Packet $peers[1] '^S_PROP_STATE\|Lever\|1\|1\|0$'
-    Send-Packet $peers[0] 'C_PROP_USE|1|Lever|1|0'
-    $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Lever\|1\|0\|0$'
-    $null = Wait-Packet $peers[1] '^S_PROP_STATE\|Lever\|1\|0\|0$'
-    Send-Packet $peers[0] 'C_PROP_USE|1|Lever|1|1'
-    $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Lever\|1\|1\|0$'
-    $null = Wait-Packet $peers[1] '^S_PROP_STATE\|Lever\|1\|1\|0$'
-    $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Lever\|1\|0\|0$'
-    $null = Wait-Packet $peers[1] '^S_PROP_STATE\|Lever\|1\|0\|0$'
-
+    # Lever timing and occupancy are covered by test_network_stability.py.
+    # Start combat from the original spawn before monsters leave their initial cells.
     $move = 'MOVE|1|0|0|7|0|0|0|0|1|0|100.0'
     Send-Packet $peers[0] $move
     $relayedMove = Wait-Packet $peers[1] '^MOVE\|1\|0\|0\|7\|0\|0\|0\|0\|1\|0\|100\.0$'
@@ -133,12 +128,15 @@ try {
     $null = Wait-Packet $peers[1] '^S_PLAYER_HP\|1\|90$'
 
     Start-Sleep -Milliseconds 900
-    Send-Packet $peers[0] 'MOVE|1|3|0|0|0|0|0|0|1|0|95.0'
+    # Enter the sound monster's close awareness radius instead of relying on
+    # its random patrol facing and a long-range vision cone.
+    Send-Packet $peers[0] 'MOVE|1|7|0|4|0|0|0|0|1|0|95.0'
+    $null = Wait-Packet $peers[1] '^MOVE\|1\|7\|0\|4\|'
     $spell1 = Wait-Packet $peers[0] '^S_MONSTER_STATE\|2\|Sound\|Attack\|'
     $spell2 = Wait-Packet $peers[1] '^S_MONSTER_STATE\|2\|Sound\|Attack\|'
     if ($spell1 -ne $spell2) { throw 'Monster 2 ranged attack state differs between peers' }
     $spellFields = $spell1.Split('|')
-    if ($spellFields.Count -ne 16 -or $spellFields[12] -ne '3.00' -or $spellFields[14] -ne '0.00') {
+    if ($spellFields.Count -ne 16 -or $spellFields[12] -ne '7.00' -or $spellFields[14] -ne '4.00') {
         throw "Monster 2 ranged target was not synchronized: $spell1"
     }
     $spellDamage1 = Wait-Packet $peers[0] '^S_PLAYER_DAMAGE\|1\|10\|2$'
@@ -155,7 +153,7 @@ try {
     $null = Wait-Packet $peers[0] '^S_MONSTER_STATE\|2\|Sound\|Investigate\|'
     $null = Wait-Packet $peers[1] '^S_MONSTER_STATE\|2\|Sound\|Investigate\|'
     Send-Packet $peers[0] 'C_ITEM_USE|1|160|Decoy|0|4|0|1'
-    $null = Wait-Packet $peers[0] '^S_ITEM_USE_DENIED\|160$'
+    $null = Wait-Packet $peers[0] '^S_ITEM_USE_DENIED\|160(?:\|.*)?$'
 
     Send-Packet $peers[0] 'MOVE|1|100|0|100|0|0|0|0|1|0'
     Start-Sleep -Milliseconds 150
@@ -163,8 +161,8 @@ try {
     $peers[1].Client.Close()
     $null = Wait-Packet $peers[0] '^S_CONNECTION\|2\|0$'
     $peers[1] = Connect-Peer
-    $null = Wait-Packet $peers[1] '^S_RESUME_REQUIRED$'
-    Send-Packet $peers[1] "C_RESUME|$($tokens[1])"
+    $null = Wait-Packet $peers[1] '^S_RESUME_REQUIRED\|2$'
+    Send-Packet $peers[1] "C_RESUME|$($tokens[1])|2"
     $null = Wait-Packet $peers[1] '^S_RESUME_ACCEPTED'
     $null = Wait-Packet $peers[1] '^START\|'
     Send-Packet $peers[1] 'C_RESUME_READY'
@@ -173,7 +171,7 @@ try {
     if (-not ($peers[1].Seen | Where-Object { $_ -match '^S_DECOY_ACTIVE\|4\|0\|1\|' })) {
         throw 'Active decoy was not restored after reconnect'
     }
-    if (-not ($peers[1].Seen | Where-Object { $_ -match '^S_SNAPSHOT_PLAYER\|1\|3(\.0+)?\|0(\.0+)?\|0(\.0+)?\|' })) {
+    if (-not ($peers[1].Seen | Where-Object { $_ -match '^S_SNAPSHOT_PLAYER\|1\|7(\.0+)?\|0(\.0+)?\|4(\.0+)?\|' })) {
         throw 'Server accepted an implausible 100 m movement jump'
     }
     $null = Wait-Packet $peers[1] '^S_SNAPSHOT_END$'

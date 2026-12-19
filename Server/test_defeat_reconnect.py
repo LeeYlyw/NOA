@@ -7,6 +7,7 @@ import tempfile
 import time
 
 from test_reconnect import Peer, peers, pump, restore, resume, upload
+from network_test_support import PORT
 
 
 def start_match():
@@ -33,7 +34,7 @@ def main():
     source = pathlib.Path(__file__).parent / "GameServer"
     msbuild = pathlib.Path(r"C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe")
     with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 7777))
+        probe.bind(("127.0.0.1", PORT))
     with tempfile.TemporaryDirectory(dir=pathlib.Path(__file__).parent) as temp:
         directory = pathlib.Path(temp)
         for path in source.glob("*.h"):

@@ -279,6 +279,7 @@ public class ClueManager : MonoBehaviour
         isEnding = true;
         IsVictory = false;
         resultTitle = reason == "TIME" ? "임무 실패 · 제한 시간 종료" :
+            reason == "TEAM_LEFT" ? "임무 종료 · 동료 재접속 시간 초과" :
             "임무 실패 · 두 플레이어 모두 쓰러졌습니다";
         if (endingPanel != null) endingPanel.SetActive(false);
         // Keep the match scene and network client loaded for a shared restart vote.
@@ -427,6 +428,7 @@ public class ClueManager : MonoBehaviour
         resultHeadingText.text = "임무 실패";
         resultDescriptionText.text = timedOut
             ? "10분이 지났습니다. 확보한 단서를 확인하고 다시 도전하세요."
+            : reason == "TEAM_LEFT" ? "동료가 60초 안에 돌아오지 못했습니다. 로비에서 다시 시작하세요."
             : (offline ? "플레이어가 쓰러졌습니다. 확보한 단서를 확인하고 다시 도전하세요."
                 : "두 플레이어가 모두 쓰러졌습니다. 확보한 단서를 확인하고 다시 도전하세요.");
         resultAccent.color = new Color(0.82f, 0.30f, 0.30f);

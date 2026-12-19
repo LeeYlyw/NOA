@@ -1,5 +1,10 @@
 $ErrorActionPreference = 'Stop'
-if (Get-NetTCPConnection -LocalPort 7777 -State Listen -ErrorAction SilentlyContinue) {
+$testPort = if ($env:NOA_TEST_PORT) { [int]$env:NOA_TEST_PORT } else { 7777 }
+$env:NOA_SERVER_PORT = [string]$testPort
+$env:NOA_BIND_LOOPBACK = '1'
+$env:NOA_JOIN_CODE = 'NOATEST2'
+$testServer = if ($env:NOA_TEST_SERVER) { $env:NOA_TEST_SERVER } else { Join-Path $PSScriptRoot 'GameServer.exe' }
+if (Get-NetTCPConnection -LocalPort $testPort -State Listen -ErrorAction SilentlyContinue) {
     throw 'Port 7777 is occupied; existing server preserved.'
 }
 
@@ -15,6 +20,7 @@ function Wait-Packet($peer, $pattern, $seconds = 8) {
             $end = $peer.Buffer.IndexOf("`n")
             $line = $peer.Buffer.Substring(0, $end).Trim()
             $peer.Buffer = $peer.Buffer.Substring($end + 1)
+            if ($line -eq 'S_HELLO_REQUIRED|2') { Send-Packet $peer 'C_HELLO|2|NOATEST2' }
             if ($line -match $pattern) { return $line }
         }
         $stream = $peer.Client.GetStream()
@@ -27,7 +33,7 @@ function Wait-Packet($peer, $pattern, $seconds = 8) {
     throw "Timed out waiting for $pattern"
 }
 
-$server = Start-Process (Join-Path $PSScriptRoot 'GameServer.exe') -WindowStyle Hidden -PassThru `
+$server = Start-Process $testServer -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput (Join-Path $PSScriptRoot 'prop-check.log') `
     -RedirectStandardError (Join-Path $PSScriptRoot 'prop-check-error.log')
 $peers = @()
@@ -42,7 +48,7 @@ try {
     $mask = -join ($edges | ForEach-Object { $_.ToString('X') })
     for ($id = 1; $id -le 2; $id++) {
         $client = [Net.Sockets.TcpClient]::new()
-        $client.Connect('127.0.0.1', 7777)
+        $client.Connect('127.0.0.1', $testPort)
         $peer = [pscustomobject]@{ Client = $client; Buffer = '' }
         $peers += $peer
         $null = Wait-Packet $peer '^LOBBY\|'
@@ -87,11 +93,11 @@ try {
     Send-Packet $peers[0] 'C_PROP_USE|1|Cabinet|1'
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Cabinet\|1\|0\|0$' }
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|5000|Heal'
-    $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP_DENIED\|5000$'
+    $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP_DENIED\|5000(?:\|.*)?$'
     Send-Packet $peers[0] 'C_PROP_USE|1|Cabinet|1'
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Cabinet\|1\|1\|1$' }
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|1000|Heal'
-    $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP_DENIED\|1000$'
+    $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP_DENIED\|1000(?:\|.*)?$'
     Send-Packet $peers[0] 'C_PROP_USE|1|Chair|1'
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Chair\|1\|1\|1$' }
     Send-Packet $peers[0] 'C_PROP_USE|1|Chair|1|1'
@@ -108,12 +114,12 @@ try {
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Cassette\|1\|0\|0$' }
     Start-Sleep -Seconds 3
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|2000|Heal'
-    $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP_DENIED\|2000$'
+    $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP_DENIED\|2000(?:\|.*)?$'
     Send-Packet $peers[0] 'C_PROP_USE|1|Cassette|1'
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Cassette\|1\|1\|0$' }
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Cassette\|1\|1\|1$' 6 }
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|4000|Heal'
-    $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP_DENIED\|4000$'
+    $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP_DENIED\|4000(?:\|.*)?$'
     Send-Packet $peers[0] 'C_PROP_USE|1|Barrel|1'
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Barrel\|1\|1\|1$' }
     Send-Packet $peers[1] 'MOVE|2|1|0|1|0|0|0|0|1|0'
@@ -124,7 +130,7 @@ try {
     if ($firstPickup -ne $secondPickup) { throw 'Pickup ownership differs between peers' }
     $winner = [int]$firstPickup.Split('|')[2]
     $loserIndex = if ($winner -eq 1) { 1 } else { 0 }
-    $null = Wait-Packet $peers[$loserIndex] '^S_ITEM_PICKUP_DENIED\|3000$'
+    $null = Wait-Packet $peers[$loserIndex] '^S_ITEM_PICKUP_DENIED\|3000(?:\|.*)?$'
     Send-Packet $peers[0] 'C_PROP_USE|1|Bed|1'
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Bed\|1\|1\|1$' }
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|4000|Heal'
@@ -132,10 +138,10 @@ try {
     $peers[1].Client.Close()
     $null = Wait-Packet $peers[0] '^S_CONNECTION\|2\|0$'
     $client = [Net.Sockets.TcpClient]::new()
-    $client.Connect('127.0.0.1', 7777)
+    $client.Connect('127.0.0.1', $testPort)
     $peers[1] = [pscustomobject]@{ Client = $client; Buffer = '' }
-    $null = Wait-Packet $peers[1] '^S_RESUME_REQUIRED$'
-    Send-Packet $peers[1] "C_RESUME|$($tokens[1])"
+    $null = Wait-Packet $peers[1] '^S_RESUME_REQUIRED\|2$'
+    Send-Packet $peers[1] "C_RESUME|$($tokens[1])|2"
     $null = Wait-Packet $peers[1] '^S_RESUME_ACCEPTED$'
     $null = Wait-Packet $peers[1] '^START\|'
     Send-Packet $peers[1] 'C_RESUME_READY'

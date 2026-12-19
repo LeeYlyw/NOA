@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Net.Sockets;
 using System.Text;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
@@ -22,6 +23,9 @@ public class NetworkClient : MonoBehaviour
     [Header("Network")]
     public string serverIP = "127.0.0.1";
     public int serverPort = 7777;
+    public string joinCode = "";
+    public const int ProtocolVersion = 2;
+    private static string rememberedJoinCode = "";
     // 대기실 간이 로그인에 사용할 닉네임. 접속 후 서버에 C_NAME 으로 전달한다.
     public string nickname = "";
     // Assigned by the server after connecting; never configured per build.
@@ -56,14 +60,25 @@ public class NetworkClient : MonoBehaviour
 
     private MonsterNetworkSetup[] monsterSetups;
     private TcpClient client;
-    private NetworkStream stream;
+    private Socket socket;
+    private readonly Queue<byte[]> outgoingPackets = new Queue<byte[]>();
+    private int outgoingOffset, pendingBytes;
+    private const int MaxPendingBytes = 256 * 1024;
+    private readonly byte[] receiveBytes = new byte[8192];
+    private readonly char[] receiveCharacters = new char[8192];
     private bool isConnected = false;
+    private bool compatibleHandshake;
     private bool isReloading;
     private bool restoringSession;
     private bool receivingSnapshot;
     private bool snapshotApplied;
     private float lastPacketAt;
     private float nextHeartbeatAt;
+    private int pingSequence;
+    private float pingSentAt;
+    public int RoundTripMs { get; private set; } = -1;
+    private string serverMetrics = "서버 지표 수신 대기 중";
+    private bool showNetworkMetrics;
     private float resumeRetryDeadline;
     private int authorityEpoch = 1;
     private float connectionNoticeUntil;
@@ -107,10 +122,12 @@ public class NetworkClient : MonoBehaviour
             gameObject.AddComponent<ClueManager>();
         serverIP = PlayerPrefs.GetString("NOA.ServerAddress", serverIP);
         nickname = PlayerPrefs.GetString("NOA.Nickname", nickname);
+        joinCode = rememberedJoinCode;
         string[] args = Environment.GetCommandLineArgs();
         for (int i = 0; i + 1 < args.Length; i++)
         {
             if (args[i] == "-serverIP") serverIP = args[++i];
+            else if (args[i] == "-joinCode") joinCode = args[++i];
             else if (args[i] == "-serverPort" && int.TryParse(args[i + 1], out int port) &&
                      port > 0 && port <= 65535)
             {
@@ -167,25 +184,32 @@ public class NetworkClient : MonoBehaviour
     {
         // 오프라인 모드면 수신/송신 루프 패스
         if (offlineMode) return;
+        if (Input.GetKeyDown(KeyCode.F8)) showNetworkMetrics = !showNetworkMetrics;
 
-        if (!isConnected || stream == null) return;
+        if (!isConnected || socket == null) return;
 
-        if (GameStarted && Time.realtimeSinceStartup - lastPacketAt > 15f)
+        if (Time.realtimeSinceStartup - lastPacketAt > 15f)
         { HandleConnectionLost(); return; }
-        if (GameStarted && Time.realtimeSinceStartup >= nextHeartbeatAt)
+        if (HasAssignedPlayerId && Time.realtimeSinceStartup >= nextHeartbeatAt)
         {
             nextHeartbeatAt = Time.realtimeSinceStartup + 2f;
-            SendMessageToServer("C_PING\n", "Heartbeat failed");
+            pingSentAt = Time.realtimeSinceStartup;
+            SendMessageToServer("C_PING|" + (++pingSequence) + "\n", "Heartbeat failed");
         }
         if (!isConnected || client == null) return;
         try
         {
             if (client.Client.Poll(0, SelectMode.SelectRead) && client.Client.Available == 0)
-            { HandleConnectionLost(); return; }
+            {
+                if (receiveBuffer.IndexOf('\n') >= 0) ProcessReceiveBuffer();
+                else HandleConnectionLost();
+                return;
+            }
         }
         catch (SocketException)
         { HandleConnectionLost(); return; }
         ReceivePackets();
+        FlushOutgoing();
         if (!isConnected || !HasAssignedPlayerId || !GameStarted || restoringSession) return;
         SendLocalPlayerTransform();
         ApplyRemotePlayerTransform();
@@ -202,6 +226,11 @@ public class NetworkClient : MonoBehaviour
             return;
         }
         serverIP = address;
+        joinCode = joinCode.Trim();
+        if (joinCode.Length == 0 || joinCode.Length > 64 ||
+            System.Text.RegularExpressions.Regex.IsMatch(joinCode, "[^A-Za-z0-9]"))
+        { ConnectionStatus = "서버 콘솔의 접속 코드를 입력하세요."; return; }
+        rememberedJoinCode = joinCode;
         resumeRetryDeadline = Time.realtimeSinceStartup + 65f;
         CloseConnection();
         if (LobbyManager.Instance != null) LobbyManager.Instance.ResetState();
@@ -221,10 +250,14 @@ public class NetworkClient : MonoBehaviour
     {
         IsConnecting = false;
         isConnected = false;
-        stream?.Close();
+        compatibleHandshake = false;
         client?.Close();
-        stream = null;
+        socket = null;
         client = null;
+        outgoingPackets.Clear();
+        outgoingOffset = pendingBytes = 0;
+        RoundTripMs = -1;
+        serverMetrics = "서버 지표 수신 대기 중";
         receiveBuffer = "";
         receiveDecoder.Reset();
         if (!GameStarted)
@@ -257,7 +290,9 @@ public class NetworkClient : MonoBehaviour
                     while (!task.IsCompleted && Time.realtimeSinceStartup < deadline) yield return null;
                     if (task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && client.Connected)
                     {
-                        stream = client.GetStream();
+                        socket = client.Client;
+                        socket.NoDelay = true;
+                        socket.Blocking = false;
                         isConnected = true;
                         lastPacketAt = Time.realtimeSinceStartup;
                         ConnectionStatus = "서버에 연결됐습니다.";
@@ -306,7 +341,7 @@ public class NetworkClient : MonoBehaviour
     private System.Collections.IEnumerator ReloadLobby()
     {
         isConnected = false;
-        if (stream != null) stream.Close();
+
         if (client != null) client.Close();
         Time.timeScale = 1f;
         yield return new WaitForSecondsRealtime(0.7f);
@@ -433,7 +468,9 @@ public class NetworkClient : MonoBehaviour
     {
         switch (reason)
         {
-            case "Lobby full": return "로비가 가득 찼습니다. 4인 빌드라면 서버 실행 파일 버전을 확인하세요.";
+            case "Lobby full": return "로비가 가득 찼습니다.";
+            case "Invalid join code": return "서버 접속 코드가 틀렸습니다.";
+            case "Protocol version mismatch": return "서버 버전이 맞지 않습니다. 최신 빌드를 사용하세요.";
             case "Role taken": return "동료가 이미 선택한 직업입니다. 다른 직업을 선택하세요.";
             case "Match in progress. Try again after the session ends.": return "게임이 진행 중입니다. 종료 후 다시 접속하세요.";
             default: return "서버 요청이 거절됐습니다. 직업과 준비 상태를 확인하세요.";
@@ -608,7 +645,7 @@ public class NetworkClient : MonoBehaviour
             "C_ITEM_PICKUP|{0}|{1}|{2}\n",
             playerId, itemId, itemType
         );
-        if (restoringSession || !isConnected || !HasAssignedPlayerId || stream == null) return false;
+        if (restoringSession || !isConnected || !HasAssignedPlayerId || socket == null) return false;
         Debug.Log("[Item] Sending pickup request: player=" + playerId + " item=" + itemId +
             " type=" + itemType);
         SendMessageToServer(message, "아이템 획득 요청 전송 실패");
@@ -618,7 +655,7 @@ public class NetworkClient : MonoBehaviour
     public bool SendItemUseRequest(int itemId, ItemData.ItemType itemType,
         int targetPlayerId, Vector3 destination)
     {
-        if (offlineMode || restoringSession || !isConnected || !HasAssignedPlayerId || stream == null) return false;
+        if (offlineMode || restoringSession || !isConnected || !HasAssignedPlayerId || socket == null) return false;
         string message = string.Format(
             CultureInfo.InvariantCulture,
             "C_ITEM_USE|{0}|{1}|{2}|{3}|{4:F2}|{5:F2}|{6:F2}\n",
@@ -632,7 +669,7 @@ public class NetworkClient : MonoBehaviour
     // [추가] 힐러 스킬: 서버로 특정 플레이어의 체력 회복을 요청합니다.
     public bool SendPlayerHealRequest()
     {
-        if (offlineMode || restoringSession || !isConnected || !HasAssignedPlayerId || stream == null)
+        if (offlineMode || restoringSession || !isConnected || !HasAssignedPlayerId || socket == null)
             return false;
         SendMessageToServer("C_PLAYER_HEAL|" + playerId + "\n", "Heal request failed");
         return isConnected;
@@ -641,7 +678,7 @@ public class NetworkClient : MonoBehaviour
     public bool SendRunnerTauntRequest()
     {
         if (offlineMode || restoringSession || !isConnected || !GameStarted ||
-            !HasAssignedPlayerId || stream == null) return false;
+            !HasAssignedPlayerId || socket == null) return false;
         SendMessageToServer("C_RUNNER_TAUNT|" + playerId + "\n", "Runner taunt failed");
         return isConnected;
     }
@@ -649,7 +686,7 @@ public class NetworkClient : MonoBehaviour
     public bool SendFuseVisionRequest()
     {
         if (offlineMode || restoringSession || !isConnected || !GameStarted ||
-            !HasAssignedPlayerId || stream == null) return false;
+            !HasAssignedPlayerId || socket == null) return false;
         SendMessageToServer("C_FUSE_VISION|" + playerId + "\n", "Fuse vision request failed");
         return isConnected;
     }
@@ -681,17 +718,48 @@ public class NetworkClient : MonoBehaviour
 
     void SendMessageToServer(string message, string errorMessage)
     {
-        if (!isConnected || !HasAssignedPlayerId || stream == null) return;
+        if (!isConnected || !HasAssignedPlayerId || socket == null) return;
         if (restoringSession && !message.StartsWith("C_NAV_", StringComparison.Ordinal) &&
-            !message.StartsWith("C_RESUME_", StringComparison.Ordinal) && message != "C_PING\n") return;
+            !message.StartsWith("C_RESUME_", StringComparison.Ordinal) && !message.StartsWith("C_PING", StringComparison.Ordinal)) return;
+        QueuePacket(message);
+    }
+
+    void QueuePacket(string message)
+    {
+        if (!isConnected || socket == null) return;
         byte[] data = Encoding.UTF8.GetBytes(message);
+        if (pendingBytes + data.Length > MaxPendingBytes)
+        {
+            Debug.LogError("[Network] Outgoing queue limit exceeded.");
+            HandleConnectionLost();
+            return;
+        }
+        outgoingPackets.Enqueue(data);
+        pendingBytes += data.Length;
+    }
+
+    void FlushOutgoing()
+    {
+        if (!isConnected || socket == null) return;
+        int budget = 64 * 1024;
         try
         {
-            stream.Write(data, 0, data.Length);
+            while (outgoingPackets.Count > 0 && budget > 0)
+            {
+                byte[] data = outgoingPackets.Peek();
+                int length = socket.Send(data, outgoingOffset,
+                    Mathf.Min(budget, data.Length - outgoingOffset), SocketFlags.None);
+                if (length <= 0) { HandleConnectionLost(); return; }
+                outgoingOffset += length;
+                pendingBytes -= length;
+                budget -= length;
+                if (outgoingOffset == data.Length) { outgoingPackets.Dequeue(); outgoingOffset = 0; }
+            }
         }
+        catch (SocketException e) when (e.SocketErrorCode == SocketError.WouldBlock) { }
         catch (Exception e)
         {
-            Debug.LogError(errorMessage + ": " + e.Message);
+            Debug.LogError("[Network] 송신 실패: " + e.Message);
             HandleConnectionLost();
         }
     }
@@ -718,15 +786,19 @@ public class NetworkClient : MonoBehaviour
     {
         try
         {
-            while (stream.DataAvailable)
+            int budget = 64 * 1024;
+            while (socket != null && socket.Available > 0 && budget > 0)
             {
-                byte[] buffer = new byte[1024];
-                int length = stream.Read(buffer, 0, buffer.Length);
-                if (length <= 0) break;
+                int length;
+                try { length = socket.Receive(receiveBytes, 0, Mathf.Min(receiveBytes.Length, budget), SocketFlags.None); }
+                catch (SocketException e) when (e.SocketErrorCode == SocketError.WouldBlock) { break; }
+                if (length <= 0) { HandleConnectionLost(); return; }
+                budget -= length;
                 lastPacketAt = Time.realtimeSinceStartup;
-                char[] characters = new char[buffer.Length];
-                int characterCount = receiveDecoder.GetChars(buffer, 0, length, characters, 0, false);
-                receiveBuffer += new string(characters, 0, characterCount);
+                int characterCount = receiveDecoder.GetChars(receiveBytes, 0, length, receiveCharacters, 0, false);
+                receiveBuffer += new string(receiveCharacters, 0, characterCount);
+                if (receiveBuffer.Length > MaxPendingBytes)
+                { Debug.LogError("[Network] Receive queue limit exceeded."); HandleConnectionLost(); return; }
             }
             ProcessReceiveBuffer();
         }
@@ -739,7 +811,7 @@ public class NetworkClient : MonoBehaviour
 
     void ProcessReceiveBuffer()
     {
-        while (true)
+        for (int count = 0; count < 256 && isConnected; count++)
         {
             int newlineIndex = receiveBuffer.IndexOf('\n');
             if (newlineIndex < 0) break;
@@ -757,11 +829,18 @@ public class NetworkClient : MonoBehaviour
 
         if (restoringSession && !receivingSnapshot && !snapshotApplied &&
             parts[0] != "START" && parts[0] != "S_SNAPSHOT_BEGIN" &&
-            parts[0] != "S_PONG" && parts[0] != "S_NAV_ERROR" &&
+            parts[0] != "S_PONG" && parts[0] != "S_NET_STATS" && parts[0] != "S_NAV_ERROR" &&
             parts[0] != "S_SESSION_END") return;
 
         switch (parts[0])
         {
+            case "S_HELLO_REQUIRED":
+                if (parts.Length != 2 || !int.TryParse(parts[1], out int protocol) || protocol != ProtocolVersion)
+                { CloseConnection(); ConnectionStatus = "서버 버전이 맞지 않습니다. 최신 빌드를 사용하세요."; break; }
+                compatibleHandshake = true;
+                QueuePacket($"C_HELLO|{ProtocolVersion}|{joinCode}\n");
+                ConnectionStatus = "접속 코드 확인 중...";
+                break;
             case "S_POWER":
                 if (PowerRestoration.Instance != null) PowerRestoration.Instance.ApplyState(parts);
                 break;
@@ -775,6 +854,9 @@ public class NetworkClient : MonoBehaviour
                 if (parts.Length == 2) { PlayerPrefs.SetString(SessionKey, parts[1]); PlayerPrefs.Save(); }
                 break;
             case "S_RESUME_REQUIRED":
+                if (parts.Length != 2 || !int.TryParse(parts[1], out int resumeProtocol) || resumeProtocol != ProtocolVersion)
+                { CloseConnection(); ConnectionStatus = "서버 버전이 맞지 않습니다. 최신 빌드를 사용하세요."; break; }
+                compatibleHandshake = true;
                 if (string.IsNullOrEmpty(ResumeToken))
                 {
                     CloseConnection();
@@ -782,8 +864,7 @@ public class NetworkClient : MonoBehaviour
                 }
                 else
                 {
-                    byte[] request = Encoding.UTF8.GetBytes("C_RESUME|" + ResumeToken + "\n");
-                    stream.Write(request, 0, request.Length);
+                    QueuePacket("C_RESUME|" + ResumeToken + "|" + ProtocolVersion + "\n");
                 }
                 break;
             case "S_RESUME_RETRY":
@@ -845,8 +926,16 @@ public class NetworkClient : MonoBehaviour
                 }
                 break;
             case "S_PONG":
+                if (parts.Length == 2 && int.TryParse(parts[1], out int pong) && pong == pingSequence)
+                    RoundTripMs = Mathf.RoundToInt((Time.realtimeSinceStartup - pingSentAt) * 1000f);
+                break;
+            case "S_NET_STATS":
+                if (parts.Length == 10)
+                    serverMetrics = $"수신 {parts[1]} B/s · {parts[3]} 패킷/s\n송신 {parts[2]} B/s · {parts[4]} 패킷/s\n서버 평균 처리 {parts[5]} ms · 대기 {parts[6]} B\n끊김 {parts[7]} · 재접속 {parts[8]} · 오류 {parts[9]}";
                 break;
             case "ID":
+                if (!compatibleHandshake)
+                { CloseConnection(); ConnectionStatus = "서버 버전이 맞지 않습니다. 최신 빌드를 사용하세요."; break; }
                 if (!GameStarted && parts.Length == 2 &&
                     int.TryParse(parts[1], out int assignedPlayerId) && assignedPlayerId >= 1 && assignedPlayerId <= 4)
                 {
@@ -891,6 +980,8 @@ public class NetworkClient : MonoBehaviour
                 break;
             case "ERROR":
                 ConnectionStatus = parts.Length > 1 ? DescribeLobbyError(parts[1]) : "서버 오류가 발생했습니다.";
+                if (parts.Length > 1 && (parts[1] == "Protocol version mismatch" ||
+                    parts[1] == "Invalid join code" || parts[1] == "Lobby full")) CloseConnection();
                 break;
             case "S_NAV_READY":
                 Debug.Log("[Network] Server navigation map confirmed by both clients; server AI active.");
@@ -940,6 +1031,23 @@ public class NetworkClient : MonoBehaviour
                 if (CoopShapePuzzle.Instance != null) CoopShapePuzzle.Instance.SetSolved();
                 break;
             case "MOVE": ProcessMovePacket(parts); break;
+            case "S_MOVE_CORRECT":
+                if (localPlayerTransform != null && parts.Length == 4 &&
+                    float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float correctedX) &&
+                    float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float correctedY) &&
+                    float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float correctedZ) &&
+                    !float.IsNaN(correctedX) && !float.IsInfinity(correctedX) &&
+                    !float.IsNaN(correctedY) && !float.IsInfinity(correctedY) &&
+                    !float.IsNaN(correctedZ) && !float.IsInfinity(correctedZ))
+                {
+                    var character = localPlayerTransform.GetComponent<CharacterController>();
+                    bool wasEnabled = character != null && character.enabled;
+                    if (wasEnabled) character.enabled = false;
+                    localPlayerTransform.position = new Vector3(correctedX, correctedY, correctedZ);
+                    if (wasEnabled) character.enabled = true;
+                    sendTimer = sendInterval;
+                }
+                break;
             case "S_VIEW_PITCH": ProcessViewPitchPacket(parts); break;
             case "S_MONSTER_STATE": ProcessMonsterStatePacket(parts); break;
             case "S_MIMIC_STATE": ProcessMimicStatePacket(parts); break;
@@ -1034,6 +1142,15 @@ public class NetworkClient : MonoBehaviour
 
     void OnGUI()
     {
+        if (!offlineMode && isConnected && showNetworkMetrics)
+        {
+            if (connectionNoticeStyle == null)
+                connectionNoticeStyle = new GUIStyle(GUI.skin.box) {
+                    font = Font.CreateDynamicFontFromOSFont("Malgun Gothic", 16), fontSize = 16, wordWrap = true
+                };
+            GUI.Box(new Rect(Screen.width - 362, Screen.height - 145, 350, 133),
+                $"네트워크 (F8) · RTT {(RoundTripMs < 0 ? "대기 중" : RoundTripMs + " ms")}\n{serverMetrics}", connectionNoticeStyle);
+        }
         if (!GameStarted || (!restoringSession && Time.unscaledTime >= connectionNoticeUntil)) return;
         if (connectionNoticeStyle == null)
             connectionNoticeStyle = new GUIStyle(GUI.skin.box) {
@@ -1586,14 +1703,14 @@ public class NetworkClient : MonoBehaviour
 
     private void OnApplicationQuit()
     {
-        if (stream != null) stream.Close();
+
         if (client != null) client.Close();
     }
 
     private void OnDestroy()
     {
         if (Instance == this) Instance = null;
-        if (stream != null) stream.Close();
+
         if (client != null) client.Close();
     }
 

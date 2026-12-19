@@ -1,15 +1,13 @@
 """Two-client TCP check: clues, open exit, then automatic team clear."""
 
-import os
 import select
 import socket
 import subprocess
 import time
-from pathlib import Path
+from network_test_support import PORT, TEST_SERVER, authenticate_if_requested
 
 
-PORT = int(os.environ.get("NOA_TEST_PORT", "7777"))
-SERVER = Path(os.environ.get("NOA_TEST_SERVER", Path(__file__).parent / "x64/Release/GameServer.exe"))
+SERVER = TEST_SERVER
 
 
 class Peer:
@@ -33,7 +31,9 @@ class Peer:
             self.buffer += data
             while b"\n" in self.buffer:
                 packet, self.buffer = self.buffer.split(b"\n", 1)
-                self.messages.append(packet.decode("ascii").strip())
+                line = packet.decode("ascii").strip()
+                authenticate_if_requested(self.socket, line)
+                self.messages.append(line)
 
     def wait(self, prefix, timeout=5):
         deadline = time.monotonic() + timeout

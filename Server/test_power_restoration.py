@@ -1,5 +1,4 @@
 """Exercise power quest ownership, range checks and reconnect over TCP."""
-import pathlib
 import socket
 import subprocess
 import tempfile
@@ -8,6 +7,7 @@ import argparse
 import re
 
 from test_reconnect import Peer, peers, pump, restore, resume, upload
+from network_test_support import PORT, TEST_SERVER
 
 
 def upload_with_power(peer, player_id, seed):
@@ -267,10 +267,10 @@ if __name__ == "__main__":
     selected = parser.parse_args().scenario
     scenarios = {"repair": run, "cancel": run_cancel, "death": run_death}
     with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 7777))
+        probe.bind(("127.0.0.1", PORT))
     with tempfile.TemporaryFile() as log:
         for scenario in (scenarios.values() if selected == "all" else [scenarios[selected]]):
-            server = subprocess.Popen([str(pathlib.Path(__file__).with_name("GameServer.exe"))],
+            server = subprocess.Popen([str(TEST_SERVER)],
                                       stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
             try:
                 time.sleep(0.5)

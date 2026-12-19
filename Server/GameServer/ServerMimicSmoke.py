@@ -4,7 +4,7 @@ import socket
 import subprocess
 import time
 
-from ServerNavigationSmoke import SERVER, read_until, send
+from ServerNavigationSmoke import PORT, SERVER, read_until, send
 
 
 def main():
@@ -18,7 +18,7 @@ def main():
         for _ in range(2):
             for attempt in range(30):
                 try:
-                    sockets.append(socket.create_connection(("127.0.0.1", 7777), timeout=1))
+                    sockets.append(socket.create_connection(("127.0.0.1", PORT), timeout=1))
                     break
                 except OSError:
                     if attempt == 29:

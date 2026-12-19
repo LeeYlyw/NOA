@@ -1,7 +1,12 @@
 # Protocol smoke for the four role slots and newly added server-side skills.
 param([string]$ServerExe = (Join-Path $PSScriptRoot 'GameServer.exe'))
 $ErrorActionPreference = 'Stop'
-if (Get-NetTCPConnection -LocalPort 7777 -State Listen -ErrorAction SilentlyContinue) {
+$testPort = if ($env:NOA_TEST_PORT) { [int]$env:NOA_TEST_PORT } else { 7777 }
+$env:NOA_SERVER_PORT = [string]$testPort
+$env:NOA_BIND_LOOPBACK = '1'
+$env:NOA_JOIN_CODE = 'NOATEST2'
+$testServer = if ($env:NOA_TEST_SERVER) { $env:NOA_TEST_SERVER } else { Join-Path $PSScriptRoot 'GameServer.exe' }
+if (Get-NetTCPConnection -LocalPort $testPort -State Listen -ErrorAction SilentlyContinue) {
     throw 'Port 7777 is in use; existing server preserved.'
 }
 function Send-Packet($peer, [string]$line) {
@@ -15,6 +20,7 @@ function Wait-Packet($peer, [string]$pattern) {
             $end = $peer.Buffer.IndexOf("`n")
             $line = $peer.Buffer.Substring(0, $end).Trim()
             $peer.Buffer = $peer.Buffer.Substring($end + 1)
+            if ($line -eq 'S_HELLO_REQUIRED|2') { Send-Packet $peer 'C_HELLO|2|NOATEST2' }
             if ($line -match $pattern) { return $line }
         }
         $stream = $peer.Client.GetStream()
@@ -26,7 +32,7 @@ function Wait-Packet($peer, [string]$pattern) {
     }
     throw "Timed out waiting for $pattern"
 }
-$server = Start-Process -FilePath $ServerExe -WindowStyle Hidden -PassThru `
+$server = Start-Process -FilePath $(if($env:NOA_TEST_SERVER){$testServer}else{$ServerExe}) -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput (Join-Path $env:TEMP 'noa-abilities-server.log') `
     -RedirectStandardError (Join-Path $env:TEMP 'noa-abilities-error.log')
 $peers = @()
@@ -34,7 +40,7 @@ try {
     Start-Sleep -Milliseconds 700
     for ($id = 1; $id -le 4; $id++) {
         $client = [Net.Sockets.TcpClient]::new()
-        $client.Connect('127.0.0.1', 7777)
+        $client.Connect('127.0.0.1', $testPort)
         $peer = [pscustomobject]@{ Client = $client; Buffer = '' }
         $peers += $peer
         $null = Wait-Packet $peer '^LOBBY\|'
@@ -92,10 +98,10 @@ try {
     $peers[3].Client.Close()
     $null = Wait-Packet $peers[0] '^S_CONNECTION\|4\|0$'
     $client = [Net.Sockets.TcpClient]::new()
-    $client.Connect('127.0.0.1', 7777)
+    $client.Connect('127.0.0.1', $testPort)
     $peers[3] = [pscustomobject]@{ Client = $client; Buffer = '' }
-    $null = Wait-Packet $peers[3] '^S_RESUME_REQUIRED$'
-    Send-Packet $peers[3] "C_RESUME|$($tokens[3])"
+    $null = Wait-Packet $peers[3] '^S_RESUME_REQUIRED\|2$'
+    Send-Packet $peers[3] "C_RESUME|$($tokens[3])|2"
     $null = Wait-Packet $peers[3] '^S_RESUME_ACCEPTED'
     $null = Wait-Packet $peers[3] '^START\|'
     Send-Packet $peers[3] 'C_RESUME_READY'

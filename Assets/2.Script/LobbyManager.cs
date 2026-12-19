@@ -18,6 +18,7 @@ public class LobbyManager : MonoBehaviour
     public bool HasCompatibleServerState { get; private set; }
     int host;
     string serverAddress;
+    string serverJoinCode;
     Font uiFont;
     GUIStyle labelStyle;
     GUIStyle buttonStyle;
@@ -134,6 +135,7 @@ public class LobbyManager : MonoBehaviour
         if (!net.IsConnected)
         {
             if (serverAddress == null) serverAddress = net.serverIP;
+            if (serverJoinCode == null) serverJoinCode = net.joinCode;
             if (nicknameInput == null) nicknameInput = net.nickname;
             GUILayout.Space(6);
             GUILayout.Label("닉네임", labelStyle);
@@ -141,9 +143,12 @@ public class LobbyManager : MonoBehaviour
             nicknameInput = GUILayout.TextField(nicknameInput, 16);
             GUILayout.Label("서버 PC 주소 (같은 PC: 127.0.0.1)", labelStyle);
             serverAddress = GUILayout.TextField(serverAddress);
+            GUILayout.Label("서버 접속 코드", labelStyle);
+            serverJoinCode = GUILayout.PasswordField(serverJoinCode, '*', 64);
             if (GUILayout.Button(net.IsConnecting ? "접속 중..." : "대기실 입장", buttonStyle, GUILayout.Height(40)))
             {
                 net.nickname = string.IsNullOrWhiteSpace(nicknameInput) ? "플레이어" : nicknameInput.Trim();
+                net.joinCode = serverJoinCode;
                 net.ConnectToServer(serverAddress);
             }
             GUI.enabled = true;
@@ -165,6 +170,7 @@ public class LobbyManager : MonoBehaviour
         for (int i = 1; i <= 4; i++) if (connected[i]) participantCount++;
         GUILayout.Label("대기실 · 참가자  " + participantCount + " / 4", labelStyle);
         GUILayout.Label("상태: 대기 중 (게임 생성 전)", labelStyle);
+        GUILayout.Label(net.RoundTripMs < 0 ? "핑 측정 중 · F8 서버 지표" : $"핑 {net.RoundTripMs} ms · F8 서버 지표", labelStyle);
         for (int row = 0; row < 2; row++)
         {
             GUILayout.BeginHorizontal();

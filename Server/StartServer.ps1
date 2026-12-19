@@ -14,5 +14,6 @@ Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Where-Object { $_.IPAddress -ne '127.0.0.1' -and $_.IPAddress -notlike '169.254.*' } |
     Select-Object InterfaceAlias, IPAddress | Format-Table -AutoSize
 Write-Host 'Keep this terminal open while playing. Ctrl+C stops the server.'
+Write-Host 'Share the Lobby join code printed by GameServer with your teammates.'
 & $executable
 if ($LASTEXITCODE -ne 0) { throw "Server exited with code $LASTEXITCODE." }

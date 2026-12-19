@@ -17,6 +17,7 @@ if errorlevel 1 (
 echo.
 echo Connect on this PC: 127.0.0.1
 echo Other PCs: use the IPv4 address of this server notebook below.
+echo The server prints a Lobby join code. Share it privately with the players.
 ipconfig
 echo.
 echo Keep this window open. Ctrl+C or the stop batch file stops the server.

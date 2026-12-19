@@ -24,6 +24,7 @@ public static class ReconnectSmoke
     static bool connected;
     static bool snapshotPrepared;
     static double deadline;
+    static double snapshotPreparedAt;
     static Vector3 expectedPosition;
     static int expectedItem;
 
@@ -49,6 +50,9 @@ public static class ReconnectSmoke
         using (var reader = new StreamReader(first.GetStream()))
         using (var writer = new StreamWriter(first.GetStream()) { AutoFlush = true, NewLine = "\n" })
         {
+            writer.WriteLine("S_HELLO_REQUIRED|" + NetworkClient.ProtocolVersion);
+            if (reader.ReadLine() != "C_HELLO|" + NetworkClient.ProtocolVersion + "|NOATEST2")
+                throw new Exception("Client did not authenticate with the current protocol");
             writer.WriteLine("ID|2");
             writer.WriteLine("S_SESSION|unity-reconnect-smoke");
             writer.WriteLine("START|522364|2|0|2");
@@ -62,8 +66,8 @@ public static class ReconnectSmoke
         using (var reader = new StreamReader(restored.GetStream()))
         using (var writer = new StreamWriter(restored.GetStream()) { AutoFlush = true, NewLine = "\n" })
         {
-            writer.WriteLine("S_RESUME_REQUIRED");
-            if (reader.ReadLine() != "C_RESUME|unity-reconnect-smoke")
+            writer.WriteLine("S_RESUME_REQUIRED|" + NetworkClient.ProtocolVersion);
+            if (reader.ReadLine() != "C_RESUME|unity-reconnect-smoke|" + NetworkClient.ProtocolVersion)
                 throw new Exception("Client did not resume its saved session");
             writer.WriteLine("ID|2");
             writer.WriteLine("S_RESUME_ACCEPTED");
@@ -77,7 +81,7 @@ public static class ReconnectSmoke
             if (line == null) throw new Exception("Client did not acknowledge its snapshot");
             writer.WriteLine("S_RESUME_COMPLETE");
             while ((line = reader.ReadLine()) != null)
-                if (line == "C_PING") writer.WriteLine("S_PONG");
+                if (line.StartsWith("C_PING|")) writer.WriteLine("S_PONG|" + line.Substring(7));
         }
     }
 
@@ -96,6 +100,7 @@ public static class ReconnectSmoke
                 listener.Start();
                 transport = Task.Run(Serve);
                 network.serverPort = 17777;
+                network.joinCode = "NOATEST2";
                 network.ConnectToServer("127.0.0.1");
             }
             if (transport.IsFaulted) throw transport.Exception;
@@ -114,9 +119,10 @@ public static class ReconnectSmoke
                     "S_CLUE_COUNT|2|3\nS_TIME_LEFT|450\nS_NAV_READY\nS_SNAPSHOT_END\n",
                     expectedPosition.x, expectedPosition.y, expectedPosition.z, expectedItem);
                 snapshotPrepared = true;
+                snapshotPreparedAt = EditorApplication.timeSinceStartup;
                 snapshotReady.Set();
             }
-            if (!snapshotPrepared || network.IsRestoringSession || !network.IsConnected) return;
+            if (!snapshotPrepared || network.IsRestoringSession || !network.IsConnected || network.RoundTripMs < 0) return;
             PlayerController player = network.GetPlayerObject(2).GetComponent<PlayerController>();
             if (player.CurrentHp != 42) throw new Exception("HP was not restored");
             if (Vector3.Distance(expectedPosition, player.transform.position) > 0.5f)
@@ -127,9 +133,10 @@ public static class ReconnectSmoke
             InventoryManager inventory = UnityEngine.Object.FindFirstObjectByType<InventoryManager>();
             if (!inventory.slots.Any(slot => slot != null && slot.ItemId == expectedItem))
                 throw new Exception("Inventory was not restored");
-            if (player.GetComponent<HealerSkill>().RemainingCooldown < 6f)
+            float snapshotElapsed = (float)(EditorApplication.timeSinceStartup - snapshotPreparedAt);
+            if (snapshotElapsed > 5f || player.GetComponent<HealerSkill>().RemainingCooldown < 7f - snapshotElapsed - 0.3f)
                 throw new Exception("Healer cooldown was not restored");
-            Finish(0, "PASS automatic reconnect, scene/map rebuild, token, position, HP, inventory, peer visibility, authority, timer, healer cooldown");
+            Finish(0, "PASS protocol authentication, automatic reconnect, scene/map rebuild, token, position, HP, inventory, peer visibility, authority, timer, healer cooldown, RTT");
         }
         catch (Exception error) { Finish(1, error.ToString()); }
     }

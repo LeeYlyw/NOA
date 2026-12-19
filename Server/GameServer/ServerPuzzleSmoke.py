@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-from ServerNavigationSmoke import SERVER, make_mask, read_until, send
+from ServerNavigationSmoke import PORT, SERVER, make_mask, read_until, send
 
 
 def details(code):
@@ -25,7 +25,7 @@ def main():
         for _ in range(player_count):
             for attempt in range(30):
                 try:
-                    sockets.append(socket.create_connection(("127.0.0.1", 7777), timeout=1))
+                    sockets.append(socket.create_connection(("127.0.0.1", PORT), timeout=1))
                     break
                 except OSError:
                     if attempt == 29:
