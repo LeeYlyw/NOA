@@ -2416,9 +2416,6 @@ public class MapGenerator : MonoBehaviour
         AddCluePart(item.transform, PrimitiveType.Sphere, "Item visual",
             new Vector3(0f, 0.35f, 0f), new Vector3(0.55f, 0.55f, 0.55f),
             new Color(0.2f, 0.8f, 0.95f));
-        AddCluePart(item.transform, PrimitiveType.Cylinder, "Grenade cap",
-            new Vector3(0f, 0.65f, 0f), new Vector3(0.18f, 0.06f, 0.18f),
-            new Color(0.12f, 0.27f, 0.33f));
         return pickup;
     }
 
