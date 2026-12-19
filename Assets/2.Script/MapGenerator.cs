@@ -1796,6 +1796,15 @@ public class MapGenerator : MonoBehaviour
                 else
                     ordinaryItemPrefabs.Add(itemPrefab);
             }
+        // Runtime-only marker keeps the decoy in the same random candidate pool.
+        // SpawnRandomItem handles this marker without instantiating it.
+        GameObject decoyCandidate = new GameObject("Sound decoy random candidate");
+        decoyCandidate.transform.SetParent(gameplayRoot, false);
+        decoyCandidate.SetActive(false);
+        PotionItem decoyMarker = decoyCandidate.AddComponent<PotionItem>();
+        decoyMarker.itemId = 0; // Candidate only; never registered as a pickup.
+        decoyMarker.itemData = GetDecoyItemData();
+        ordinaryItemPrefabs.Add(decoyCandidate);
         if (clueData == null || powerRoomCount != 3 || validSpawnPoints.Count < 2)
         {
             Debug.LogError("[MapGenerator] Three clues require a clue prefab, three Room111 missions, and free spawn points.");
@@ -1820,24 +1829,6 @@ public class MapGenerator : MonoBehaviour
         for (int i = 0; i < 6; i++)
             power.CreateObject(i, i >= 3 ? powerRoomBreakerPositions[i - 3] : GetFuseSpawnAwayFromPowerRooms(i));
 
-        // Two visible throwables per stage, with IDs outside the room reward ranges.
-        List<Vector3> decoySpawns = corridorMonsterSpawns.FindAll(point =>
-            Vector3.Distance(point, p1Pos) > tileSize * 1.5f &&
-            Vector3.Distance(point, p2Pos) > tileSize * 1.5f &&
-            System.Array.TrueForAll(spawnedMonsters, monster =>
-                monster == null || Vector3.Distance(point, monster.transform.position) > tileSize));
-        System.Random decoyRandom = new System.Random(generationSeed ^ 0xDEC0);
-        for (int i = 0; i < 2 && decoySpawns.Count > 0; i++)
-        {
-            int index = decoyRandom.Next(decoySpawns.Count);
-            Vector3 floor = decoySpawns[index];
-            decoySpawns.RemoveAt(index);
-            decoySpawns.RemoveAll(point => Vector3.Distance(point, floor) < tileSize * 2f);
-            PotionItem decoy = CreateDecoyPickup(floor, 160 + i);
-            spawnedEntities.Add(decoy.gameObject);
-            spawnedPotions.Add(decoy);
-        }
-
         // Room 212 has visible pickups beside the broken grower and inside the open box.
         if (room212ItemSpawns.Count > 0)
         {
@@ -1853,8 +1844,8 @@ public class MapGenerator : MonoBehaviour
                 for (int i = 0; i < room212ItemSpawns.Count; i++)
                 {
                     Vector3 floor = room212ItemSpawns[i];
-                    GameObject itemObject = Instantiate(floorItemPrefabs[floorRandom.Next(floorItemPrefabs.Count)],
-                        floor, Quaternion.identity, itemsRoot);
+                    GameObject itemObject = SpawnRandomItem(
+                        floorItemPrefabs[floorRandom.Next(floorItemPrefabs.Count)], floor);
                     PotionItem pickup = itemObject.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
                     pickup.itemId = 100 + i; // Field IDs are separate from hidden rewards and power parts.
@@ -1903,8 +1894,8 @@ public class MapGenerator : MonoBehaviour
                     if (float.IsNegativeInfinity(surfaceY)) continue;
 
                     Vector3 surface = new Vector3(shelf.position.x, surfaceY, shelf.position.z);
-                    GameObject itemObject = Instantiate(shelfItemPrefabs[shelfRandom.Next(shelfItemPrefabs.Count)],
-                        surface, Quaternion.identity, itemsRoot);
+                    GameObject itemObject = SpawnRandomItem(
+                        shelfItemPrefabs[shelfRandom.Next(shelfItemPrefabs.Count)], surface);
                     PotionItem pickup = itemObject.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
                     pickup.itemId = 120 + i;
@@ -1955,8 +1946,8 @@ public class MapGenerator : MonoBehaviour
                         continue;
                     }
                     Vector3 floor = floorHit.point;
-                    GameObject itemObject = Instantiate(capsuleItems[capsuleRandom.Next(capsuleItems.Count)],
-                        floor, Quaternion.identity, itemsRoot);
+                    GameObject itemObject = SpawnRandomItem(
+                        capsuleItems[capsuleRandom.Next(capsuleItems.Count)], floor);
                     PotionItem pickup = itemObject.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
                     pickup.itemId = 130 + i;
@@ -2007,8 +1998,8 @@ public class MapGenerator : MonoBehaviour
                         continue;
                     }
                     Vector3 surface = shelfHit.point;
-                    GameObject itemObject = Instantiate(bookshelfItems[bookshelfRandom.Next(bookshelfItems.Count)],
-                        surface, Quaternion.identity, itemsRoot);
+                    GameObject itemObject = SpawnRandomItem(
+                        bookshelfItems[bookshelfRandom.Next(bookshelfItems.Count)], surface);
                     PotionItem pickup = itemObject.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
                     pickup.itemId = 140 + i;
@@ -2109,9 +2100,8 @@ public class MapGenerator : MonoBehaviour
                     ChairInteraction chair = candidates[i];
                     GameObject selectedPrefab = i < 2 && healReward != null
                         ? healReward : hiddenItemPrefabs[i % hiddenItemPrefabs.Count];
-                    GameObject itemObject = Instantiate(selectedPrefab,
-                        chair.HiddenItemPosition,
-                        Quaternion.identity, itemsRoot);
+                    GameObject itemObject = SpawnRandomItem(selectedPrefab,
+                        chair.HiddenItemPosition);
                     PotionItem pickup = itemObject.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(itemObject); continue; }
                     // 일반 아이템 및 전원 퀘스트 ID와 겹치지 않도록 1000부터 부여한다.
@@ -2138,10 +2128,9 @@ public class MapGenerator : MonoBehaviour
                 for (int i = 0; i < spawnedCassettes.Count; i++)
                 {
                     CassetteInteraction cassette = spawnedCassettes[i];
-                    GameObject reward = Instantiate(
+                    GameObject reward = SpawnRandomItem(
                         cassetteItemPrefabs[cassetteRandom.Next(cassetteItemPrefabs.Count)],
-                        cassette.transform.position,
-                        Quaternion.identity, itemsRoot);
+                        cassette.transform.position);
                     PotionItem pickup = reward.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(reward); continue; }
                     pickup.itemId = 2000 + i; // 일반 아이템과 의자 보상 ID를 피한다.
@@ -2176,8 +2165,8 @@ public class MapGenerator : MonoBehaviour
                 {
                     BarrelInteraction[] barrels = barrelRooms[i];
                     BarrelInteraction selected = barrels[barrelRandom.Next(barrels.Length)];
-                    GameObject reward = Instantiate(barrelItemPrefabs[i % barrelItemPrefabs.Count],
-                        selected.transform.position, Quaternion.identity, itemsRoot);
+                    GameObject reward = SpawnRandomItem(barrelItemPrefabs[i % barrelItemPrefabs.Count],
+                        selected.transform.position);
                     PotionItem pickup = reward.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(reward); continue; }
                     pickup.itemId = 3000 + i; // 일반·의자·카세트 아이템 ID와 구분한다.
@@ -2212,8 +2201,8 @@ public class MapGenerator : MonoBehaviour
                 {
                     BedInteraction[] beds = bedRooms[i];
                     BedInteraction selected = beds[bedRandom.Next(beds.Length)];
-                    GameObject reward = Instantiate(bedItemPrefabs[i % bedItemPrefabs.Count],
-                        selected.transform.position, Quaternion.identity, itemsRoot);
+                    GameObject reward = SpawnRandomItem(bedItemPrefabs[i % bedItemPrefabs.Count],
+                        selected.transform.position);
                     PotionItem pickup = reward.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(reward); continue; }
                     pickup.itemId = 4000 + i; // 다른 보상 아이템 ID와 구분한다.
@@ -2257,8 +2246,8 @@ public class MapGenerator : MonoBehaviour
                         cabinet => cabinet.CanReceiveReward);
                     if (cabinets.Length == 0) continue;
                     CabinetInteraction selected = cabinets[cabinetRandom.Next(cabinets.Length)];
-                    GameObject reward = Instantiate(cabinetItems[rewardRoomIndex % cabinetItems.Count],
-                        selected.RewardPosition, Quaternion.identity, itemsRoot);
+                    GameObject reward = SpawnRandomItem(cabinetItems[rewardRoomIndex % cabinetItems.Count],
+                        selected.RewardPosition);
                     PotionItem pickup = reward.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(reward); continue; }
                     // 다른 아이템과 겹치지 않는 ID를 붙이고 닫힌 캐비닛 안에 숨긴다.
@@ -2276,8 +2265,8 @@ public class MapGenerator : MonoBehaviour
                 foreach (CabinetInteraction wardrobe in roomCabinets)
                 {
                     if (!wardrobe.IsWardrobe) continue;
-                    GameObject reward = Instantiate(cabinetItems[wardrobeRandom.Next(cabinetItems.Count)],
-                        wardrobe.RewardPosition, Quaternion.identity, itemsRoot);
+                    GameObject reward = SpawnRandomItem(
+                        cabinetItems[wardrobeRandom.Next(cabinetItems.Count)], wardrobe.RewardPosition);
                     PotionItem pickup = reward.GetComponent<PotionItem>();
                     if (pickup == null) { DisposeGeneratedObject(reward); continue; }
                     pickup.itemId = 5000 + rewardRoomIndex++;
@@ -2392,36 +2381,41 @@ public class MapGenerator : MonoBehaviour
     static ItemData GetDecoyItemData()
     {
         if (decoyItemData != null) return decoyItemData;
+        Sprite icon = Resources.Load<Sprite>("DecoyIcon");
+        if (icon == null) Debug.LogError("[MapGenerator] DecoyIcon sprite is missing from Resources.");
         decoyItemData = ScriptableObject.CreateInstance<ItemData>();
         decoyItemData.itemName = "소리 유인탄";
         decoyItemData.type = ItemData.ItemType.Decoy;
-        Texture2D icon = new Texture2D(48, 48, TextureFormat.RGBA32, false);
-        for (int y = 0; y < 48; y++)
-        for (int x = 0; x < 48; x++)
-        {
-            float radius = Vector2.Distance(new Vector2(x, y), new Vector2(23.5f, 23.5f));
-            bool signal = radius < 7f || (radius > 12f && radius < 15f) ||
-                (radius > 20f && radius < 23f);
-            icon.SetPixel(x, y, signal ? new Color(0.3f, 0.95f, 1f) : Color.clear);
-        }
-        icon.Apply();
-        decoyItemData.icon = Sprite.Create(icon, new Rect(0, 0, 48, 48),
-            new Vector2(0.5f, 0.5f));
+        decoyItemData.icon = icon;
         return decoyItemData;
     }
 
-    PotionItem CreateDecoyPickup(Vector3 floor, int id)
+    GameObject SpawnRandomItem(GameObject candidate, Vector3 position)
     {
-        GameObject item = new GameObject("소리 유인탄 " + id);
+        PotionItem pickup = candidate != null ? candidate.GetComponent<PotionItem>() : null;
+        if (pickup != null && pickup.itemData != null &&
+            pickup.itemData.type == ItemData.ItemType.Decoy)
+            return CreateDecoyPickup(position).gameObject;
+        return Instantiate(candidate, position, Quaternion.identity, itemsRoot);
+    }
+
+    PotionItem CreateDecoyPickup(Vector3 position)
+    {
+        GameObject item = new GameObject("소리 유인탄");
         item.transform.SetParent(itemsRoot, false);
-        item.transform.position = floor + Vector3.up * 0.65f;
+        item.transform.position = position;
+        SphereCollider trigger = item.AddComponent<SphereCollider>();
+        trigger.isTrigger = true;
+        trigger.center = new Vector3(0f, 0.35f, 0f);
+        trigger.radius = 0.8f;
+        Rigidbody body = item.AddComponent<Rigidbody>();
+        body.isKinematic = true;
+        body.useGravity = false;
         PotionItem pickup = item.AddComponent<PotionItem>();
-        pickup.itemId = id;
         pickup.itemData = GetDecoyItemData();
-        pickup.SetInteractionPosition(floor);
-        pickup.SetProximityInteraction(1.5f);
-        AddCluePart(item.transform, PrimitiveType.Sphere, "Item visual", Vector3.zero,
-            new Vector3(0.5f, 0.5f, 0.5f), new Color(0.2f, 0.9f, 1f));
+        AddCluePart(item.transform, PrimitiveType.Cylinder, "Item visual",
+            new Vector3(0f, 0.35f, 0f), new Vector3(0.32f, 0.35f, 0.32f),
+            new Color(0.16f, 0.32f, 0.38f));
         return pickup;
     }
 
