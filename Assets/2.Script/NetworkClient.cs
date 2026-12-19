@@ -1361,7 +1361,8 @@ public class NetworkClient : MonoBehaviour
         else if (parts[1] == "Lever")
         {
             Room111LeverGate gate = FindObjectOfType<Room111LeverGate>();
-            if (gate != null && gate.NetworkId == id) gate.ApplyServerState(active != 0);
+            if (gate != null && gate.NetworkId == id)
+                gate.ApplyServerState(active != 0, receivingSnapshot);
         }
         else if (parts[1] == "Bed" && active != 0)
         {
