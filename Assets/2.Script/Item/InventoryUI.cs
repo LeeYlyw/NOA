@@ -17,6 +17,7 @@ public class InventoryUI : MonoBehaviour
     private AudioSource toggleSpeaker;
     private AudioClip openClip;
     private AudioClip closeClip;
+    private Sprite fuseSprite;
     private readonly Color ink = new Color(0.035f, 0.065f, 0.075f, 0.97f);
     private readonly Color mint = new Color(0.36f, 0.87f, 0.76f);
 
@@ -91,6 +92,7 @@ public class InventoryUI : MonoBehaviour
         Image shade = inventoryPanel.GetComponent<Image>();
         if (shade != null) { shade.color = new Color(0.01f, 0.025f, 0.035f, 0.78f); shade.raycastTarget = true; }
         font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Arial" }, 20);
+        fuseSprite = CreateFuseSprite();
 
         card = Rect("Inventory dossier", panel, new Vector2(780, 610), Vector2.zero);
         UpdateCardScale();
@@ -156,6 +158,19 @@ public class InventoryUI : MonoBehaviour
         {
             Slot slot = i < inventory.slots.Length ? inventory.slots[i] : null;
             if (slot == null || slotNames[i] == null) continue;
+            if (inventory.HasFuseSlot && i == InventoryManager.FuseSlotIndex)
+            {
+                int held = PowerRestoration.Instance != null ? PowerRestoration.Instance.LocalHeldFuses : 0;
+                slotNames[i].text = "퓨즈  " + held + " / 3";
+                slotNames[i].color = held > 0 ? mint : new Color(0.55f, 0.65f, 0.67f);
+                if (slot.iconImage != null)
+                {
+                    slot.iconImage.sprite = fuseSprite;
+                    slot.iconImage.enabled = fuseSprite != null;
+                    slot.iconImage.color = held > 0 ? Color.white : new Color(1f, 1f, 1f, 0.4f);
+                }
+                continue;
+            }
             bool filled = slot.item != null;
             if (filled) occupied++;
             string name = filled ? slot.item.itemName : "빈 슬롯";
@@ -163,7 +178,28 @@ public class InventoryUI : MonoBehaviour
                 (filled && slot.StackCount > 1 ? " ×" + slot.StackCount : "");
             slotNames[i].color = filled ? Color.white : new Color(0.55f, 0.65f, 0.67f);
         }
-        if (capacity != null) capacity.text = occupied + " / " + slotNames.Length;
+        if (capacity != null)
+            capacity.text = occupied + " / " + (slotNames.Length - (inventory.HasFuseSlot ? 1 : 0));
+    }
+
+    private static Sprite CreateFuseSprite()
+    {
+        const int size = 48;
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        Color[] pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            bool cap = x >= 15 && x <= 32 && (y >= 6 && y <= 12 || y >= 35 && y <= 41);
+            bool casing = x >= 17 && x <= 30 && y >= 12 && y <= 35;
+            bool core = x >= 20 && x <= 27 && y >= 15 && y <= 32;
+            pixels[y * size + x] = cap ? new Color(0.7f, 0.78f, 0.79f) :
+                core ? new Color(0.36f, 0.9f, 0.95f) :
+                casing ? new Color(0.18f, 0.34f, 0.4f) : Color.clear;
+        }
+        texture.SetPixels(pixels);
+        texture.Apply();
+        return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
     }
 
     static RectTransform Rect(string name, Transform parent, Vector2 size, Vector2 position)
@@ -200,5 +236,10 @@ public class InventoryUI : MonoBehaviour
     void OnDestroy()
     {
         if (font != null) Destroy(font);
+        if (fuseSprite != null)
+        {
+            Destroy(fuseSprite.texture);
+            Destroy(fuseSprite);
+        }
     }
 }
