@@ -32,6 +32,8 @@ public static class ReconnectSmoke
 
     public static void Run()
     {
+        AudioListener.volume = 0f;
+        AudioListener.pause = true;
         SessionState.SetBool(PendingKey + ".HadAddress", PlayerPrefs.HasKey("NOA.ServerAddress"));
         SessionState.SetString(PendingKey + ".Address", PlayerPrefs.GetString("NOA.ServerAddress", ""));
         SessionState.SetString(PendingKey + ".Token", PlayerPrefs.GetString(TokenKey, ""));
@@ -88,6 +90,8 @@ public static class ReconnectSmoke
     static void Tick()
     {
         if (!SessionState.GetBool(PendingKey, false) || !EditorApplication.isPlaying) return;
+        AudioListener.volume = 0f;
+        AudioListener.pause = true;
         try
         {
             NetworkClient network = NetworkClient.Instance;

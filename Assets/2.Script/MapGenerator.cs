@@ -622,22 +622,20 @@ public class MapGenerator : MonoBehaviour
             int j = Random.Range(0, i + 1);
             Vector2Int temp = cells[i]; cells[i] = cells[j]; cells[j] = temp;
         }
-        int placed = 0;
+        int placed = 0, sizeRejected = 0, collisionRejected = 0;
+        string firstBlockingCollider = null;
         foreach (Vector2Int cell in cells)
         {
             if (placed >= corridorPropCount) break;
-            // Try more than one arrangement in a cell before giving up on it.
-            for (int attempt = 0; attempt < 4 && placed < corridorPropCount; attempt++)
+            // Try all four corners while keeping both centerline passages clear.
+            for (int attempt = 0; attempt < 12 && placed < corridorPropCount; attempt++)
             {
                 GameObject prefab = corridorPropPrefabs[Random.Range(0, corridorPropPrefabs.Length)];
                 if (prefab == null) continue;
-                // Leave the cell center free for existing player/monster spawn and
-                // navigation validation points.
-                float distanceX = Random.Range(0.22f, 0.36f) * tileSize * (Random.value < 0.5f ? -1f : 1f);
-                float distanceZ = Random.Range(0.22f, 0.36f) * tileSize * (Random.value < 0.5f ? -1f : 1f);
-                Vector3 center = new Vector3(offset + cell.x * tileSize + distanceX,
-                                             0f, offset + cell.y * tileSize + distanceZ);
-                float rotation = 90f * Random.Range(0, 4) + Random.Range(-15f, 15f);
+                Vector3 center = new Vector3(offset + cell.x * tileSize, 0f,
+                                             offset + cell.y * tileSize);
+                int corner = attempt % 4;
+                float rotation = 90f * Random.Range(0, 4);
                 GameObject prop = Instantiate(prefab, center, Quaternion.Euler(0f, rotation, 0f), root);
                 Renderer[] renderers = prop.GetComponentsInChildren<Renderer>();
                 if (renderers.Length == 0) { DisposeGeneratedObject(prop); continue; }
@@ -652,32 +650,46 @@ public class MapGenerator : MonoBehaviour
                     bounds = renderers[0].bounds;
                     for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
                 }
-                prop.transform.position += Vector3.up * -bounds.min.y;
-                Physics.SyncTransforms();
-                bounds.center += Vector3.up * -bounds.min.y;
                 float margin = corridorPropWallClearance;
                 Vector3 half = bounds.extents + new Vector3(margin, 0f, margin);
-                bool clear = true;
-                for (int dx = -1; dx <= 1 && clear; dx += 2)
-                    for (int dz = -1; dz <= 1; dz += 2)
-                    {
-                        int cx = Mathf.RoundToInt((bounds.center.x + dx * half.x - offset) / tileSize);
-                        int cz = Mathf.RoundToInt((bounds.center.z + dz * half.z - offset) / tileSize);
-                        if (cx < 0 || cz < 0 || cx >= mapSize || cz >= mapSize || map[cx, cz] != 1) clear = false;
-                    }
-                if (clear)
+                float minX = half.x + spawnRadius + 0.35f;
+                float minZ = half.z + spawnRadius + 0.35f;
+                float maxX = tileSize * 0.5f - half.x - 0.15f;
+                float maxZ = tileSize * 0.5f - half.z - 0.15f;
+                if (minX > maxX || minZ > maxZ)
                 {
-                    Vector3 checkCenter = new Vector3(bounds.center.x, Mathf.Max(0.3f, bounds.center.y), bounds.center.z);
-                    Vector3 checkHalf = new Vector3(half.x, Mathf.Max(0.15f, bounds.extents.y - 0.15f), half.z);
-                    foreach (Collider hit in Physics.OverlapBox(checkCenter, checkHalf, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore))
-                    {
-                        if (hit.transform.IsChildOf(prop.transform)) continue;
-                        if (hit.bounds.max.y <= 0.2f) continue; // floor
-                        clear = false; break;
-                    }
+                    sizeRejected++;
+                    DisposeGeneratedObject(prop);
+                    continue;
+                }
+
+                // The imported mesh pivot is not necessarily at the center of
+                // the furniture. Place its measured bounds, not its pivot.
+                float offsetX = Random.Range(minX, maxX) * (corner % 2 == 0 ? 1f : -1f);
+                float offsetZ = Random.Range(minZ, maxZ) * (corner < 2 ? 1f : -1f);
+                Vector3 target = center + new Vector3(offsetX, 0f, offsetZ);
+                Vector3 shift = new Vector3(target.x - bounds.center.x, -bounds.min.y,
+                    target.z - bounds.center.z);
+                prop.transform.position += shift;
+                Physics.SyncTransforms();
+                bounds.center += shift;
+                bool clear = true;
+                // Ignore the floor contact beneath the furniture, but test the
+                // full horizontal footprint and all space above floor level.
+                float bottom = Mathf.Max(0.22f, bounds.min.y + 0.05f);
+                float top = Mathf.Max(bottom + 0.05f, bounds.max.y);
+                Vector3 checkCenter = new Vector3(bounds.center.x, (bottom + top) * 0.5f, bounds.center.z);
+                Vector3 checkHalf = new Vector3(half.x, (top - bottom) * 0.5f, half.z);
+                foreach (Collider hit in Physics.OverlapBox(checkCenter, checkHalf, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (hit.transform.IsChildOf(prop.transform) || hit.bounds.max.y <= 0.22f) continue;
+                    firstBlockingCollider ??= hit.name;
+                    clear = false;
+                    break;
                 }
                 if (!clear)
                 {
+                    collisionRejected++;
                     // Destroy is deferred during play; prevent a rejected prop from
                     // blocking the next candidate in this same generation pass.
                     prop.SetActive(false);
@@ -689,7 +701,8 @@ public class MapGenerator : MonoBehaviour
             }
         }
         if (placed < corridorPropCount)
-            Debug.LogWarning($"[MapGenerator] Corridor props: placed {placed}/{corridorPropCount} without overlaps.");
+            Debug.LogWarning($"[MapGenerator] Corridor props: placed {placed}/{corridorPropCount}; " +
+                $"size rejected {sizeRejected}, collision rejected {collisionRejected}, first blocker {firstBlockingCollider ?? "none"}.");
         return root;
     }
 
