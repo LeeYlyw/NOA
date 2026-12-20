@@ -376,6 +376,9 @@ struct MonsterState
     size_t pathCursor = 0;
     double stateUntil = 0.0;
     double lostSightAt = 0.0;
+    double chaseStalledAt = 0.0;
+    int blockedPlayerId = 0;
+    double retryBlockedPlayerAt = 0.0;
     int searchVisits = 0;
     bool followingDecoy = false;
     Vec3 decoyPosition{};
@@ -663,6 +666,8 @@ bool MoveToward(MonsterState& monster, const Vec3& target, float deltaTime,
     int goal = navigation.ClosestCell(target);
     if (start < 0 || goal < 0)
     {
+        monster.path.clear();
+        monster.pathGoal = -1;
         monster.isWalk = false;
         monster.currentSpeed = 0.0f;
         return false;
@@ -769,7 +774,9 @@ bool IsPlayerVisible(const MonsterState& monster, const PlayerState& player)
     float angle = std::acos(dot) * 180.0f / PI;
     return (angle <= monster.sightAngle * 0.5f ||
             distance <= monster.closeAwarenessRange) &&
-           navigation.HasLineOfSight(monster.position, player.position);
+           navigation.HasLineOfSight(monster.position, player.position) &&
+           (monster.type != MonsterType::Vision ||
+            navigation.BlockingDoorOnMove(monster.position, player.position) == 0);
 }
 PlayerState* FindVisiblePlayer(MonsterState& monster, PlayerState players[])
 {
@@ -781,6 +788,7 @@ PlayerState* FindVisiblePlayer(MonsterState& monster, PlayerState players[])
     for (int i = 1; i <= matchPlayerCount; ++i)
     {
         if (!players[i].hasState || players[i].isDead || players[i].isStealth) continue;
+        if (i == monster.blockedPlayerId && now < monster.retryBlockedPlayerAt) continue;
         float distance = Distance2D(monster.position, players[i].position);
         // Taunt has its own 12 m reach. The sound monster's normal 8 m / 90 degree
         // sight check must not discard a valid taunting runner before priority is applied.
@@ -834,6 +842,8 @@ void SendPlayerDamageIfPossible(
         return;
     if (!navigation.HasLineOfSight(monster.position, target.position))
         return;
+    if (monster.type == MonsterType::Vision && navigation.BlockingDoorOnMove(monster.position, target.position) != 0)
+        return;
 
     if (now - monster.lastAttackTime < monster.attackCooldown)
         return;
@@ -845,21 +855,36 @@ void SendPlayerDamageIfPossible(
     monster.attackPending = true;
     monster.pendingAttackTargetId = target.playerId;
     monster.pendingAttackTargetPosition = target.position;
-    // The sound monster launches its visual spell after 0.32 s; the server
-    // resolves the hit at 0.55 s. Other monsters keep the same windup.
-    monster.attackImpactTime = now + 0.55;
-    monster.attackRecoveryTime = now + 1.35;
+    // Melee strikes have a shorter windup and recovery; the ranged spell keeps its timing.
+    monster.attackImpactTime = now + (monster.type == MonsterType::Vision ? 0.35 : 0.55);
+    monster.attackRecoveryTime = monster.attackImpactTime +
+        (monster.type == MonsterType::Vision ? 0.35 : 0.80);
     monster.attackImpactApplied = false;
 }
 
 bool ResolvePendingMonsterAttack(MonsterState& monster, PlayerState players[],
-                                 SOCKET clientSocket1, SOCKET clientSocket2, double now)
+                                 SOCKET clientSocket1, SOCKET clientSocket2, float deltaTime, double now)
 {
     if (!monster.attackPending) return false;
     monster.state = MonsterAIState::Attack;
     monster.isWalk = false;
     monster.currentSpeed = 0.0f;
     monster.isAttack = now < monster.attackImpactTime;
+    if (monster.type == MonsterType::Vision && !monster.attackImpactApplied &&
+        monster.pendingAttackTargetId >= 1 && monster.pendingAttackTargetId <= matchPlayerCount)
+    {
+        const PlayerState& target = players[monster.pendingAttackTargetId];
+        if (target.hasState && !target.isDead && !target.isStealth &&
+            navigation.HasLineOfSight(monster.position, target.position))
+        {
+            if (Distance2D(monster.position, target.position) > 0.9f && now < monster.attackImpactTime)
+            {
+                monster.moveSpeed = 2.8f;
+                MoveToward(monster, target.position, deltaTime, IsLockedMissionDoor);
+            }
+            FaceTarget(monster, target.position);
+        }
+    }
     if (now < monster.attackImpactTime) return true;
 
     if (monster.attackImpactApplied)
@@ -872,7 +897,8 @@ bool ResolvePendingMonsterAttack(MonsterState& monster, PlayerState players[],
     monster.isAttack = false;
     if (monster.pendingAttackTargetId < 1 || monster.pendingAttackTargetId > matchPlayerCount) return true;
     PlayerState& target = players[monster.pendingAttackTargetId];
-    if (!target.hasState || target.isDead ||
+    if (!target.hasState || target.isDead || (monster.type == MonsterType::Vision &&
+        (target.isStealth || navigation.BlockingDoorOnMove(monster.position, target.position) != 0)) ||
         Distance2D(monster.position, target.position) > monster.attackRange ||
         !navigation.HasLineOfSight(monster.position, target.position))
         return true;
@@ -1024,8 +1050,10 @@ void UpdatePatrol(MonsterState& monster, const MonsterState monsters[], float de
         if (Distance2D(monster.position, monster.targetPosition) < 0.3f)
             monster.targetPosition = PickReachablePoint(monster, monster.position, monster.patrolRadius);
     }
-    bool arrived = MoveToward(monster, monster.targetPosition, deltaTime);
-    if (arrived || monster.path.empty())
+    bool arrived = MoveToward(monster, monster.targetPosition, deltaTime,
+        monster.type == MonsterType::Vision ? IsLockedMissionDoor : nullptr);
+    if (arrived || monster.path.empty() || (monster.type == MonsterType::Vision &&
+        !monster.isWalk && (monster.pendingDoorId == 0 || IsLockedMissionDoor(monster.pendingDoorId))))
     {
         monster.targetPosition = monster.position;
         monster.stateUntil = now + 1.5;
@@ -1053,8 +1081,10 @@ void UpdateSearch(MonsterState& monster, float deltaTime, double now)
         monster.pathGoal = -1;
         return;
     }
-    bool arrived = MoveToward(monster, monster.targetPosition, deltaTime);
-    if (!arrived && !monster.path.empty()) return;
+    bool arrived = MoveToward(monster, monster.targetPosition, deltaTime,
+        monster.type == MonsterType::Vision ? IsLockedMissionDoor : nullptr);
+    if (!arrived && !monster.path.empty() && (monster.type != MonsterType::Vision ||
+        monster.isWalk || (monster.pendingDoorId != 0 && !IsLockedMissionDoor(monster.pendingDoorId)))) return;
     if (monster.searchVisits < 0)
     {
         monster.searchVisits = 0;
@@ -1067,6 +1097,33 @@ void UpdateSearch(MonsterState& monster, float deltaTime, double now)
     ++monster.searchVisits;
 }
 
+void MoveVisionChase(MonsterState& monster, const Vec3& target, float deltaTime, double now)
+{
+    bool arrived = MoveToward(monster, target, deltaTime, IsLockedMissionDoor);
+    // An ordinary door may need two seconds to open; this is not a failed route.
+    if ((arrived && Distance2D(monster.position, target) <= 0.3f) || monster.isWalk ||
+        (monster.pendingDoorId != 0 && !IsLockedMissionDoor(monster.pendingDoorId)))
+    {
+        monster.chaseStalledAt = 0.0;
+        return;
+    }
+    if (monster.chaseStalledAt == 0.0) monster.chaseStalledAt = now;
+    if (!monster.path.empty() && now - monster.chaseStalledAt < 0.75) return;
+
+    // Reset the failed route and briefly reconsider other targets instead of
+    // selecting the same unreachable player every update.
+    monster.blockedPlayerId = monster.targetPlayerId;
+    monster.retryBlockedPlayerAt = now + 2.0;
+    monster.chaseStalledAt = 0.0;
+    monster.targetPlayerId = 0;
+    monster.lostSightAt = 0.0;
+    monster.state = MonsterAIState::Idle;
+    monster.stateUntil = 0.0;
+    monster.targetPosition = monster.position;
+    monster.path.clear();
+    monster.pathGoal = -1;
+}
+
 void UpdateVisionMonster(
     MonsterState& monster,
     const MonsterState monsters[],
@@ -1077,7 +1134,7 @@ void UpdateVisionMonster(
     double now)
 {
     monster.isAttack = false;
-    if (ResolvePendingMonsterAttack(monster, players, clientSocket1, clientSocket2, now)) return;
+    if (ResolvePendingMonsterAttack(monster, players, clientSocket1, clientSocket2, deltaTime, now)) return;
     PlayerState* visiblePlayer = FindVisiblePlayer(monster, players);
     if (visiblePlayer != nullptr)
     {
@@ -1085,18 +1142,28 @@ void UpdateVisionMonster(
         monster.targetPlayerId = visiblePlayer->playerId;
         monster.lastKnownPosition = visiblePlayer->position;
         float distance = Distance2D(monster.position, visiblePlayer->position);
-        if (distance <= monster.attackRange)
+        if (distance <= monster.attackRange && now - monster.lastAttackTime >= monster.attackCooldown &&
+            navigation.BlockingDoorOnMove(monster.position, visiblePlayer->position) == 0)
         {
             monster.state = MonsterAIState::Attack;
             monster.isWalk = false;
             monster.currentSpeed = 0.0f;
             FaceTarget(monster, visiblePlayer->position);
+            monster.chaseStalledAt = 0.0;
             SendPlayerDamageIfPossible(monster, *visiblePlayer, clientSocket1, clientSocket2, now);
             return;
         }
         monster.state = MonsterAIState::Chase;
         monster.moveSpeed = monster.chaseSpeed;
-        MoveToward(monster, visiblePlayer->position, deltaTime);
+        if (distance <= 0.9f)
+        {
+            monster.isWalk = false;
+            monster.currentSpeed = 0.0f;
+            FaceTarget(monster, visiblePlayer->position);
+            monster.chaseStalledAt = 0.0;
+        }
+        else
+            MoveVisionChase(monster, visiblePlayer->position, deltaTime, now);
         return;
     }
     if (monster.state == MonsterAIState::Chase || monster.state == MonsterAIState::Attack)
@@ -1106,7 +1173,7 @@ void UpdateVisionMonster(
         {
             monster.state = MonsterAIState::Chase;
             monster.moveSpeed = monster.chaseSpeed;
-            MoveToward(monster, monster.lastKnownPosition, deltaTime);
+            MoveVisionChase(monster, monster.lastKnownPosition, deltaTime, now);
             return;
         }
         BeginSearch(monster, monster.lastKnownPosition);
@@ -1116,6 +1183,7 @@ void UpdateVisionMonster(
         UpdateSearch(monster, deltaTime, now);
         return;
     }
+    monster.chaseStalledAt = 0.0;
     UpdatePatrol(monster, monsters, deltaTime, now);
 }
 
@@ -1129,7 +1197,7 @@ void UpdateSoundMonster(
     double now)
 {
     monster.isAttack = false;
-    if (ResolvePendingMonsterAttack(monster, players, clientSocket1, clientSocket2, now)) return;
+    if (ResolvePendingMonsterAttack(monster, players, clientSocket1, clientSocket2, deltaTime, now)) return;
     PlayerState* visiblePlayer = FindVisiblePlayer(monster, players);
     if (visiblePlayer != nullptr)
     {
@@ -2695,7 +2763,7 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[0].loseSightDelay = 5.0;
     monsters[0].sightRange = 10.0f;
     monsters[0].sightAngle = 220.0f;
-    monsters[0].closeAwarenessRange = 2.5f;
+    monsters[0].closeAwarenessRange = 4.0f;
     monsters[0].attackRange = 2.0f;
     monsters[0].attackCooldown = 1.5;
     monsters[0].damage = 10;
