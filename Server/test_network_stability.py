@@ -114,17 +114,19 @@ def run():
     print("PASS rejected movement returns authoritative position and movement resumes", flush=True)
 
     first.send("C_PROP_USE|1|Lever|1|1")
-    first.wait("S_PROP_STATE|Lever|1|1|0")
-    second.wait("S_PROP_STATE|Lever|1|1|0")
+    first.wait("S_PROP_STATE|Lever|1|1|1")
+    second.wait("S_PROP_STATE|Lever|1|1|1")
     pump(0.65)
     assert "S_PROP_STATE|Lever|1|0|0" not in first.messages
     first.wait("S_PROP_STATE|Lever|1|0|0")
     second.wait("S_PROP_STATE|Lever|1|0|0")
     first.send("C_PROP_USE|1|Lever|1|1")
-    first.wait("S_PROP_STATE|Lever|1|1|0")
+    first.wait("S_PROP_STATE|Lever|1|1|1")
     pump(0.3)
     move(second, first, 2, 3, 8)
     first.send("C_PROP_USE|1|Lever|1|0")
+    first.wait("S_PROP_STATE|Lever|1|1|0")
+    second.wait("S_PROP_STATE|Lever|1|1|0")
     pump(1.4)
     assert "S_PROP_STATE|Lever|1|0|0" not in first.messages
     move(second, first, 2, 0, 7)

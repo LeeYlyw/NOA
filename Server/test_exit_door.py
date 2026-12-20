@@ -114,6 +114,9 @@ def main():
             peers[0].wait(f"S_ITEM_PICKUP|{item_id}")
         peers[0].wait("S_CLUE_COUNT|3|3")
         peers[0].no_clear(0.8)
+        # The keypad sits beside the door leaf, beyond the generic 3.5 m prop range.
+        peers[0].send("MOVE|1|4|0|3|0|0|0|0|1|0")
+        time.sleep(0.2)
         peers[0].send(f"C_PROP_USE|1|ExitDoor|1|1|{code}")
         for peer in peers:
             peer.wait("S_PROP_STATE|ExitDoor|1|1|1")

@@ -18,7 +18,7 @@ function Wait-Packet($peer, $pattern) {
             $end = $peer.Buffer.IndexOf("`n")
             $line = $peer.Buffer.Substring(0, $end).Trim()
             $peer.Buffer = $peer.Buffer.Substring($end + 1)
-            if ($line -eq 'S_HELLO_REQUIRED|9') { Send-Packet $peer 'C_HELLO|9|NOATEST2' }
+            if ($line -eq 'S_HELLO_REQUIRED|10') { Send-Packet $peer 'C_HELLO|10|NOATEST2' }
             if ($line -match $pattern) { return $line }
         }
         $stream = $peer.Client.GetStream()

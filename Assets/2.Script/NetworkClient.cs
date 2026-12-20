@@ -25,7 +25,7 @@ public class NetworkClient : MonoBehaviour
     public int serverPort = 7777;
     public string joinCode = "";
     // Increment whenever the deterministic map or its networked contents change.
-    public const int ProtocolVersion = 9;
+    public const int ProtocolVersion = 10;
     private static string rememberedJoinCode = "";
     private bool headlessMapProbe;
     // 대기실 간이 로그인에 사용할 닉네임. 접속 후 서버에 C_NAME 으로 전달한다.
@@ -1536,7 +1536,7 @@ public class NetworkClient : MonoBehaviour
         {
             Room111LeverGate gate = FindObjectOfType<Room111LeverGate>();
             if (gate != null && gate.NetworkId == id)
-                gate.ApplyServerState(active != 0, receivingSnapshot);
+                gate.ApplyServerState(active != 0, revealed != 0, receivingSnapshot);
         }
         else if (parts[1] == "Bed" && active != 0)
         {

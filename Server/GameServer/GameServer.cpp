@@ -77,7 +77,7 @@ static ServerNavigation navigation;
 static int activeMonsterCount = 2;
 static constexpr int MaxPlayers = 4;
 // Must match the client, including deterministic map and item layout revisions.
-static constexpr int ProtocolVersion = 9;
+static constexpr int ProtocolVersion = 10;
 static constexpr double LobbyIdleSeconds = 15.0;
 static constexpr double HandshakeSeconds = 5.0;
 static std::string joinCode;
@@ -1812,6 +1812,75 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
             layoutsMatch = false;
     if (!layoutsMatch)
     {
+        for (int id = 2; id <= matchPlayerCount; ++id)
+        {
+            const NavigationUpload& other = navigationUploads[id];
+            std::cout << "[NAV DIFF] player=" << id
+                      << " header=" << (source.header == other.header)
+                      << " mask=" << (source.mask == other.mask)
+                      << " puzzleDoor=" << source.puzzleRoomDoorId << "/" << other.puzzleRoomDoorId
+                      << " doors=" << source.doors.size() << "/" << other.doors.size()
+                      << " items=" << source.items.size() << "/" << other.items.size()
+                      << " props=" << source.props.size() << "/" << other.props.size() << std::endl;
+            if (source.header != other.header)
+                std::cout << "[NAV DIFF] header 1=" << source.header
+                          << " " << id << "=" << other.header << std::endl;
+            if (source.mask != other.mask)
+            {
+                size_t differences = 0;
+                const size_t sharedLength = std::min(source.mask.size(), other.mask.size());
+                for (size_t index = 0; index < sharedLength; ++index)
+                    if (source.mask[index] != other.mask[index])
+                    {
+                        if (differences < 12)
+                            std::cout << "[NAV DIFF] edge (" << index % source.width << ","
+                                      << index / source.width << ")=" << source.mask[index]
+                                      << "/" << other.mask[index] << std::endl;
+                        ++differences;
+                    }
+                std::cout << "[NAV DIFF] edge differences=" << differences
+                          << " lengths=" << source.mask.size() << "/" << other.mask.size()
+                          << std::endl;
+            }
+            for (const auto& entry : source.items)
+            {
+                auto found = other.items.find(entry.first);
+                if (found == other.items.end() || entry.second.type != found->second.type ||
+                    std::fabs(entry.second.position.x - found->second.position.x) > 0.05f ||
+                    std::fabs(entry.second.position.y - found->second.position.y) > 0.05f ||
+                    std::fabs(entry.second.position.z - found->second.position.z) > 0.05f)
+                {
+                    std::cout << "[NAV DIFF] first item id=" << entry.first
+                              << " p1=" << entry.second.type << "@"
+                              << entry.second.position.x << "," << entry.second.position.y << "," << entry.second.position.z;
+                    if (found != other.items.end())
+                        std::cout << " p" << id << "=" << found->second.type << "@"
+                                  << found->second.position.x << "," << found->second.position.y << "," << found->second.position.z;
+                    else std::cout << " p" << id << "=missing";
+                    std::cout << std::endl;
+                    break;
+                }
+            }
+            for (const auto& entry : source.props)
+            {
+                auto found = other.props.find(entry.first);
+                if (found == other.props.end() || entry.second.rewardId != found->second.rewardId ||
+                    std::fabs(entry.second.position.x - found->second.position.x) > 0.05f ||
+                    std::fabs(entry.second.position.y - found->second.position.y) > 0.05f ||
+                    std::fabs(entry.second.position.z - found->second.position.z) > 0.05f)
+                {
+                    std::cout << "[NAV DIFF] first prop key=" << entry.first
+                              << " p1=" << entry.second.rewardId << "@"
+                              << entry.second.position.x << "," << entry.second.position.y << "," << entry.second.position.z;
+                    if (found != other.props.end())
+                        std::cout << " p" << id << "=" << found->second.rewardId << "@"
+                                  << found->second.position.x << "," << found->second.position.y << "," << found->second.position.z;
+                    else std::cout << " p" << id << "=missing";
+                    std::cout << std::endl;
+                    break;
+                }
+            }
+        }
         navigationFailed = true;
         BroadcastPacket(clientSocket1, clientSocket2, "S_NAV_ERROR|Map or item layout differs between clients");
         std::cout << "[NAV ERROR] Client maps or items differ" << std::endl;
@@ -2110,9 +2179,14 @@ void ProcessClientPacket(
         const PlayerState& player = players[playerId];
         int requested = -1;
         if (parts.size() >= 5 && (!TryParseInt(parts[4], requested) || requested < 0 || requested > 1)) return;
+        // EmergencyExit keeps the door as its network anchor for occupancy checks.
+        // Its interior lever is farther inside the room, so allow that reach here.
+        const float interactionRange = found->second.kind == "Chair" ? 4.8f :
+            found->second.kind == "EmergencyExit" ? 6.5f :
+            found->second.kind == "ExitDoor" ? 6.5f : 3.5f;
         if (!player.hasState || player.isDead || restoring[playerId] ||
             Distance2D(player.position, found->second.position) >
-                (found->second.kind == "Chair" ? 4.8f : 3.5f) ||
+                interactionRange ||
             std::fabs(player.position.y - found->second.position.y) > 3.5f)
         {
             SendPacket(matchSockets[playerId], "S_PROP_DENIED|RANGE");
@@ -2139,15 +2213,17 @@ void ProcessClientPacket(
                 if (state.active && state.holder != 0 && state.holder != playerId) return;
                 state.startedAt = GetTimeSeconds();
                 state.holder = playerId;
-                if (state.active) return;
+                if (state.active && state.revealed) return;
                 state.active = true;
+                // For Lever only, the detail bit carries whether F is held.
+                state.revealed = true;
             }
             else
             {
                 if (!state.active || state.holder != playerId) return;
                 state.holder = 0;
-                if (LiftOccupied(players)) return;
-                state.active = false;
+                state.revealed = false;
+                if (!LiftOccupied(players)) state.active = false;
             }
         }
         else if (found->second.kind == "Barrel" || found->second.kind == "Bed")
@@ -3554,12 +3630,15 @@ int main()
                      !players[state.holder].hasState || players[state.holder].isDead ||
                      matchSockets[state.holder] == INVALID_SOCKET))
                 {
+                    const bool wasPressed = state.revealed;
                     state.holder = 0;
-                    if (!LiftOccupied(players)) {
-                        state.active = false;
+                    state.revealed = false;
+                    const bool stillOccupied = LiftOccupied(players);
+                    if (!stillOccupied) state.active = false;
+                    if (wasPressed || !stillOccupied)
                         BroadcastPacket(clientSocket1, clientSocket2,
-                            "S_PROP_STATE|Lever|" + std::to_string(entry.second.id) + "|0|0");
-                    }
+                            "S_PROP_STATE|Lever|" + std::to_string(entry.second.id) + "|" +
+                            std::to_string(state.active) + "|0");
                 }
                 if (entry.second.kind == "ExitDoor" && state.unlocked && state.active &&
                     state.startedAt > 0.0 && GetTimeSeconds() - state.startedAt >= 0.65)
