@@ -77,7 +77,7 @@ static ServerNavigation navigation;
 static int activeMonsterCount = 2;
 static constexpr int MaxPlayers = 4;
 // Must match the client, including deterministic map and item layout revisions.
-static constexpr int ProtocolVersion = 11;
+static constexpr int ProtocolVersion = 13;
 static constexpr double LobbyIdleSeconds = 15.0;
 static constexpr double HandshakeSeconds = 5.0;
 static std::string joinCode;
@@ -389,6 +389,7 @@ struct MonsterState
     Vec3 decoyPosition{};
     double decoyExpiresAt = 0.0;
     double nextDecoyCheck = 0.0;
+    double nextPatrolCheck = 0.0;
 };
 
 static const float PI = 3.1415926535f;
@@ -802,7 +803,24 @@ bool IsPlayerVisible(const MonsterState& monster, const PlayerState& player)
            (monster.type != MonsterType::Vision ||
             navigation.BlockingDoorOnMove(monster.position, player.position) == 0);
 }
-PlayerState* FindVisiblePlayer(MonsterState& monster, PlayerState players[])
+bool PursuitCrowded(const MonsterState& monster, const MonsterState monsters[],
+                    const PlayerState players[], int playerId)
+{
+    if (!monsters || playerId < 1 || playerId > matchPlayerCount) return false;
+    int pursuing = 0;
+    for (int i = 0; i < activeMonsterCount; ++i)
+    {
+        const MonsterState& other = monsters[i];
+        if (other.monsterId == monster.monsterId || other.targetPlayerId < 1 ||
+            other.targetPlayerId > matchPlayerCount ||
+            (other.state != MonsterAIState::Chase && other.state != MonsterAIState::Attack)) continue;
+        if (Distance2D(players[other.targetPlayerId].position, players[playerId].position) <= 12.0f && ++pursuing >= 4)
+            return true;
+    }
+    return false;
+}
+
+PlayerState* FindVisiblePlayer(MonsterState& monster, PlayerState players[], const MonsterState monsters[] = nullptr)
 {
     PlayerState* bestPlayer = nullptr;
     float bestDistance = 999999.0f;
@@ -818,11 +836,12 @@ PlayerState* FindVisiblePlayer(MonsterState& monster, PlayerState players[])
         if (monster.type == MonsterType::Vision && (matchSockets[i] == INVALID_SOCKET || restoring[i])) continue;
         if (i == monster.blockedPlayerId && now < monster.retryBlockedPlayerAt) continue;
         float distance = Distance2D(monster.position, players[i].position);
-        // Taunt has its own 12 m reach. The sound monster's normal 8 m / 90 degree
+        // Taunt has its own 12 m reach. The sound monster's normal 16 m / 90 degree
         // sight check must not discard a valid taunting runner before priority is applied.
         bool taunting = matchRoles[i] == 3 && now < tauntUntil[i] && distance <= 12.0f &&
             navigation.HasLineOfSight(monster.position, players[i].position);
         if (!taunting && !IsPlayerVisible(monster, players[i])) continue;
+        if (PursuitCrowded(monster, monsters, players, i)) continue;
         if (monster.type == MonsterType::Vision && i == monster.targetPlayerId &&
             (monster.state == MonsterAIState::Chase || monster.state == MonsterAIState::Attack))
         {
@@ -1075,13 +1094,20 @@ Vec3 PickMissionPatrolPoint(const MonsterState& monster, const MonsterState mons
         point.y = monster.position.y;
         return point;
     }
-    for (int attempt = 0; attempt < 8; ++attempt)
+    Vec3 fallback = monster.position;
+    float bestSeparation = -1.0f;
+    for (int attempt = 0; attempt < 16; ++attempt)
     {
         Vec3 point = PickReachablePoint(monster, monster.position, 45.0f);
-        if (Distance2D(monster.position, point) >= 8.0f &&
-            !PatrolPointCrowded(monster, monsters, point)) return point;
+        if (Distance2D(monster.position, point) < 8.0f) continue;
+        if (!PatrolPointCrowded(monster, monsters, point)) return point;
+        float separation = 999999.0f;
+        for (int i = 0; i < activeMonsterCount; ++i)
+            if (monsters[i].monsterId != monster.monsterId)
+                separation = std::min(separation, Distance2D(monsters[i].position, point));
+        if (separation > bestSeparation) { fallback = point; bestSeparation = separation; }
     }
-    return PickReachablePoint(monster, monster.position, monster.patrolRadius);
+    return fallback;
 }
 
 Vec3 PickSearchPoint(const MonsterState& monster, const Vec3& center)
@@ -1118,6 +1144,11 @@ void UpdatePatrol(MonsterState& monster, const MonsterState monsters[], float de
         monster.currentSpeed = 0.0f;
         monster.rotY = std::fmod(monster.rotY + 30.0f * deltaTime, 360.0f);
         return;
+    }
+    if (now >= monster.nextPatrolCheck)
+    {
+        monster.nextPatrolCheck = now + 3.0;
+        if (PatrolPointCrowded(monster, monsters, monster.targetPosition)) monster.pathGoal = -1;
     }
     if (Distance2D(monster.position, monster.targetPosition) < 0.3f || monster.pathGoal < 0)
     {
@@ -1210,7 +1241,7 @@ void UpdateVisionMonster(
 {
     monster.isAttack = false;
     if (ResolvePendingMonsterAttack(monster, players, clientSocket1, clientSocket2, deltaTime, now)) return;
-    PlayerState* visiblePlayer = FindVisiblePlayer(monster, players);
+    PlayerState* visiblePlayer = FindVisiblePlayer(monster, players, monsters);
     if (visiblePlayer != nullptr)
     {
         monster.lostSightAt = 0.0;
@@ -1244,6 +1275,14 @@ void UpdateVisionMonster(
     }
     if (monster.state == MonsterAIState::Chase || monster.state == MonsterAIState::Attack)
     {
+        if (PursuitCrowded(monster, monsters, players, monster.targetPlayerId))
+        {
+            monster.targetPlayerId = 0;
+            monster.pathGoal = -1;
+            monster.stateUntil = 0.0;
+            UpdatePatrol(monster, monsters, deltaTime, now);
+            return;
+        }
         if (monster.lostSightAt == 0.0) monster.lostSightAt = now;
         if (now - monster.lostSightAt < monster.loseSightDelay)
         {
@@ -1274,7 +1313,7 @@ void UpdateSoundMonster(
 {
     monster.isAttack = false;
     if (ResolvePendingMonsterAttack(monster, players, clientSocket1, clientSocket2, deltaTime, now)) return;
-    PlayerState* visiblePlayer = FindVisiblePlayer(monster, players);
+    PlayerState* visiblePlayer = FindVisiblePlayer(monster, players, monsters);
     if (visiblePlayer != nullptr)
     {
         monster.lostSightAt = 0.0;
@@ -1297,6 +1336,14 @@ void UpdateSoundMonster(
     }
     if (monster.state == MonsterAIState::Chase || monster.state == MonsterAIState::Attack)
     {
+        if (PursuitCrowded(monster, monsters, players, monster.targetPlayerId))
+        {
+            monster.targetPlayerId = 0;
+            monster.pathGoal = -1;
+            monster.stateUntil = 0.0;
+            UpdatePatrol(monster, monsters, deltaTime, now);
+            return;
+        }
         if (monster.lostSightAt == 0.0) monster.lostSightAt = now;
         if (now - monster.lostSightAt < monster.loseSightDelay)
         {
@@ -1414,7 +1461,7 @@ bool ProcessMovePacket(const std::vector<std::string>& parts, int senderPlayerId
 }
 
 void ProcessNoisePacket(const std::vector<std::string>& parts, int senderPlayerId,
-                        PlayerState players[], MonsterState monsters[], int maxResponders = MaxPlayers * 3)
+                        PlayerState players[], MonsterState monsters[], int maxResponders = 3)
 {
     // C_NOISE|playerId|x|y|z|noiseAmount
     if (parts.size() != 6)
@@ -2925,14 +2972,15 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[0].rotY = 180.0f;
     monsters[0].moveSpeed = 1.5f;
     monsters[0].patrolSpeed = 1.5f;
-    monsters[0].chaseSpeed = 4.2f;
+    monsters[0].chaseSpeed = 4.8f;
+    monsters[0].attackMoveSpeed = 3.6f;
     monsters[0].searchSpeed = 2.3f;
     monsters[0].patrolRadius = 14.0f;
     monsters[0].searchDuration = 12.0;
     monsters[0].loseSightDelay = 5.0;
-    monsters[0].sightRange = 10.0f;
+    monsters[0].sightRange = 20.0f;
     monsters[0].sightAngle = 220.0f;
-    monsters[0].closeAwarenessRange = 4.0f;
+    monsters[0].closeAwarenessRange = 8.0f;
     monsters[0].attackRange = 2.0f;
     monsters[0].attackCooldown = 1.5;
     monsters[0].damage = 10;
@@ -2952,7 +3000,7 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[1].patrolRadius = 12.0f;
     monsters[1].searchDuration = 10.0;
     monsters[1].loseSightDelay = 3.0;
-    monsters[1].sightRange = 8.0f;
+    monsters[1].sightRange = 16.0f;
     monsters[1].sightAngle = 90.0f;
     monsters[1].hearingRange = 0.0f;
     // Monster 2/5/8/11 cast only at visible players within this range.
@@ -2960,15 +3008,15 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[1].attackStartRange = 7.0f;
     monsters[1].attackWindup = 0.55;
     monsters[1].attackRecovery = 0.80;
-    monsters[1].closeAwarenessRange = 2.7f;
+    monsters[1].closeAwarenessRange = 5.4f;
     monsters[1].attackCooldown = 1.5;
     monsters[1].damage = 10;
     monsters[2] = monsters[0];
     monsters[2].monsterId = 3;
-    monsters[2].chaseSpeed = 4.5f;
+    monsters[2].chaseSpeed = 5.0f;
     monsters[2].lunges = true;
     monsters[2].attackStartRange = 3.2f;
-    monsters[2].attackMoveSpeed = 7.5f;
+    monsters[2].attackMoveSpeed = 8.2f;
     monsters[2].attackWindup = 0.30;
     monsters[2].attackRecovery = 0.55;
     monsters[2].attackCooldown = 2.1;
@@ -3020,7 +3068,7 @@ bool SpawnReinforcement(MonsterState monsters[], PlayerState players[], double n
         }
         if (!safe || nearest <= bestDistance) continue;
         for (int i = 0; i < activeMonsterCount; ++i)
-            if (Distance2D(point, monsters[i].position) < 4.0f) { safe = false; break; }
+            if (Distance2D(point, monsters[i].position) < 12.0f) { safe = false; break; }
         if (safe) { best = cell; bestDistance = nearest; }
     }
     if (best < 0) return false;

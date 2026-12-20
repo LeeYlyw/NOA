@@ -25,7 +25,7 @@ function Read-Line($peer) {
         if ($end -ge 0) {
             $line = $peer.Buffer.Substring(0, $end).Trim()
             $peer.Buffer = $peer.Buffer.Substring($end + 1)
-            if ($line -eq 'S_HELLO_REQUIRED|11') { Send-Packet $peer 'C_HELLO|11|NOATEST2' }
+            if ($line -eq 'S_HELLO_REQUIRED|13') { Send-Packet $peer 'C_HELLO|13|NOATEST2' }
             $peer.Seen.Add($line)
             return $line
         }
@@ -162,8 +162,8 @@ try {
     $peers[1].Client.Close()
     $null = Wait-Packet $peers[0] '^S_CONNECTION\|2\|0$'
     $peers[1] = Connect-Peer
-    $null = Wait-Packet $peers[1] '^S_RESUME_REQUIRED\|11$'
-    Send-Packet $peers[1] "C_RESUME|$($tokens[1])|11"
+    $null = Wait-Packet $peers[1] '^S_RESUME_REQUIRED\|13$'
+    Send-Packet $peers[1] "C_RESUME|$($tokens[1])|13"
     $null = Wait-Packet $peers[1] '^S_RESUME_ACCEPTED'
     $null = Wait-Packet $peers[1] '^START\|'
     Send-Packet $peers[1] 'C_RESUME_READY'
