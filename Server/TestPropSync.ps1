@@ -20,7 +20,7 @@ function Wait-Packet($peer, $pattern, $seconds = 8) {
             $end = $peer.Buffer.IndexOf("`n")
             $line = $peer.Buffer.Substring(0, $end).Trim()
             $peer.Buffer = $peer.Buffer.Substring($end + 1)
-            if ($line -eq 'S_HELLO_REQUIRED|8') { Send-Packet $peer 'C_HELLO|8|NOATEST2' }
+            if ($line -eq 'S_HELLO_REQUIRED|11') { Send-Packet $peer 'C_HELLO|11|NOATEST2' }
             if ($line -match $pattern) { return $line }
         }
         $stream = $peer.Client.GetStream()
@@ -78,6 +78,7 @@ try {
         Send-Packet $peer "C_NAV_PROP|$id|Bed|1|4000|1|0|1"
         Send-Packet $peer "C_NAV_PROP|$id|Cabinet|1|5000|1|0|1"
         Send-Packet $peer "C_NAV_CHUNK|$id|0|$mask"
+        Send-Packet $peer "C_NAV_PROP|$id|ExitDoor|1|0|1|0|1"
         Send-Packet $peer "C_NAV_END|$id"
     }
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_NAV_READY$' }
@@ -140,8 +141,8 @@ try {
     $client = [Net.Sockets.TcpClient]::new()
     $client.Connect('127.0.0.1', $testPort)
     $peers[1] = [pscustomobject]@{ Client = $client; Buffer = '' }
-    $null = Wait-Packet $peers[1] '^S_RESUME_REQUIRED\|8$'
-    Send-Packet $peers[1] "C_RESUME|$($tokens[1])|8"
+    $null = Wait-Packet $peers[1] '^S_RESUME_REQUIRED\|11$'
+    Send-Packet $peers[1] "C_RESUME|$($tokens[1])|11"
     $null = Wait-Packet $peers[1] '^S_RESUME_ACCEPTED$'
     $null = Wait-Packet $peers[1] '^START\|'
     Send-Packet $peers[1] 'C_RESUME_READY'

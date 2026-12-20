@@ -53,7 +53,7 @@ public class ItemPickupInteraction : MonoBehaviour
         bool gameplayReady = NetworkClient.Instance != null &&
             (NetworkClient.Instance.offlineMode ||
              (NetworkClient.Instance.GameStarted && NetworkClient.Instance.IsConnected));
-        if (!gameplayReady || (ClueManager.instance != null && ClueManager.instance.IsEnding) ||
+        if (!gameplayReady || SlidingDoorInteraction.BlocksOtherInteraction || (ClueManager.instance != null && ClueManager.instance.IsEnding) ||
             Cursor.lockState != CursorLockMode.Locked)
             candidate = null;
 
@@ -107,6 +107,7 @@ public class ItemPickupInteraction : MonoBehaviour
 
     void OnGUI()
     {
+        if (SlidingDoorInteraction.BlocksOtherInteraction) return;
         if (focusedItem != null && focusedItem.CanInteract(localPlayer) && Cursor.lockState == CursorLockMode.Locked)
             InteractionPrompt.Draw("F", "길게 눌러 획득", heldSeconds / HoldSeconds);
     }

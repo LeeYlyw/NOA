@@ -13,8 +13,7 @@ using UnityEngine;
 public static class ServerMapFixtureExport
 {
     const string Pending = "NOA.ServerMapFixtureExport";
-    static readonly int[] Seeds = new[] { 304992, 522364, 1, 999999 }
-        .Concat(Enumerable.Range(0, 96).Select(i => 1009 + i * 10007)).ToArray();
+    static readonly int[] Seeds = GetSeeds();
     static TcpListener listener;
     static Task receiver;
     static int received;
@@ -23,6 +22,15 @@ public static class ServerMapFixtureExport
     static string directory;
 
     static ServerMapFixtureExport() { EditorApplication.update += Tick; }
+    static int[] GetSeeds()
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        int index = Array.IndexOf(args, "-fixtureSeed");
+        if (index >= 0 && index + 1 < args.Length && int.TryParse(args[index + 1], out int seed))
+            return new[] { seed };
+        return new[] { 304992, 522364, 1, 999999 }
+            .Concat(Enumerable.Range(0, 96).Select(i => 1009 + i * 10007)).ToArray();
+    }
     public static void Run()
     {
         AudioListener.volume = 0f;
@@ -75,7 +83,7 @@ public static class ServerMapFixtureExport
         {
             if (receiver == null)
             {
-                directory = Path.GetFullPath("Library/ServerMap100/fixtures");
+                directory = Path.GetFullPath(Seeds.Length == 1 ? "Library/CrossBuildMapTest/editor" : "Library/ServerMap100/fixtures");
                 Directory.CreateDirectory(directory);
                 listener = new TcpListener(IPAddress.Loopback, 17777);
                 listener.Start();

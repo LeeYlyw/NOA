@@ -25,8 +25,9 @@ public class NetworkClient : MonoBehaviour
     public int serverPort = 7777;
     public string joinCode = "";
     // Increment whenever the deterministic map or its networked contents change.
-    public const int ProtocolVersion = 8;
+    public const int ProtocolVersion = 11;
     private static string rememberedJoinCode = "";
+    private bool headlessMapProbe;
     // 대기실 간이 로그인에 사용할 닉네임. 접속 후 서버에 C_NAME 으로 전달한다.
     public string nickname = "";
     // Assigned by the server after connecting; never configured per build.
@@ -136,6 +137,7 @@ public class NetworkClient : MonoBehaviour
                 i++;
             }
         }
+        headlessMapProbe = Application.isBatchMode && Array.IndexOf(args, "-mapProbe") >= 0 && serverIP == "127.0.0.1";
         playerId = offlineMode ? 1 : 0;
         if (offlineMode) Role1 = offlineRole;
         if (offlineMode && GetComponent<OfflineTestLighting>() == null)
@@ -173,7 +175,13 @@ public class NetworkClient : MonoBehaviour
             ConnectionStatus = "서버 연결 중: " + serverIP + ":" + serverPort;
             if (GetComponent<LobbyManager>() == null) gameObject.AddComponent<LobbyManager>();
             ConnectionStatus = "방을 만들거나 초대 코드로 접속하세요.";
-            if (!string.IsNullOrEmpty(ResumeToken))
+            if (headlessMapProbe)
+            {
+                AudioListener.volume = 0f;
+                AudioListener.pause = true;
+                ConnectToServer(serverIP);
+            }
+            else if (!string.IsNullOrEmpty(ResumeToken))
             {
                 resumeRetryDeadline = Time.realtimeSinceStartup + 65f;
                 connectionRoutine = StartCoroutine(ConnectAutomatically());
@@ -323,8 +331,11 @@ public class NetworkClient : MonoBehaviour
                         isConnected = true;
                         lastPacketAt = Time.realtimeSinceStartup;
                         ConnectionStatus = "서버에 연결됐습니다.";
-                        PlayerPrefs.SetString("NOA.ServerAddress", serverIP);
-                        PlayerPrefs.Save();
+                        if (!headlessMapProbe)
+                        {
+                            PlayerPrefs.SetString("NOA.ServerAddress", serverIP);
+                            PlayerPrefs.Save();
+                        }
                         yield break;
                     }
                 }
@@ -488,6 +499,7 @@ public class NetworkClient : MonoBehaviour
             case "All map layout attempts failed": return "배치 가능한 맵을 만들지 못했습니다. 로비에서 다시 시작하세요.";
             case "Required map entities could not be spawned": return "플레이어·몬스터·단서를 안전한 위치에 배치하지 못했습니다.";
             case "Map or item layout differs between clients": return "두 플레이어의 맵 또는 아이템 배치가 다릅니다. 같은 빌드인지 확인하세요.";
+            case "Exit door missing": return "탈출문이 생성되지 않았습니다. 방을 다시 시작하세요.";
             case "Invalid navigation edges": return "맵의 이동 경로 정보를 확인할 수 없습니다.";
             case "Monster spawn is not walkable": return "몬스터 시작 위치가 이동 가능한 바닥에 없습니다.";
             case "Timed out waiting for matching navigation maps": return "동료의 맵 준비가 제한 시간 안에 끝나지 않았습니다.";

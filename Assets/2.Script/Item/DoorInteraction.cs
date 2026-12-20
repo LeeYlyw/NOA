@@ -127,6 +127,7 @@ public class DoorInteraction : MonoBehaviour
 
     private void Update()
     {
+        if (SlidingDoorInteraction.BlocksOtherInteraction) return;
         // Item pickup and chair movement take priority over the door on the F key.
         if (!isNear || !Input.GetKeyDown(KeyCode.F) || ItemPickupInteraction.BlocksDoorInteraction || CassetteInteraction.BlocksOtherInteraction || BarrelInteraction.BlocksOtherInteraction || BedInteraction.BlocksOtherInteraction || ChairInteraction.BlocksDoorInteraction || CabinetInteraction.BlocksOtherInteraction)
             return;
@@ -215,6 +216,7 @@ public class DoorInteraction : MonoBehaviour
 
     private void OnGUI()
     {
+        if (SlidingDoorInteraction.BlocksOtherInteraction) return;
         if (!isNear || ItemPickupInteraction.BlocksDoorInteraction ||
             CassetteInteraction.BlocksOtherInteraction || BarrelInteraction.BlocksOtherInteraction ||
             BedInteraction.BlocksOtherInteraction || ChairInteraction.BlocksDoorInteraction || CabinetInteraction.BlocksOtherInteraction) return;

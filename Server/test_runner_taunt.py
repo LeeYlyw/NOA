@@ -58,6 +58,7 @@ def run():
             for item_id in range(1, 4):
                 peer.send(f"C_NAV_ITEM|{player_id}|{item_id}|Clue|2|0.85|2")
             peer.send(f"C_NAV_CHUNK|{player_id}|0|{mask}")
+            peer.send(f"C_NAV_PROP|{player_id}|ExitDoor|1|0|1|0|1")
             peer.send(f"C_NAV_END|{player_id}")
         runner.wait("S_NAV_READY")
         teammate.wait("S_NAV_READY")

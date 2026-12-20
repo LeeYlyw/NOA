@@ -28,6 +28,7 @@ def start_open_match(spawns, roles=(0, 1)):
         for item_id in range(1, 4):
             peer.send(f"C_NAV_ITEM|{player_id}|{item_id}|Clue|1|0.85|1")
         peer.send(f"C_NAV_CHUNK|{player_id}|0|{mask}")
+        peer.send(f"C_NAV_PROP|{player_id}|ExitDoor|1|0|1|0|1")
         peer.send(f"C_NAV_END|{player_id}")
     for peer in (first, second):
         peer.wait("S_NAV_READY")
@@ -130,6 +131,7 @@ def run_locked_route():
         for door_id, x, z in ((1, 12, 12), (2, 0, 24), (3, 24, 24)):
             peer.send(f"C_NAV_DOOR|{player_id}|{door_id}|{x}|0|{z}|{door_id}")
         peer.send(f"C_NAV_CHUNK|{player_id}|0|{open_grid_mask(7)}")
+        peer.send(f"C_NAV_PROP|{player_id}|ExitDoor|1|0|1|0|1")
         peer.send(f"C_NAV_END|{player_id}")
     for peer in (runner, teammate):
         peer.wait("S_NAV_READY")

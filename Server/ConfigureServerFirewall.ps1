@@ -1,10 +1,12 @@
 param(
-    [string[]]$RemoteAddress = @('LocalSubnet')
+    [string[]]$RemoteAddress = @('LocalSubnet'),
+    [string]$RuleName = 'NOA-DedicatedServer-TCP-7777',
+    [switch]$AllowInternet
 )
 
 $ErrorActionPreference = 'Stop'
 foreach ($address in $RemoteAddress) {
-    if ($address -eq 'LocalSubnet') { continue }
+    if ($address -eq 'LocalSubnet' -or ($address -eq 'Any' -and $AllowInternet)) { continue }
     $parsedAddress = $null
     if (-not [Net.IPAddress]::TryParse($address, [ref]$parsedAddress) -or
         $parsedAddress.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork -or
@@ -22,7 +24,6 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     throw 'Run this script in an administrator PowerShell.'
 }
 
-$ruleName = 'NOA-DedicatedServer-TCP-7777'
 $server = (Resolve-Path -LiteralPath $server).Path
 $existing = Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue
 if ($existing) {

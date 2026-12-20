@@ -157,6 +157,7 @@ public class CabinetInteraction : MonoBehaviour
 
     private void Update()
     {
+        if (SlidingDoorInteraction.BlocksOtherInteraction) return;
         if (!Input.GetKeyDown(KeyCode.F) || lastUseFrame == Time.frameCount ||
             ItemPickupInteraction.BlocksDoorInteraction || ClosestCabinet() != this) return;
 
@@ -232,6 +233,7 @@ public class CabinetInteraction : MonoBehaviour
 
     private void OnGUI()
     {
+        if (SlidingDoorInteraction.BlocksOtherInteraction) return;
         if (ItemPickupInteraction.BlocksDoorInteraction) return;
         if (ClosestCabinet() == this)
             InteractionPrompt.Draw("F", IsWardrobe ? (isOpen ? "옷장 닫기" : "옷장 열기") :

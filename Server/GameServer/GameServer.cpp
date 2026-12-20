@@ -77,7 +77,7 @@ static ServerNavigation navigation;
 static int activeMonsterCount = 2;
 static constexpr int MaxPlayers = 4;
 // Must match the client, including deterministic map and item layout revisions.
-static constexpr int ProtocolVersion = 8;
+static constexpr int ProtocolVersion = 11;
 static constexpr double LobbyIdleSeconds = 15.0;
 static constexpr double HandshakeSeconds = 5.0;
 static std::string joinCode;
@@ -1812,6 +1812,14 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
         }
     }
     const int requiredClues = 3;
+    for (int id = 1; id <= matchPlayerCount; ++id)
+        if (navigationUploads[id].props.count("ExitDoor:1") == 0)
+        {
+            navigationFailed = true;
+            BroadcastPacket(clientSocket1, clientSocket2, "S_NAV_ERROR|Exit door missing");
+            std::cout << "[NAV ERROR] Exit door missing from player " << id << std::endl;
+            return;
+        }
     for (int clueId = 1; clueId <= requiredClues; ++clueId)
     {
         auto clue = source.items.find(clueId);

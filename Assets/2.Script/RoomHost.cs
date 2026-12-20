@@ -12,6 +12,16 @@ using UnityEngine;
 // It outlives scene reloads and never searches for or kills unrelated processes.
 public sealed class RoomHost : MonoBehaviour
 {
+    [Serializable]
+    private sealed class HomeNetworkAddress
+    {
+        public string publicAddress;
+        public string localAddress;
+        public string gatewayAddress;
+        public string adapterId;
+        public long expiresUtc;
+    }
+
     public static RoomHost Instance { get; private set; }
     private Process server;
     private volatile bool serverReady;
@@ -64,6 +74,7 @@ public sealed class RoomHost : MonoBehaviour
             roomCode = BitConverter.ToString(random).Replace("-", "");
             Addresses = FindAddresses();
             AdvertisedAddress = Addresses[0];
+            if (TryReadHomeAddress(executable, out string homeAddress)) AdvertisedAddress = homeAddress;
             Port = port;
             serverReady = false;
             lastServerLine = "";
@@ -182,6 +193,38 @@ public sealed class RoomHost : MonoBehaviour
         if (!Application.isEditor && File.Exists(Path.Combine(root, "..", "01_서버켜기.bat")) && File.Exists(sibling))
             return sibling;
         return File.Exists(bundled) ? bundled : null;
+    }
+
+    private static bool TryReadHomeAddress(string executable, out string address)
+    {
+        address = null;
+        string path = Path.Combine(Path.GetDirectoryName(executable), "NOA_HomeAddress.json");
+        if (!File.Exists(path)) return false;
+        try
+        {
+            var home = JsonUtility.FromJson<HomeNetworkAddress>(File.ReadAllText(path));
+            if (home == null || home.expiresUtc <= DateTimeOffset.UtcNow.ToUnixTimeSeconds() ||
+                !RoomInvite.IsIPv4(home.publicAddress) || IsPrivateAddress(home.publicAddress)) return false;
+            foreach (NetworkInterface adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (!string.Equals(adapter.Id.Trim('{', '}'), home.adapterId?.Trim('{', '}'), StringComparison.OrdinalIgnoreCase) ||
+                    adapter.OperationalStatus != OperationalStatus.Up) continue;
+                IPInterfaceProperties properties = adapter.GetIPProperties();
+                bool localMatches = false, gatewayMatches = false;
+                foreach (UnicastIPAddressInformation unicast in properties.UnicastAddresses)
+                    if (unicast.Address.ToString() == home.localAddress) localMatches = true;
+                foreach (GatewayIPAddressInformation gateway in properties.GatewayAddresses)
+                    if (gateway.Address.ToString() == home.gatewayAddress) gatewayMatches = true;
+                if (!localMatches || !gatewayMatches) continue;
+                address = home.publicAddress;
+                return true;
+            }
+        }
+        catch (Exception error)
+        {
+            UnityEngine.Debug.LogWarning("[RoomHost] Home address settings unavailable: " + error.Message);
+        }
+        return false;
     }
 
     private static IReadOnlyList<string> FindAddresses()

@@ -42,6 +42,7 @@ def run():
             peer.send(f"C_NAV_ITEM|{i}|{clue}|Clue|1|0.85|1")
         for offset in range(0, len(mask), 1000):
             peer.send(f"C_NAV_CHUNK|{i}|{offset // 1000}|{mask[offset:offset + 1000]}")
+        peer.send(f"C_NAV_PROP|{i}|ExitDoor|1|0|1|0|1")
         peer.send(f"C_NAV_END|{i}")
     for peer in group:
         peer.wait("S_NAV_READY")

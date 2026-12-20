@@ -78,6 +78,7 @@ public class ChairInteraction : MonoBehaviour
 
     private void Update()
     {
+        if (SlidingDoorInteraction.BlocksOtherInteraction) return;
         // 아이템과 의자가 겹치면 F 홀드 아이템 획득을 우선한다.
         if (!Input.GetKeyDown(KeyCode.F) || lastUseFrame == Time.frameCount ||
             ItemPickupInteraction.BlocksDoorInteraction ||
@@ -147,6 +148,7 @@ public class ChairInteraction : MonoBehaviour
 
     private void OnGUI()
     {
+        if (SlidingDoorInteraction.BlocksOtherInteraction) return;
         if (ClosestChair() != this || ItemPickupInteraction.BlocksDoorInteraction ||
             CassetteInteraction.BlocksOtherInteraction ||
             BarrelInteraction.BlocksOtherInteraction ||

@@ -15,12 +15,12 @@ try {
  if($server.HasExited){throw 'Server exited while idle'}
  foreach($count in @(2,4,2)) {
   $clients=@()
-  for($i=0;$i -lt $count;$i++) { $c=Connect-TestClient; $clients+= $c; Send-Packet $c 'C_HELLO|8|NOATEST2'; $null=Read-Until $c 'LOBBY'; Send-Packet $c "C_ROLE|$i"; Send-Packet $c 'C_READY|1' }
+  for($i=0;$i -lt $count;$i++) { $c=Connect-TestClient; $clients+= $c; Send-Packet $c 'C_HELLO|11|NOATEST2'; $null=Read-Until $c 'LOBBY'; Send-Packet $c "C_ROLE|$i"; Send-Packet $c 'C_READY|1' }
   Start-Sleep -Milliseconds 200
   Send-Packet $clients[0] 'C_START'
   foreach($c in $clients){$null=Read-Until $c "START\|\d+\|$count\|"}
   $extra=Connect-TestClient
-  try { $null=Read-Until $extra 'S_RESUME_REQUIRED'; Send-Packet $extra 'C_RESUME|invalid|8'; $null=Read-Until $extra 'S_RESUME_REJECTED' } finally { $extra.Close() }
+  try { $null=Read-Until $extra 'S_RESUME_REQUIRED'; Send-Packet $extra 'C_RESUME|invalid|11'; $null=Read-Until $extra 'S_RESUME_REJECTED' } finally { $extra.Close() }
   $clients[0].Close()
   $null=Read-Until $clients[1] 'S_CONNECTION\|1\|0'
   foreach($c in $clients){$c.Close()}
