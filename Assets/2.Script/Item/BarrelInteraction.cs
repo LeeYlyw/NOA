@@ -66,7 +66,7 @@ public class BarrelInteraction : MonoBehaviour
         ApplyServerState();
     }
 
-    public void ApplyServerState()
+    public void ApplyServerState(bool showFeedback = true)
     {
         if (inspected) return;
         inspected = true;
@@ -78,7 +78,7 @@ public class BarrelInteraction : MonoBehaviour
             feedback = "아이템 발견";
         }
         else feedback = "비어 있음";
-        feedbackUntil = Time.time + 1.5f;
+        if (showFeedback) feedbackUntil = Time.time + 1.5f;
     }
 
     private void PositionRewardOnTop()

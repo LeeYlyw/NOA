@@ -25,7 +25,7 @@ public class NetworkClient : MonoBehaviour
     public int serverPort = 7777;
     public string joinCode = "";
     // Increment whenever the deterministic map or its networked contents change.
-    public const int ProtocolVersion = 13;
+    public const int ProtocolVersion = 14;
     private static string rememberedJoinCode = "";
     private bool headlessMapProbe;
     // 대기실 간이 로그인에 사용할 닉네임. 접속 후 서버에 C_NAME 으로 전달한다.
@@ -1493,6 +1493,8 @@ public class NetworkClient : MonoBehaviour
     {
         if ((parts.Length != 5 && parts.Length != 6) || !int.TryParse(parts[2], out int id) ||
             !int.TryParse(parts[3], out int active) || !int.TryParse(parts[4], out int revealed)) return;
+        bool localFeedback = !receivingSnapshot && parts.Length == 6 &&
+            int.TryParse(parts[5], out int actorId) && actorId == playerId;
         if (parts[1] == "Chair")
         {
             foreach (ChairInteraction prop in networkChairs)
@@ -1514,7 +1516,7 @@ public class NetworkClient : MonoBehaviour
         else if (parts[1] == "Barrel" && active != 0)
         {
             foreach (BarrelInteraction prop in networkBarrels)
-                if (prop != null && prop.NetworkId == id) { prop.ApplyServerState(); break; }
+                if (prop != null && prop.NetworkId == id) { prop.ApplyServerState(localFeedback); break; }
         }
         else if (parts[1] == "ExitDoor")
         {
@@ -1528,7 +1530,7 @@ public class NetworkClient : MonoBehaviour
         else if (parts[1] == "Cabinet")
         {
             foreach (CabinetInteraction prop in FindObjectsOfType<CabinetInteraction>())
-                if (prop.NetworkId == id) { prop.ApplyServerState(active != 0, receivingSnapshot); break; }
+                if (prop.NetworkId == id) { prop.ApplyServerState(active != 0, receivingSnapshot, localFeedback); break; }
         }
         else if (parts[1] == "EmergencyExit")
         {
@@ -1544,7 +1546,7 @@ public class NetworkClient : MonoBehaviour
         else if (parts[1] == "Bed" && active != 0)
         {
             foreach (BedInteraction prop in networkBeds)
-                if (prop != null && prop.NetworkId == id) { prop.ApplyServerState(); break; }
+                if (prop != null && prop.NetworkId == id) { prop.ApplyServerState(localFeedback); break; }
         }
     }
 

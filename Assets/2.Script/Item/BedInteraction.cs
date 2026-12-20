@@ -75,7 +75,7 @@ public class BedInteraction : MonoBehaviour
         ApplyServerState();
     }
 
-    public void ApplyServerState()
+    public void ApplyServerState(bool showFeedback = true)
     {
         if (inspected) return;
         inspected = true;
@@ -87,7 +87,7 @@ public class BedInteraction : MonoBehaviour
             feedback = "아이템 발견";
         }
         else feedback = "비어 있음";
-        feedbackUntil = Time.time + 1.5f;
+        if (showFeedback) feedbackUntil = Time.time + 1.5f;
     }
 
     private void PositionRewardOnMattress()

@@ -20,7 +20,7 @@ function Wait-Packet($peer, $pattern, $seconds = 8) {
             $end = $peer.Buffer.IndexOf("`n")
             $line = $peer.Buffer.Substring(0, $end).Trim()
             $peer.Buffer = $peer.Buffer.Substring($end + 1)
-            if ($line -eq 'S_HELLO_REQUIRED|13') { Send-Packet $peer 'C_HELLO|13|NOATEST2' }
+            if ($line -eq 'S_HELLO_REQUIRED|14') { Send-Packet $peer 'C_HELLO|14|NOATEST2' }
             if ($line -match $pattern) { return $line }
         }
         $stream = $peer.Client.GetStream()
@@ -43,7 +43,8 @@ try {
     for ($z = 0; $z -lt 5; $z++) { for ($x = 0; $x -lt 5; $x++) {
         $i = $z * 5 + $x
         if ($x -lt 4) { $edges[$i] = $edges[$i] -bor 1; $edges[$i + 1] = $edges[$i + 1] -bor 2 }
-        if ($z -lt 4) { $edges[$i] = $edges[$i] -bor 4; $edges[$i + 5] = $edges[$i + 5] -bor 8 }
+        # Keep this prop-only fixture separate from combat while waiting for cassette playback.
+        if ($z -lt 4 -and $z -ne 2) { $edges[$i] = $edges[$i] -bor 4; $edges[$i + 5] = $edges[$i + 5] -bor 8 }
     } }
     $mask = -join ($edges | ForEach-Object { $_.ToString('X') })
     for ($id = 1; $id -le 2; $id++) {
@@ -65,7 +66,7 @@ try {
     $seed = $start.Split('|')[1]
     for ($id = 1; $id -le 2; $id++) {
         $peer = $peers[$id - 1]
-        Send-Packet $peer "C_NAV_BEGIN|$id|$seed|5|5|0|0|2|4|4|1|0|0|4|4|0|4"
+        Send-Packet $peer "C_NAV_BEGIN|$id|$seed|5|5|0|0|2|4|4|1|0|0|8|4|0|8"
         Send-Packet $peer "C_NAV_PAD|$id|1|1|0|1"
         Send-Packet $peer "C_NAV_PAD|$id|2|3|0|1"
         for ($item = 1; $item -le 3; $item++) { Send-Packet $peer "C_NAV_ITEM|$id|$item|Clue|1|0.85|1" }
@@ -82,7 +83,7 @@ try {
         Send-Packet $peer "C_NAV_END|$id"
     }
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_NAV_READY$' }
-    Send-Packet $peers[0] 'MOVE|1|8|0|8|0|0|0|0|1|0'
+    Send-Packet $peers[0] 'MOVE|1|8|0|0|0|0|0|0|1|0'
     Send-Packet $peers[0] 'C_PROP_USE|1|Chair|1|1'
     $null = Wait-Packet $peers[0] '^S_PROP_DENIED\|RANGE$'
     $null = Wait-Packet $peers[0] '^S_PROP_STATE\|Chair\|1\|0\|0$'
@@ -90,13 +91,13 @@ try {
     Send-Packet $peers[0] 'MOVE|1|1|0|1|0|0|0|0|1|0'
 
     Send-Packet $peers[0] 'C_PROP_USE|1|Cabinet|1'
-    foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Cabinet\|1\|1\|1$' }
+    foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Cabinet\|1\|1\|1\|1$' }
     Send-Packet $peers[0] 'C_PROP_USE|1|Cabinet|1'
-    foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Cabinet\|1\|0\|0$' }
+    foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Cabinet\|1\|0\|0\|1$' }
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|5000|Heal'
     $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP_DENIED\|5000(?:\|.*)?$'
     Send-Packet $peers[0] 'C_PROP_USE|1|Cabinet|1'
-    foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Cabinet\|1\|1\|1$' }
+    foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Cabinet\|1\|1\|1\|1$' }
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|1000|Heal'
     $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP_DENIED\|1000(?:\|.*)?$'
     Send-Packet $peers[0] 'C_PROP_USE|1|Chair|1'
@@ -122,7 +123,7 @@ try {
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|4000|Heal'
     $null = Wait-Packet $peers[0] '^S_ITEM_PICKUP_DENIED\|4000(?:\|.*)?$'
     Send-Packet $peers[0] 'C_PROP_USE|1|Barrel|1'
-    foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Barrel\|1\|1\|1$' }
+    foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Barrel\|1\|1\|1\|1$' }
     Send-Packet $peers[1] 'MOVE|2|1|0|1|0|0|0|0|1|0'
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|3000|Heal'
     Send-Packet $peers[1] 'C_ITEM_PICKUP|2|3000|Heal'
@@ -133,7 +134,7 @@ try {
     $loserIndex = if ($winner -eq 1) { 1 } else { 0 }
     $null = Wait-Packet $peers[$loserIndex] '^S_ITEM_PICKUP_DENIED\|3000(?:\|.*)?$'
     Send-Packet $peers[0] 'C_PROP_USE|1|Bed|1'
-    foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Bed\|1\|1\|1$' }
+    foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_PROP_STATE\|Bed\|1\|1\|1\|1$' }
     Send-Packet $peers[0] 'C_ITEM_PICKUP|1|4000|Heal'
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_ITEM_PICKUP\|4000\|1\|Heal\|' }
     $peers[1].Client.Close()
@@ -141,8 +142,8 @@ try {
     $client = [Net.Sockets.TcpClient]::new()
     $client.Connect('127.0.0.1', $testPort)
     $peers[1] = [pscustomobject]@{ Client = $client; Buffer = '' }
-    $null = Wait-Packet $peers[1] '^S_RESUME_REQUIRED\|13$'
-    Send-Packet $peers[1] "C_RESUME|$($tokens[1])|13"
+    $null = Wait-Packet $peers[1] '^S_RESUME_REQUIRED\|14$'
+    Send-Packet $peers[1] "C_RESUME|$($tokens[1])|14"
     $null = Wait-Packet $peers[1] '^S_RESUME_ACCEPTED$'
     $null = Wait-Packet $peers[1] '^START\|'
     Send-Packet $peers[1] 'C_RESUME_READY'

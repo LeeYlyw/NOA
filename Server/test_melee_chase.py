@@ -173,6 +173,24 @@ def run_extended_detection():
     print("PASS extended frontal and rear detection beyond former ranges", flush=True)
 
 
+def run_joined_pursuits():
+    first, second = start_open_match("5|0|17|12|0|10|5|0|18|19|0|17|24|0|10|19|0|18")
+    first.send("MOVE|1|5|0|10|0|0|0|0|1|0")
+    second.send("MOVE|2|19|0|10|0|0|0|0|1|0")
+    for monster_id in (1, 3, 4, 6):
+        first.wait(f"S_MONSTER_STATE|{monster_id}|Vision|Chase", timeout=1)
+    first.wait("S_MONSTER_STATE|2|Sound|Attack", timeout=1)
+    first.wait("S_MONSTER_STATE|5|Sound|Attack", timeout=1)
+    pump(0.2)
+    second.send("MOVE|2|16|0|10|0|0|0|0|1|0")
+    first.messages.clear()
+    pump(0.35)
+    for monster_id in (1, 3, 4, 6):
+        assert any(m.startswith(f"S_MONSTER_STATE|{monster_id}|Vision|Chase|") for m in first.messages), monster_id
+    # The above four keep their target, while new pursuers are covered by run_crowd_limit.
+    print("PASS existing melee pursuits continue as players move together", flush=True)
+
+
 def check(scenario):
     with tempfile.TemporaryFile() as log:
         server = subprocess.Popen([str(TEST_SERVER)], stdout=log, stderr=log,
@@ -195,3 +213,4 @@ if __name__ == "__main__":
     check(run_locked_route)
     check(run_crowd_limit)
     check(run_extended_detection)
+    check(run_joined_pursuits)
