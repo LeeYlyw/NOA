@@ -14,6 +14,7 @@ public sealed class Room111LeverGate : MonoBehaviour
     public Vector3 EmergencyPosition => transform.TransformPoint(new Vector3(-15.4f, 0f, PassageZ));
 
     private Transform lever;
+    private Transform emergencyLever;
     private Transform wall;
     private Vector3 closedPosition;
     private bool raised;
@@ -40,6 +41,9 @@ public sealed class Room111LeverGate : MonoBehaviour
     private void Awake()
     {
         lever = transform.Find("Lever");
+        emergencyLever = transform.Find("Lever (1)");
+        if (emergencyLever == null)
+            Debug.LogWarning("[Room111LeverGate] Interior emergency lever is missing.", this);
         wall = transform.Find("Lift wall 1");
         entrancePanel = wall.Find("Lift entrance panel");
         entranceClosedPosition = entrancePanel.localPosition;
@@ -127,8 +131,7 @@ public sealed class Room111LeverGate : MonoBehaviour
         PlayerController controller = player != null ? player.GetComponent<PlayerController>() : null;
         bool alive = controller != null && !controller.IsDeadState;
         Vector3 local = player != null ? transform.InverseTransformPoint(player.position) : Vector3.zero;
-        bool insideExit = alive && local.x <= -15.2f &&
-            Vector3.Distance(player.position, EmergencyPosition) <= 2.7f;
+        bool insideExit = alive && IsNearEmergencyLever(player);
         if (insideExit && Cursor.lockState == CursorLockMode.Locked && Input.GetKeyDown(KeyCode.F))
         {
             if (network.offlineMode) { emergencyOpen = true; emergencyUntil = Time.unscaledTime + 10f; }
@@ -190,12 +193,20 @@ public sealed class Room111LeverGate : MonoBehaviour
         }
     }
 
+    private bool IsNearEmergencyLever(Transform player)
+    {
+        if (player == null || emergencyLever == null ||
+            transform.InverseTransformPoint(player.position).x > -15.2f) return false;
+        Vector3 target = emergencyLever.position;
+        return Vector2.Distance(new Vector2(player.position.x, player.position.z),
+            new Vector2(target.x, target.z)) <= 2.7f;
+    }
+
     private void OnGUI()
     {
         NetworkClient network = NetworkClient.Instance;
         Transform player = network != null ? network.localPlayerTransform : null;
-        if (player != null && transform.InverseTransformPoint(player.position).x <= -15.2f &&
-            Vector3.Distance(player.position, EmergencyPosition) <= 2.7f)
+        if (IsNearEmergencyLever(player))
             InteractionPrompt.Draw(emergencyOpen ? "" : "F",
                 emergencyOpen ? "비상 통로 열림" : "비상 통로 열기 (10초)");
         if (player == null || Vector3.Distance(player.position, LeverPosition) > 2.8f) return;

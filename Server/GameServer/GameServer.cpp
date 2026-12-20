@@ -2110,9 +2110,13 @@ void ProcessClientPacket(
         const PlayerState& player = players[playerId];
         int requested = -1;
         if (parts.size() >= 5 && (!TryParseInt(parts[4], requested) || requested < 0 || requested > 1)) return;
+        // EmergencyExit keeps the door as its network anchor for occupancy checks.
+        // Its interior lever is farther inside the room, so allow that reach here.
+        const float interactionRange = found->second.kind == "Chair" ? 4.8f :
+            found->second.kind == "EmergencyExit" ? 6.5f : 3.5f;
         if (!player.hasState || player.isDead || restoring[playerId] ||
             Distance2D(player.position, found->second.position) >
-                (found->second.kind == "Chair" ? 4.8f : 3.5f) ||
+                interactionRange ||
             std::fabs(player.position.y - found->second.position.y) > 3.5f)
         {
             SendPacket(matchSockets[playerId], "S_PROP_DENIED|RANGE");
