@@ -29,6 +29,7 @@ public sealed class Room111LeverGate : MonoBehaviour
     private Transform wall;
     private Vector3 closedPosition;
     private bool raised;
+    private bool outerPressed;
     private bool wasHolding;
     private float nextHeartbeat;
     private Transform emergencyDoor;
@@ -188,7 +189,7 @@ public sealed class Room111LeverGate : MonoBehaviour
             bool insideX = local.x < 5f || (local.x < 5.55f && Mathf.Abs(local.z - PassageZ) < 2.4f);
             bool occupied = controller != null && !controller.IsFullyDeadState &&
                 local.x > -15.9f && insideX && Mathf.Abs(local.z) < 5.05f && Mathf.Abs(local.y) < 3f;
-            ApplyServerState(holding || (raised && occupied));
+            ApplyServerState(holding || (raised && occupied), holding);
         }
         else if (holding && (Time.unscaledTime >= nextHeartbeat || !wasHolding))
         {
@@ -196,11 +197,14 @@ public sealed class Room111LeverGate : MonoBehaviour
             nextHeartbeat = Time.unscaledTime + 0.15f;
         }
         else if (!holding && wasHolding)
+        {
             network.SendPropUse("Lever", NetworkId, false);
+            outerPressed = false;
+        }
         wasHolding = holding;
         if (outerHandle != null)
             outerHandle.localRotation = Quaternion.RotateTowards(outerHandle.localRotation,
-                holding || (raised && !inRange) ? outerHandleDownRotation : outerHandleRestRotation,
+                holding || outerPressed ? outerHandleDownRotation : outerHandleRestRotation,
                 Time.deltaTime * 240f);
 
         float lift = raised ? 5f : 0f;
@@ -208,8 +212,9 @@ public sealed class Room111LeverGate : MonoBehaviour
             closedPosition + Vector3.up * lift, Time.deltaTime * 7f);
     }
 
-    public void ApplyServerState(bool active, bool restoring = false)
+    public void ApplyServerState(bool active, bool pressed, bool restoring = false)
     {
+        outerPressed = pressed;
         if (raised == active) return;
         raised = active;
         AudioClip clip = active ? raiseClip : lowerClip;

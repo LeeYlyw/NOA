@@ -2143,15 +2143,17 @@ void ProcessClientPacket(
                 if (state.active && state.holder != 0 && state.holder != playerId) return;
                 state.startedAt = GetTimeSeconds();
                 state.holder = playerId;
-                if (state.active) return;
+                if (state.active && state.revealed) return;
                 state.active = true;
+                // For Lever only, the detail bit carries whether F is held.
+                state.revealed = true;
             }
             else
             {
                 if (!state.active || state.holder != playerId) return;
                 state.holder = 0;
-                if (LiftOccupied(players)) return;
-                state.active = false;
+                state.revealed = false;
+                if (!LiftOccupied(players)) state.active = false;
             }
         }
         else if (found->second.kind == "Barrel" || found->second.kind == "Bed")
@@ -3558,12 +3560,15 @@ int main()
                      !players[state.holder].hasState || players[state.holder].isDead ||
                      matchSockets[state.holder] == INVALID_SOCKET))
                 {
+                    const bool wasPressed = state.revealed;
                     state.holder = 0;
-                    if (!LiftOccupied(players)) {
-                        state.active = false;
+                    state.revealed = false;
+                    const bool stillOccupied = LiftOccupied(players);
+                    if (!stillOccupied) state.active = false;
+                    if (wasPressed || !stillOccupied)
                         BroadcastPacket(clientSocket1, clientSocket2,
-                            "S_PROP_STATE|Lever|" + std::to_string(entry.second.id) + "|0|0");
-                    }
+                            "S_PROP_STATE|Lever|" + std::to_string(entry.second.id) + "|" +
+                            std::to_string(state.active) + "|0");
                 }
                 if (entry.second.kind == "ExitDoor" && state.unlocked && state.active &&
                     state.startedAt > 0.0 && GetTimeSeconds() - state.startedAt >= 0.65)
