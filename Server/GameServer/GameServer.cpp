@@ -357,9 +357,14 @@ struct MonsterState
     float closeAwarenessRange = 0.0f;
     float hearingRange = 8.0f;
     float attackRange = 2.0f;
+    float attackStartRange = 2.0f;
+    float attackMoveSpeed = 2.8f;
+    bool lunges = false;
 
     int damage = 10;
     double attackCooldown = 1.5;
+    double attackWindup = 0.35;
+    double attackRecovery = 0.35;
     double lastAttackTime = -100.0;
 
     bool isWalk = false;
@@ -783,11 +788,15 @@ PlayerState* FindVisiblePlayer(MonsterState& monster, PlayerState players[])
     PlayerState* bestPlayer = nullptr;
     float bestDistance = 999999.0f;
     bool bestTaunting = false;
+    PlayerState* currentPlayer = nullptr;
+    float currentDistance = 0.0f;
+    bool currentTaunting = false;
     const double now = GetTimeSeconds();
 
     for (int i = 1; i <= matchPlayerCount; ++i)
     {
         if (!players[i].hasState || players[i].isDead || players[i].isStealth) continue;
+        if (monster.type == MonsterType::Vision && (matchSockets[i] == INVALID_SOCKET || restoring[i])) continue;
         if (i == monster.blockedPlayerId && now < monster.retryBlockedPlayerAt) continue;
         float distance = Distance2D(monster.position, players[i].position);
         // Taunt has its own 12 m reach. The sound monster's normal 8 m / 90 degree
@@ -795,6 +804,13 @@ PlayerState* FindVisiblePlayer(MonsterState& monster, PlayerState players[])
         bool taunting = matchRoles[i] == 3 && now < tauntUntil[i] && distance <= 12.0f &&
             navigation.HasLineOfSight(monster.position, players[i].position);
         if (!taunting && !IsPlayerVisible(monster, players[i])) continue;
+        if (monster.type == MonsterType::Vision && i == monster.targetPlayerId &&
+            (monster.state == MonsterAIState::Chase || monster.state == MonsterAIState::Attack))
+        {
+            currentPlayer = &players[i];
+            currentDistance = distance;
+            currentTaunting = taunting;
+        }
         if ((taunting && !bestTaunting) || (taunting == bestTaunting && distance < bestDistance))
         {
             bestDistance = distance;
@@ -803,6 +819,10 @@ PlayerState* FindVisiblePlayer(MonsterState& monster, PlayerState players[])
         }
     }
 
+    // Keep an existing visible target unless a higher-priority taunt or a
+    // substantially closer player warrants a switch.
+    if (currentPlayer && currentTaunting == bestTaunting && currentDistance <= bestDistance + 3.0f)
+        return currentPlayer;
     return bestPlayer;
 }
 
@@ -838,7 +858,7 @@ void SendPlayerDamageIfPossible(
         return;
 
     float distance = Distance2D(monster.position, target.position);
-    if (distance > monster.attackRange)
+    if (distance > monster.attackStartRange)
         return;
     if (!navigation.HasLineOfSight(monster.position, target.position))
         return;
@@ -855,11 +875,37 @@ void SendPlayerDamageIfPossible(
     monster.attackPending = true;
     monster.pendingAttackTargetId = target.playerId;
     monster.pendingAttackTargetPosition = target.position;
-    // Melee strikes have a shorter windup and recovery; the ranged spell keeps its timing.
-    monster.attackImpactTime = now + (monster.type == MonsterType::Vision ? 0.35 : 0.55);
-    monster.attackRecoveryTime = monster.attackImpactTime +
-        (monster.type == MonsterType::Vision ? 0.35 : 0.80);
+    monster.attackImpactTime = now + monster.attackWindup;
+    monster.attackRecoveryTime = monster.attackImpactTime + monster.attackRecovery;
     monster.attackImpactApplied = false;
+}
+
+void MoveMonsterLunge(MonsterState& monster, float deltaTime)
+{
+    // Commit to the position telegraphed when the attack started, so a player
+    // can evade sideways. Each movement segment must remain unobstructed.
+    const Vec3& aim = monster.pendingAttackTargetPosition;
+    float distance = Distance2D(monster.position, aim);
+    if (distance <= 0.9f || deltaTime <= 0.0f) return;
+    float amount = std::min(distance - 0.9f, monster.attackMoveSpeed * deltaTime);
+    Vec3 next = monster.position;
+    next.x += (aim.x - monster.position.x) / distance * amount;
+    next.z += (aim.z - monster.position.z) / distance * amount;
+    if (!navigation.HasLineOfSight(monster.position, next) ||
+        navigation.BlockingDoorOnMove(monster.position, next) != 0) return;
+    monster.position = next;
+    monster.isWalk = true;
+    monster.currentSpeed = amount / deltaTime;
+}
+
+bool IsInsideLungeArc(const MonsterState& monster, const Vec3& position)
+{
+    float distance = Distance2D(monster.position, position);
+    if (distance < 0.1f) return true;
+    float yaw = DegToRad(monster.rotY);
+    float forward = std::sin(yaw) * (position.x - monster.position.x) +
+                    std::cos(yaw) * (position.z - monster.position.z);
+    return forward >= distance * 0.5f; // 120-degree forward strike.
 }
 
 bool ResolvePendingMonsterAttack(MonsterState& monster, PlayerState players[],
@@ -875,14 +921,22 @@ bool ResolvePendingMonsterAttack(MonsterState& monster, PlayerState players[],
     {
         const PlayerState& target = players[monster.pendingAttackTargetId];
         if (target.hasState && !target.isDead && !target.isStealth &&
-            navigation.HasLineOfSight(monster.position, target.position))
+            matchSockets[target.playerId] != INVALID_SOCKET && !restoring[target.playerId])
         {
-            if (Distance2D(monster.position, target.position) > 0.9f && now < monster.attackImpactTime)
+            if (monster.lunges)
             {
-                monster.moveSpeed = 2.8f;
-                MoveToward(monster, target.position, deltaTime, IsLockedMissionDoor);
+                float remaining = static_cast<float>(monster.attackImpactTime - (now - deltaTime));
+                MoveMonsterLunge(monster, Clamp(remaining, 0.0f, deltaTime));
             }
-            FaceTarget(monster, target.position);
+            else if (navigation.HasLineOfSight(monster.position, target.position))
+            {
+                if (Distance2D(monster.position, target.position) > 0.9f && now < monster.attackImpactTime)
+                {
+                    monster.moveSpeed = monster.attackMoveSpeed;
+                    MoveToward(monster, target.position, deltaTime, IsLockedMissionDoor);
+                }
+                FaceTarget(monster, target.position);
+            }
         }
     }
     if (now < monster.attackImpactTime) return true;
@@ -898,7 +952,9 @@ bool ResolvePendingMonsterAttack(MonsterState& monster, PlayerState players[],
     if (monster.pendingAttackTargetId < 1 || monster.pendingAttackTargetId > matchPlayerCount) return true;
     PlayerState& target = players[monster.pendingAttackTargetId];
     if (!target.hasState || target.isDead || (monster.type == MonsterType::Vision &&
-        (target.isStealth || navigation.BlockingDoorOnMove(monster.position, target.position) != 0)) ||
+        (target.isStealth || matchSockets[target.playerId] == INVALID_SOCKET || restoring[target.playerId] ||
+         navigation.BlockingDoorOnMove(monster.position, target.position) != 0)) ||
+        (monster.lunges && !IsInsideLungeArc(monster, target.position)) ||
         Distance2D(monster.position, target.position) > monster.attackRange ||
         !navigation.HasLineOfSight(monster.position, target.position))
         return true;
@@ -1139,10 +1195,11 @@ void UpdateVisionMonster(
     if (visiblePlayer != nullptr)
     {
         monster.lostSightAt = 0.0;
+        if (monster.targetPlayerId != visiblePlayer->playerId) monster.chaseStalledAt = 0.0;
         monster.targetPlayerId = visiblePlayer->playerId;
         monster.lastKnownPosition = visiblePlayer->position;
         float distance = Distance2D(monster.position, visiblePlayer->position);
-        if (distance <= monster.attackRange && now - monster.lastAttackTime >= monster.attackCooldown &&
+        if (distance <= monster.attackStartRange && now - monster.lastAttackTime >= monster.attackCooldown &&
             navigation.BlockingDoorOnMove(monster.position, visiblePlayer->position) == 0)
         {
             monster.state = MonsterAIState::Attack;
@@ -2756,7 +2813,7 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[0].rotY = 180.0f;
     monsters[0].moveSpeed = 1.5f;
     monsters[0].patrolSpeed = 1.5f;
-    monsters[0].chaseSpeed = 3.8f;
+    monsters[0].chaseSpeed = 4.2f;
     monsters[0].searchSpeed = 2.3f;
     monsters[0].patrolRadius = 14.0f;
     monsters[0].searchDuration = 12.0;
@@ -2788,11 +2845,21 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[1].hearingRange = 0.0f;
     // Monster 2/5/8/11 cast only at visible players within this range.
     monsters[1].attackRange = 7.0f;
+    monsters[1].attackStartRange = 7.0f;
+    monsters[1].attackWindup = 0.55;
+    monsters[1].attackRecovery = 0.80;
     monsters[1].closeAwarenessRange = 2.7f;
     monsters[1].attackCooldown = 1.5;
     monsters[1].damage = 10;
     monsters[2] = monsters[0];
     monsters[2].monsterId = 3;
+    monsters[2].chaseSpeed = 4.5f;
+    monsters[2].lunges = true;
+    monsters[2].attackStartRange = 3.2f;
+    monsters[2].attackMoveSpeed = 7.5f;
+    monsters[2].attackWindup = 0.30;
+    monsters[2].attackRecovery = 0.55;
+    monsters[2].attackCooldown = 2.1;
     monsters[3] = monsters[0];
     monsters[3].monsterId = 4;
     monsters[4] = monsters[1];

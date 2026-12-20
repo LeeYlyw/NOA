@@ -8,9 +8,9 @@ from test_reconnect import Peer, peers, pump
 from test_runner_taunt import open_grid_mask
 
 
-def run():
+def start_open_match(spawns, roles=(0, 1)):
     first, second = Peer(), Peer()
-    for role, peer in enumerate((first, second)):
+    for role, peer in zip(roles, (first, second)):
         peer.wait("LOBBY")
         peer.send(f"C_ROLE|{role}")
         peer.send("C_READY|1")
@@ -21,46 +21,88 @@ def run():
         peer.wait("S_SESSION")
         seed = peer.wait("START").split("|")[1]
 
-    # Open, 25 m square: monster 3 is isolated from the two other spawns.
     size = 25
-    mask = "".join(format((1 if x < size - 1 else 0) | (2 if x else 0) |
-                          (4 if z < size - 1 else 0) | (8 if z else 0), "X")
-                   for z in range(size) for x in range(size))
+    mask = open_grid_mask(size)
     for player_id, peer in enumerate((first, second), 1):
-        peer.send(f"C_NAV_BEGIN|{player_id}|{seed}|{size}|{size}|0|0|1|0|0|0|2|0|2|2|0|22|15|0|12")
+        peer.send(f"C_NAV_BEGIN|{player_id}|{seed}|{size}|{size}|0|0|1|0|0|0|{spawns}")
         for item_id in range(1, 4):
             peer.send(f"C_NAV_ITEM|{player_id}|{item_id}|Clue|1|0.85|1")
         peer.send(f"C_NAV_CHUNK|{player_id}|0|{mask}")
         peer.send(f"C_NAV_END|{player_id}")
     for peer in (first, second):
         peer.wait("S_NAV_READY")
+    return first, second
 
-    # Monster 3 starts facing south. Approach from behind at 3.5 m,
+
+def run():
+    first, second = start_open_match("2|0|2|2|0|22|15|0|12")
+    # Monster 3 starts facing south. Approach from behind at 3.9 m,
     # outside the previous 2.5 m omnidirectional awareness range.
-    first.send("MOVE|1|15|0|15.5|0|0|0|0|1|0")
+    first.send("MOVE|1|15|0|15.9|0|0|0|0|1|0")
     second.send("MOVE|2|24|0|24|0|0|0|0|1|0")
-    first.wait("S_MONSTER_STATE|3|Vision|Chase", timeout=1)
+    chase = first.wait("S_MONSTER_STATE|3|Vision|Chase", timeout=1).split("|")
+    assert float(chase[8]) == 4.5, chase
     attack = first.wait("S_MONSTER_STATE|3|Vision|Attack", timeout=2).split("|")
     other = second.wait("S_MONSTER_STATE|3|Vision|Attack", timeout=2).split("|")
     assert attack == other, (attack, other)
-    assert 0 < float(attack[15]) <= 0.35, attack
+    assert 0 < float(attack[15]) <= 0.30, attack
+    assert math.dist((float(attack[4]), float(attack[6])), (15, 15.9)) > 2.0, attack
 
     # Walk away during the windup. A moving attack can still reach the player.
-    first.send("MOVE|1|15|0|16.15|0|3|0|0|1|0")
+    first.send("MOVE|1|15|0|16.55|0|3|0|0|1|0")
     first.wait("S_PLAYER_DAMAGE|1|10|3", timeout=1)
     second.wait("S_PLAYER_DAMAGE|1|10|3", timeout=1)
     states = [packet.split("|") for packet in first.messages
               if packet.startswith("S_MONSTER_STATE|3|Vision|Attack|")]
-    assert any(s[9] == "1" and math.dist((float(s[4]), float(s[6])),
+    assert any(s[9] == "1" and float(s[8]) > 4.5 and math.dist((float(s[4]), float(s[6])),
                                          (float(attack[4]), float(attack[6]))) > 0.05
                for s in states), (attack, states)
 
-    # Leave melee range after impact. Recovery is 0.35 s, and the monster
+    # Leave melee range after impact. Recovery is 0.55 s, and the monster
     # must resume chasing before the old 1.35 s attack lock would expire.
-    first.send("MOVE|1|15|0|17.5|0|3|0|0|1|0")
+    first.send("MOVE|1|15|0|17.9|0|3|0|0|1|0")
     first.messages = [m for m in first.messages if not m.startswith("S_MONSTER_STATE|3|")]
     first.wait("S_MONSTER_STATE|3|Vision|Chase", timeout=0.8)
-    print("PASS rear proximity detection, moving melee strike, shared damage, short recovery", flush=True)
+    print("PASS rear proximity detection, 4.5 m/s chase, lunge from beyond melee range, shared damage, recovery", flush=True)
+
+
+def run_target_priority():
+    first, runner = start_open_match("15|0|12|2|0|22|2|0|2", roles=(0, 3))
+    first.send("MOVE|1|15|0|7.5|0|0|0|0|1|0")
+    chase = first.wait("S_MONSTER_STATE|1|Vision|Chase", timeout=1).split("|")
+    assert float(chase[8]) == 4.2, chase
+    # A slightly closer runner must not steal the current target by proximity alone.
+    runner.send("MOVE|2|16|0|9|0|0|0|0|1|0")
+    attack = first.wait("S_MONSTER_STATE|1|Vision|Attack", timeout=2).split("|")
+    assert math.dist((float(attack[4]), float(attack[6])), (15, 7.5)) <= 2.05, attack
+    assert (float(attack[12]), float(attack[14])) == (15, 7.5), attack
+    first.wait("S_PLAYER_DAMAGE|1|10|1", timeout=2)
+    assert any(m.startswith("S_MONSTER_STATE|1|Vision|Attack|") and float(m.split("|")[8]) == 2.8
+               for m in first.messages)
+    assert not any(m.startswith("S_PLAYER_DAMAGE|2|10|1") for m in first.messages)
+    runner.send("C_RUNNER_TAUNT|2")
+    runner.wait("S_RUNNER_TAUNT|1")
+    first.wait("S_PLAYER_DAMAGE|2|10|1", timeout=3)
+    runner.close()
+    first.wait("S_CONNECTION|2|0")
+    first.wait("S_PLAYER_DAMAGE|1|10|1", timeout=3)
+    print("PASS 4.2 m/s persistent chase, closer player does not steal target, taunt overrides, disconnect releases", flush=True)
+
+
+def run_lunge_dodge():
+    first, second = start_open_match("2|0|2|2|0|22|15|0|12")
+    first.send("MOVE|1|15|0|15|0|0|0|0|1|0")
+    second.send("MOVE|2|24|0|24|0|0|0|0|1|0")
+    attack = first.wait("S_MONSTER_STATE|3|Vision|Attack", timeout=1).split("|")
+    first.send("MOVE|1|15.9|0|15|0|6|1|0|1|0")
+    pump(0.12)
+    first.send("MOVE|1|16.8|0|15|0|6|1|0|1|0")
+    pump(0.5)
+    assert not any(m.startswith("S_PLAYER_DAMAGE|1|10|3") for m in first.messages)
+    states = [m.split("|") for m in first.messages if m.startswith("S_MONSTER_STATE|3|Vision|Attack|")]
+    assert any(s[9] == "1" and float(s[6]) > float(attack[6]) + 0.2 for s in states), states
+    assert all(abs(float(s[4]) - float(attack[4])) < 0.05 for s in states), states
+    print("PASS sideways dodge evades fixed-direction lunge", flush=True)
 
 
 def run_locked_route():
@@ -122,4 +164,6 @@ def check(scenario):
 
 if __name__ == "__main__":
     check(run)
+    check(run_target_priority)
+    check(run_lunge_dodge)
     check(run_locked_route)
