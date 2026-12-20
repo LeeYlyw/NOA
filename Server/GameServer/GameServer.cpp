@@ -795,7 +795,7 @@ bool PursuitCrowded(const MonsterState& monster, const MonsterState monsters[],
         if (other.monsterId == monster.monsterId || other.targetPlayerId < 1 ||
             other.targetPlayerId > matchPlayerCount ||
             (other.state != MonsterAIState::Chase && other.state != MonsterAIState::Attack)) continue;
-        if (Distance2D(players[other.targetPlayerId].position, players[playerId].position) <= 12.0f && ++pursuing >= 3)
+        if (Distance2D(players[other.targetPlayerId].position, players[playerId].position) <= 12.0f && ++pursuing >= 4)
             return true;
     }
     return false;
@@ -817,7 +817,7 @@ PlayerState* FindVisiblePlayer(MonsterState& monster, PlayerState players[], con
         if (monster.type == MonsterType::Vision && (matchSockets[i] == INVALID_SOCKET || restoring[i])) continue;
         if (i == monster.blockedPlayerId && now < monster.retryBlockedPlayerAt) continue;
         float distance = Distance2D(monster.position, players[i].position);
-        // Taunt has its own 12 m reach. The sound monster's normal 8 m / 90 degree
+        // Taunt has its own 12 m reach. The sound monster's normal 16 m / 90 degree
         // sight check must not discard a valid taunting runner before priority is applied.
         bool taunting = matchRoles[i] == 3 && now < tauntUntil[i] && distance <= 12.0f &&
             navigation.HasLineOfSight(monster.position, players[i].position);
@@ -2950,9 +2950,9 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[0].patrolRadius = 14.0f;
     monsters[0].searchDuration = 12.0;
     monsters[0].loseSightDelay = 5.0;
-    monsters[0].sightRange = 10.0f;
+    monsters[0].sightRange = 20.0f;
     monsters[0].sightAngle = 220.0f;
-    monsters[0].closeAwarenessRange = 4.0f;
+    monsters[0].closeAwarenessRange = 8.0f;
     monsters[0].attackRange = 2.0f;
     monsters[0].attackCooldown = 1.5;
     monsters[0].damage = 10;
@@ -2972,7 +2972,7 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[1].patrolRadius = 12.0f;
     monsters[1].searchDuration = 10.0;
     monsters[1].loseSightDelay = 3.0;
-    monsters[1].sightRange = 8.0f;
+    monsters[1].sightRange = 16.0f;
     monsters[1].sightAngle = 90.0f;
     monsters[1].hearingRange = 0.0f;
     // Monster 2/5/8/11 cast only at visible players within this range.
@@ -2980,7 +2980,7 @@ void InitializeMonsters(MonsterState monsters[])
     monsters[1].attackStartRange = 7.0f;
     monsters[1].attackWindup = 0.55;
     monsters[1].attackRecovery = 0.80;
-    monsters[1].closeAwarenessRange = 2.7f;
+    monsters[1].closeAwarenessRange = 5.4f;
     monsters[1].attackCooldown = 1.5;
     monsters[1].damage = 10;
     monsters[2] = monsters[0];

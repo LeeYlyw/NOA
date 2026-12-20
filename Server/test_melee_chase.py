@@ -160,8 +160,18 @@ def run_crowd_limit():
             parts = message.split("|")
             latest[parts[1]] = parts[3]
     chasing = [mid for mid, state in latest.items() if state in ("Chase", "Attack")]
-    assert len(latest) == 6 and 1 <= len(chasing) <= 3, (latest, chasing)
-    print("PASS six monsters near two adjacent players limited to three simultaneous pursuers", flush=True)
+    assert len(latest) == 6 and len(chasing) == 4, (latest, chasing)
+    print("PASS six monsters near two adjacent players limited to four simultaneous pursuers", flush=True)
+
+
+def run_extended_detection():
+    first, second = start_open_match("15|0|24|24|0|12|15|0|5")
+    first.send("MOVE|1|15|0|12|0|0|0|0|1|0")
+    second.send("MOVE|2|15|0|11|0|0|0|0|1|0")
+    first.wait("S_MONSTER_STATE|1|Vision|Chase", timeout=1)
+    first.wait("S_MONSTER_STATE|2|Sound|Chase", timeout=1)
+    first.wait("S_MONSTER_STATE|3|Vision|Chase", timeout=1)
+    print("PASS extended frontal and rear detection beyond former ranges", flush=True)
 
 
 def check(scenario):
@@ -185,3 +195,4 @@ if __name__ == "__main__":
     check(run_lunge_dodge)
     check(run_locked_route)
     check(run_crowd_limit)
+    check(run_extended_detection)
