@@ -18,6 +18,8 @@ public class SlidingDoorInteraction : MonoBehaviour
     private Vector3 rightClosed;
     private Vector3 slideAxis;
     private Vector3 interactionPoint;
+    private readonly Transform[] keypads = new Transform[2];
+    private const float NetworkUseRange = 6.5f;
     private Coroutine motion;
     private AudioSource openingAudio;
     private AudioClip openingClip;
@@ -84,6 +86,8 @@ public class SlidingDoorInteraction : MonoBehaviour
         EnsureSolidCollider(leftLeaf, leftBounds);
         EnsureSolidCollider(rightLeaf, rightBounds);
         CreateKeypad(leftBounds, rightBounds);
+        Debug.Log($"[SlidingDoor] Exit ready: anchor={interactionPoint}, " +
+            $"keypad={keypads[1].position}, leafSize={leftBounds.size}");
     }
 
     private void CreateKeypad(Bounds leftBounds, Bounds rightBounds)
@@ -92,15 +96,20 @@ public class SlidingDoorInteraction : MonoBehaviour
         // These are visual only; F opens input.
         Vector3 side = slideAxis;
         Vector3 normal = Vector3.Cross(Vector3.up, side).normalized;
-        Vector3 basePoint = interactionPoint - side *
-            (Vector3.Distance(leftBounds.center, rightBounds.center) * 0.5f + 0.65f);
-        basePoint.y = Mathf.Min(leftBounds.min.y, rightBounds.min.y) + 1.45f;
+        Vector3 basePoint = leftBounds.center - side * 0.65f;
+        basePoint.y = leftBounds.min.y + 1.45f;
+        // The door mesh is thicker than a fixed 18 cm offset in some builds.
+        // Place the keypad outside the rendered face, including its body depth.
+        float halfDepth = Mathf.Abs(normal.x) * leftBounds.extents.x +
+            Mathf.Abs(normal.y) * leftBounds.extents.y +
+            Mathf.Abs(normal.z) * leftBounds.extents.z;
         for (int face = -1; face <= 1; face += 2)
         {
             GameObject root = new GameObject(face < 0 ? "Exit keypad back" : "Exit keypad front");
             root.transform.SetParent(leftLeaf, true);
-            root.transform.position = basePoint + normal * (0.18f * face);
+            root.transform.position = basePoint + normal * ((halfDepth + 0.08f) * face);
             root.transform.rotation = Quaternion.LookRotation(normal * face, Vector3.up);
+            keypads[face < 0 ? 0 : 1] = root.transform;
             KeypadPart(root.transform, "Keypad body", new Vector3(0f, 0f, 0f),
                 new Vector3(0.42f, 0.68f, 0.1f), new Color(0.07f, 0.12f, 0.14f));
             KeypadPart(root.transform, "Display", new Vector3(0f, 0.21f, 0.06f),
@@ -171,9 +180,21 @@ public class SlidingDoorInteraction : MonoBehaviour
             (ClueManager.instance != null && ClueManager.instance.IsEnding)) return false;
         PlayerController player = network.localPlayerTransform.GetComponent<PlayerController>();
         if (player == null || player.IsDeadState) return false;
-        Vector3 offset = network.localPlayerTransform.position - interactionPoint;
-        offset.y = 0f;
-        return offset.sqrMagnitude <= interactionRange * interactionRange;
+        Vector3 position = network.localPlayerTransform.position;
+        if (PlanarDistanceSquared(position, interactionPoint) > NetworkUseRange * NetworkUseRange)
+            return false;
+        if (PlanarDistanceSquared(position, interactionPoint) <= interactionRange * interactionRange)
+            return true;
+        foreach (Transform keypad in keypads)
+            if (keypad != null && PlanarDistanceSquared(position, keypad.position) <=
+                interactionRange * interactionRange) return true;
+        return false;
+    }
+
+    private static float PlanarDistanceSquared(Vector3 a, Vector3 b)
+    {
+        float x = a.x - b.x, z = a.z - b.z;
+        return x * x + z * z;
     }
 
     private bool IsLocalPlayerInside()

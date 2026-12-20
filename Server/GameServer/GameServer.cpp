@@ -1812,6 +1812,75 @@ void ProcessNavigationPacket(const std::vector<std::string>& parts, int senderPl
             layoutsMatch = false;
     if (!layoutsMatch)
     {
+        for (int id = 2; id <= matchPlayerCount; ++id)
+        {
+            const NavigationUpload& other = navigationUploads[id];
+            std::cout << "[NAV DIFF] player=" << id
+                      << " header=" << (source.header == other.header)
+                      << " mask=" << (source.mask == other.mask)
+                      << " puzzleDoor=" << source.puzzleRoomDoorId << "/" << other.puzzleRoomDoorId
+                      << " doors=" << source.doors.size() << "/" << other.doors.size()
+                      << " items=" << source.items.size() << "/" << other.items.size()
+                      << " props=" << source.props.size() << "/" << other.props.size() << std::endl;
+            if (source.header != other.header)
+                std::cout << "[NAV DIFF] header 1=" << source.header
+                          << " " << id << "=" << other.header << std::endl;
+            if (source.mask != other.mask)
+            {
+                size_t differences = 0;
+                const size_t sharedLength = std::min(source.mask.size(), other.mask.size());
+                for (size_t index = 0; index < sharedLength; ++index)
+                    if (source.mask[index] != other.mask[index])
+                    {
+                        if (differences < 12)
+                            std::cout << "[NAV DIFF] edge (" << index % source.width << ","
+                                      << index / source.width << ")=" << source.mask[index]
+                                      << "/" << other.mask[index] << std::endl;
+                        ++differences;
+                    }
+                std::cout << "[NAV DIFF] edge differences=" << differences
+                          << " lengths=" << source.mask.size() << "/" << other.mask.size()
+                          << std::endl;
+            }
+            for (const auto& entry : source.items)
+            {
+                auto found = other.items.find(entry.first);
+                if (found == other.items.end() || entry.second.type != found->second.type ||
+                    std::fabs(entry.second.position.x - found->second.position.x) > 0.05f ||
+                    std::fabs(entry.second.position.y - found->second.position.y) > 0.05f ||
+                    std::fabs(entry.second.position.z - found->second.position.z) > 0.05f)
+                {
+                    std::cout << "[NAV DIFF] first item id=" << entry.first
+                              << " p1=" << entry.second.type << "@"
+                              << entry.second.position.x << "," << entry.second.position.y << "," << entry.second.position.z;
+                    if (found != other.items.end())
+                        std::cout << " p" << id << "=" << found->second.type << "@"
+                                  << found->second.position.x << "," << found->second.position.y << "," << found->second.position.z;
+                    else std::cout << " p" << id << "=missing";
+                    std::cout << std::endl;
+                    break;
+                }
+            }
+            for (const auto& entry : source.props)
+            {
+                auto found = other.props.find(entry.first);
+                if (found == other.props.end() || entry.second.rewardId != found->second.rewardId ||
+                    std::fabs(entry.second.position.x - found->second.position.x) > 0.05f ||
+                    std::fabs(entry.second.position.y - found->second.position.y) > 0.05f ||
+                    std::fabs(entry.second.position.z - found->second.position.z) > 0.05f)
+                {
+                    std::cout << "[NAV DIFF] first prop key=" << entry.first
+                              << " p1=" << entry.second.rewardId << "@"
+                              << entry.second.position.x << "," << entry.second.position.y << "," << entry.second.position.z;
+                    if (found != other.props.end())
+                        std::cout << " p" << id << "=" << found->second.rewardId << "@"
+                                  << found->second.position.x << "," << found->second.position.y << "," << found->second.position.z;
+                    else std::cout << " p" << id << "=missing";
+                    std::cout << std::endl;
+                    break;
+                }
+            }
+        }
         navigationFailed = true;
         BroadcastPacket(clientSocket1, clientSocket2, "S_NAV_ERROR|Map or item layout differs between clients");
         std::cout << "[NAV ERROR] Client maps or items differ" << std::endl;
@@ -2113,7 +2182,8 @@ void ProcessClientPacket(
         // EmergencyExit keeps the door as its network anchor for occupancy checks.
         // Its interior lever is farther inside the room, so allow that reach here.
         const float interactionRange = found->second.kind == "Chair" ? 4.8f :
-            found->second.kind == "EmergencyExit" ? 6.5f : 3.5f;
+            found->second.kind == "EmergencyExit" ? 6.5f :
+            found->second.kind == "ExitDoor" ? 6.5f : 3.5f;
         if (!player.hasState || player.isDead || restoring[playerId] ||
             Distance2D(player.position, found->second.position) >
                 interactionRange ||
