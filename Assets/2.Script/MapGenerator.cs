@@ -129,6 +129,11 @@ public class MapGenerator : MonoBehaviour
     [ContextMenu("Generate Map")]
     public void GenerateMap(int seed)
     {
+        if (!SlidingDoorInteraction.EnsureForScene(gameObject.scene))
+        {
+            ReportGenerationFailure("Exit door missing");
+            return;
+        }
         if (ClueManager.instance != null) ClueManager.instance.SetCodeSeed(seed);
         if (mapAmbience != null) mapAmbience.Stop();
         if (mapSize < 5 || tileSize <= 0f || roomsToSpawn == null || roomsToSpawn.Count == 0)

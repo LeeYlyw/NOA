@@ -18,7 +18,7 @@ function Wait-Packet($peer, $pattern) {
             $end = $peer.Buffer.IndexOf("`n")
             $line = $peer.Buffer.Substring(0, $end).Trim()
             $peer.Buffer = $peer.Buffer.Substring($end + 1)
-            if ($line -eq 'S_HELLO_REQUIRED|10') { Send-Packet $peer 'C_HELLO|10|NOATEST2' }
+            if ($line -eq 'S_HELLO_REQUIRED|11') { Send-Packet $peer 'C_HELLO|11|NOATEST2' }
             if ($line -match $pattern) { return $line }
             $seen += $line
         }
@@ -62,6 +62,7 @@ try {
         for ($item = 1; $item -le 3; $item++) { Send-Packet $peer "C_NAV_ITEM|$id|$item|Clue|1|0.85|1" }
         for ($item = 5; $item -le 7; $item++) { Send-Packet $peer "C_NAV_ITEM|$id|$item|Clue|1|0.85|1" }
         Send-Packet $peer "C_NAV_CHUNK|$id|0|$mask"
+        Send-Packet $peer "C_NAV_PROP|$id|ExitDoor|1|0|1|0|1"
         Send-Packet $peer "C_NAV_END|$id"
     }
     foreach ($peer in $peers) { $null = Wait-Packet $peer '^S_NAV_READY$' }

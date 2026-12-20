@@ -59,8 +59,9 @@ public static class ReconnectSmoke
             writer.WriteLine("S_SESSION|unity-reconnect-smoke");
             writer.WriteLine("START|522364|2|0|2");
             string line;
-            do { line = reader.ReadLine(); } while (line != null && !line.StartsWith("C_NAV_END|"));
-            if (line == null) throw new Exception("Initial map upload failed");
+            bool hasExit = false;
+            do { line = reader.ReadLine(); if (line != null && line.StartsWith("C_NAV_PROP|2|ExitDoor|1|")) hasExit = true; } while (line != null && !line.StartsWith("C_NAV_END|"));
+            if (line == null || !hasExit) throw new Exception("Initial map upload failed or exit missing");
         }
         // Drop the first reconnect before authentication and require another attempt.
         using (TcpClient interrupted = listener.AcceptTcpClient()) { }
@@ -75,7 +76,9 @@ public static class ReconnectSmoke
             writer.WriteLine("S_RESUME_ACCEPTED");
             writer.WriteLine("START|522364|2|0|2");
             string line;
-            do { line = reader.ReadLine(); } while (line != null && line != "C_RESUME_READY");
+            bool hasExit = false;
+            do { line = reader.ReadLine(); if (line != null && line.StartsWith("C_NAV_PROP|2|ExitDoor|1|")) hasExit = true; } while (line != null && line != "C_RESUME_READY");
+            if (!hasExit) throw new Exception("Exit missing from reconnect map upload");
             if (line == null || !snapshotReady.Wait(TimeSpan.FromSeconds(30)))
                 throw new Exception("Client did not finish rebuilding its map");
             writer.Write(snapshot);

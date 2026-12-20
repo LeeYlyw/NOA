@@ -50,6 +50,7 @@ public class BarrelInteraction : MonoBehaviour
 
     private void Update()
     {
+        if (SlidingDoorInteraction.BlocksOtherInteraction) return;
         if (!Input.GetKeyDown(KeyCode.F) || lastUseFrame == Time.frameCount ||
             ItemPickupInteraction.BlocksDoorInteraction ||
             CassetteInteraction.BlocksOtherInteraction ||
@@ -116,6 +117,7 @@ public class BarrelInteraction : MonoBehaviour
 
     private void OnGUI()
     {
+        if (SlidingDoorInteraction.BlocksOtherInteraction) return;
         if (ItemPickupInteraction.BlocksDoorInteraction ||
             CassetteInteraction.BlocksOtherInteraction ||
             CabinetInteraction.BlocksOtherInteraction) return;

@@ -70,6 +70,7 @@ public class CassetteInteraction : MonoBehaviour
 
     private void Update()
     {
+        if (SlidingDoorInteraction.BlocksOtherInteraction) return;
         if (Input.GetKeyDown(KeyCode.F) && lastUseFrame != Time.frameCount &&
             !ItemPickupInteraction.BlocksDoorInteraction &&
             !CabinetInteraction.BlocksOtherInteraction && ClosestCassette() == this)
@@ -154,6 +155,7 @@ public class CassetteInteraction : MonoBehaviour
 
     private void OnGUI()
     {
+        if (SlidingDoorInteraction.BlocksOtherInteraction) return;
         if (ClosestCassette() != this || ItemPickupInteraction.BlocksDoorInteraction ||
             CabinetInteraction.BlocksOtherInteraction) return;
         InteractionPrompt.Draw(playing ? "F  카세트 끄기" : "F  카세트 켜기");

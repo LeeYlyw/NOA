@@ -37,6 +37,7 @@ def run():
             peer.send(f"C_NAV_ITEM|{player_id}|{item_id}|Clue|1|0.85|1")
         peer.send(f"C_NAV_ITEM|{player_id}|100|Decoy|0|0|1")
         peer.send(f"C_NAV_CHUNK|{player_id}|0|{mask}")
+        peer.send(f"C_NAV_PROP|{player_id}|ExitDoor|1|0|1|0|1")
         peer.send(f"C_NAV_END|{player_id}")
     for peer in (first, second):
         peer.wait("S_NAV_READY")

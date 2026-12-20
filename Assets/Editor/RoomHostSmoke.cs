@@ -114,6 +114,7 @@ public static class RoomHostSmoke
             RoomHost host = RoomHost.Ensure();
             if (phase == 0)
             {
+                CheckExitKeypads();
                 if (RoomInvite.TryDecode("invalid", out _, out _, out _) ||
                     network.ConnectUsingInvite("NOA0-invalid"))
                     throw new Exception("Invalid invite accepted");
@@ -175,6 +176,7 @@ public static class RoomHostSmoke
             }
             else if (phase == 6 && !ReferenceEquals(network, previousNetwork))
             {
+                CheckExitKeypads();
                 if (!host.IsReady || host.InviteCode != reopenedInvite)
                     throw new Exception("Owned room was lost during lobby reload");
                 host.ConnectOwner(network);
@@ -183,6 +185,14 @@ public static class RoomHostSmoke
             else if (phase == 7 && network.HasAssignedPlayerId && lobby.HasCompatibleServerState)
             {
                 Debug.Log("[ROOM_SMOKE] PASS owned room and invite preserved across lobby scene reload");
+                previousNetwork = network;
+                network.ReturnToLobby();
+                phase++;
+            }
+            else if (phase == 8 && !ReferenceEquals(network, previousNetwork))
+            {
+                CheckExitKeypads();
+                Debug.Log("[ROOM_SMOKE] PASS exit keypads recreated after two consecutive lobby reloads");
                 // Leave the test room running here to exercise normal application quit cleanup.
                 Finish(0);
             }
@@ -193,6 +203,13 @@ public static class RoomHostSmoke
             RoomHost.Instance?.CloseRoom(NetworkClient.Instance);
             Finish(1);
         }
+    }
+
+    private static void CheckExitKeypads()
+    {
+        var doors = UnityEngine.Object.FindObjectsByType<SlidingDoorInteraction>(FindObjectsSortMode.None);
+        if (doors.Length != 1 || GameObject.Find("Exit keypad front") == null || GameObject.Find("Exit keypad back") == null)
+            throw new Exception("Exit door or keypad missing or duplicated after scene load");
     }
 
     private static void SavePreference(string key)

@@ -117,6 +117,7 @@ def main():
                 send(sock, f"C_NAV_ITEM|{player_id}|{item_id}|{item_type}|0|0.85|2")
             for sequence, offset in enumerate(range(0, len(mask), 1000)):
                 send(sock, f"C_NAV_CHUNK|{player_id}|{sequence}|{mask[offset:offset + 1000]}")
+            send(sock, f"C_NAV_PROP|{player_id}|ExitDoor|1|0|1|0|1")
             send(sock, f"C_NAV_END|{player_id}")
         if "--item-mismatch" in sys.argv:
             for sock in sockets:

@@ -31,12 +31,22 @@ public class SlidingDoorInteraction : MonoBehaviour
     public Vector3 NetworkAnchor => interactionPoint;
     public bool IsOpen => isOpen;
     private static int lastUseFrame = -1;
+    private static SlidingDoorInteraction activeDoor;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void ConnectTestSceneDoor()
     {
-        Scene scene = SceneManager.GetActiveScene();
-        if (scene.name != "MapGeneration_Test") return;
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        EnsureForScene(SceneManager.GetActiveScene());
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => EnsureForScene(scene);
+
+    public static bool EnsureForScene(Scene scene)
+    {
+        if (scene.name != "MapGeneration_Test") return true;
+        if (activeDoor != null && activeDoor.gameObject.scene == scene) return true;
         Transform left = null, right = null, doorFrame = null;
         foreach (GameObject root in scene.GetRootGameObjects())
         {
@@ -50,7 +60,7 @@ public class SlidingDoorInteraction : MonoBehaviour
         if (left == null || right == null || doorFrame == null)
         {
             Debug.LogWarning("[SlidingDoor] Test scene door leaves or frame are missing.");
-            return;
+            return false;
         }
         GameObject controller = new GameObject("Sliding Door Interaction");
         SlidingDoorInteraction door = controller.AddComponent<SlidingDoorInteraction>();
@@ -58,6 +68,8 @@ public class SlidingDoorInteraction : MonoBehaviour
         door.rightLeaf = right;
         door.frame = doorFrame;
         door.Initialize();
+        activeDoor = door;
+        return true;
     }
 
     private void Initialize()
@@ -214,11 +226,7 @@ public class SlidingDoorInteraction : MonoBehaviour
             ClueManager.instance != null && !ClueManager.instance.IsEnding &&
             ClueManager.instance.clueCount >= ClueManager.instance.needClueCount)
             ClueManager.instance.ShowEnding();
-        if (!CanUse() || !Input.GetKeyDown(KeyCode.F) ||
-            lastUseFrame == Time.frameCount ||
-            ItemPickupInteraction.BlocksDoorInteraction || CassetteInteraction.BlocksOtherInteraction ||
-            BarrelInteraction.BlocksOtherInteraction || BedInteraction.BlocksOtherInteraction ||
-            ChairInteraction.BlocksDoorInteraction || CabinetInteraction.BlocksOtherInteraction) return;
+        if (!CanEnterCodeOrOpen() || !Input.GetKeyDown(KeyCode.F) || lastUseFrame == Time.frameCount || codeEntryOpen) return;
         lastUseFrame = Time.frameCount;
         if (isOpen) return;
         if (isUnlocked)
@@ -235,6 +243,7 @@ public class SlidingDoorInteraction : MonoBehaviour
 
     public void ApplyServerOpen(bool restoring = false)
     {
+        codeEntryOpen = false;
         if (isOpen) return;
         isOpen = true;
         isUnlocked = true;
@@ -289,18 +298,14 @@ public class SlidingDoorInteraction : MonoBehaviour
     private void OnGUI()
     {
         if (codeEntryOpen) { DrawCodeEntry(); return; }
-        if (!CanUse() || ItemPickupInteraction.BlocksDoorInteraction) return;
-        if (isOpen)
-            return;
-        if (!isUnlocked && (ClueManager.instance == null ||
-            ClueManager.instance.clueCount < ClueManager.instance.needClueCount)) return;
+        if (!CanEnterCodeOrOpen()) return;
         InteractionPrompt.Draw("F", isUnlocked ? "탈출문 다시 열기" : "탈출 코드 입력");
     }
 
     private void DrawCodeEntry()
     {
         if (!codeEntryOpen || isOpen) return;
-        if (!CanUse()) { codeEntryOpen = false; return; }
+        if (!CanEnterCodeOrOpen() || isUnlocked) { codeEntryOpen = false; return; }
         Rect box = new Rect(Screen.width * 0.5f - 170f, Screen.height * 0.5f - 95f, 340f, 190f);
         GUI.Box(box, "탈출 코드 · 빨강 → 초록 → 파랑");
         GUI.Label(new Rect(box.x + 25f, box.y + 48f, 290f, 30f), enteredCode.PadRight(3, '_'));
@@ -347,5 +352,8 @@ public class SlidingDoorInteraction : MonoBehaviour
         enteredCode = "";
     }
 
-    public static bool BlocksOtherInteraction => lastUseFrame == Time.frameCount;
+    private bool CanEnterCodeOrOpen() => !isOpen && CanUse() && (isUnlocked ||
+        (ClueManager.instance != null && ClueManager.instance.clueCount >= ClueManager.instance.needClueCount));
+
+    public static bool BlocksOtherInteraction => activeDoor != null && activeDoor.CanEnterCodeOrOpen();
 }
