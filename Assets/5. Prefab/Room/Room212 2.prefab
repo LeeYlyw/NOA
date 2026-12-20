@@ -104,6 +104,7 @@ MonoBehaviour:
   rotateSpeed: 1.6
   useSlidingDoor: 1
   slideDistance: 3.4701607
+  swingHingeAtLeafEdge: 0
   openSound: {fileID: 8300000, guid: 2c012195f32b01845a00f1bb73486b94, type: 3}
   closeSound: {fileID: 8300000, guid: 3ab4b2bd627297d4788148f747e872f0, type: 3}
 --- !u!1 &5572377170519911995
@@ -4931,19 +4932,19 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: cef5413711d8a5147ab1d1ce30a0c91b, type: 3}
       propertyPath: m_LocalScale.x
-      value: 2.3506
+      value: 1.8187296
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: cef5413711d8a5147ab1d1ce30a0c91b, type: 3}
       propertyPath: m_LocalScale.y
-      value: 2.3506
+      value: 1.8187296
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: cef5413711d8a5147ab1d1ce30a0c91b, type: 3}
       propertyPath: m_LocalScale.z
-      value: 2.3506
+      value: 1.8187296
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: cef5413711d8a5147ab1d1ce30a0c91b, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -3.15
+      value: -2.74
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: cef5413711d8a5147ab1d1ce30a0c91b, type: 3}
       propertyPath: m_LocalPosition.y
@@ -4951,7 +4952,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: cef5413711d8a5147ab1d1ce30a0c91b, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -2.65
+      value: -2.1
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: cef5413711d8a5147ab1d1ce30a0c91b, type: 3}
       propertyPath: m_LocalRotation.w
