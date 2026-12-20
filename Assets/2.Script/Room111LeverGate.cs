@@ -10,6 +10,7 @@ public sealed class Room111LeverGate : MonoBehaviour
     public Vector3 LeverPosition => lever.position;
     // Align the passage with the original moving entrance on the south side.
     private const float PassageZ = -2.9f;
+    private const float PassageClearHeight = 3.3f;
     public Vector3 EmergencyPosition => transform.TransformPoint(new Vector3(-15.4f, 0f, PassageZ));
 
     private Transform lever;
@@ -85,12 +86,16 @@ public sealed class Room111LeverGate : MonoBehaviour
                 new Vector3(19.6f, 6.64f, 0.62f), material, true);
             CreateBlock("Escape passage right", wall, new Vector3(-0.2f, 3.32f, 1.41f),
                 new Vector3(19.6f, 6.64f, 6.42f), material, true);
-            CreateBlock("Escape passage ceiling", wall, new Vector3(-0.2f, 4.72f, PassageZ),
-                new Vector3(19.6f, 3.84f, 2.2f), material, true);
-            CreateBlock("Escape passage floor", transform, new Vector3(-5.2f, -0.1f, PassageZ),
+            CreateBlock("Escape passage ceiling", wall,
+                new Vector3(-0.2f, (6.64f + PassageClearHeight) * 0.5f, PassageZ),
+                new Vector3(19.6f, 6.64f - PassageClearHeight, 2.2f), material, true);
+            // Keep the support collider below the room's grate floor so the
+            // two coplanar surfaces do not flicker when the passage opens.
+            CreateBlock("Escape passage floor", transform, new Vector3(-5.2f, -0.15f, PassageZ),
                 new Vector3(20.4f, 0.2f, 2.2f), material, false);
-            emergencyDoor = CreateBlock("Emergency exit", transform, new Vector3(-15.1f, 1.4f, PassageZ),
-                new Vector3(0.2f, 2.8f, 2.2f), material, true);
+            emergencyDoor = CreateBlock("Emergency exit", transform,
+                new Vector3(-15.1f, PassageClearHeight * 0.5f, PassageZ),
+                new Vector3(0.2f, PassageClearHeight, 2.2f), material, true);
         }
     }
 
@@ -137,13 +142,17 @@ public sealed class Room111LeverGate : MonoBehaviour
         }
         if (emergencyDoor != null)
             emergencyDoor.localPosition = Vector3.MoveTowards(emergencyDoor.localPosition,
-                new Vector3(-15.1f, emergencyOpen || raised ? 4.4f : 1.4f, PassageZ), Time.deltaTime * 7f);
+                new Vector3(-15.1f, PassageClearHeight * 0.5f +
+                    (emergencyOpen || raised ? PassageClearHeight + 0.2f : 0f), PassageZ),
+                Time.deltaTime * 7f);
         // The front panel is part of the main lift. Raise it independently
         // when the interior emergency exit is in use.
         entrancePanel.localPosition = Vector3.MoveTowards(entrancePanel.localPosition,
-            entranceClosedPosition + Vector3.up * (emergencyOpen ? 3f : 0f), Time.deltaTime * 7f);
+            entranceClosedPosition + Vector3.up * (emergencyOpen ? PassageClearHeight + 0.2f : 0f),
+            Time.deltaTime * 7f);
         entranceBacking.localPosition = Vector3.MoveTowards(entranceBacking.localPosition,
-            backingClosedPosition + Vector3.up * (emergencyOpen ? 3f : 0f), Time.deltaTime * 7f);
+            backingClosedPosition + Vector3.up * (emergencyOpen ? PassageClearHeight + 0.2f : 0f),
+            Time.deltaTime * 7f);
         bool inRange = player != null &&
             Vector2.Distance(new Vector2(player.position.x, player.position.z),
                 new Vector2(LeverPosition.x, LeverPosition.z)) <= 2.7f;
@@ -187,10 +196,9 @@ public sealed class Room111LeverGate : MonoBehaviour
         Transform player = network != null ? network.localPlayerTransform : null;
         if (player != null && transform.InverseTransformPoint(player.position).x <= -15.2f &&
             Vector3.Distance(player.position, EmergencyPosition) <= 2.7f)
-            GUI.Label(new Rect(Screen.width * 0.5f - 130f, Screen.height * 0.64f, 300f, 28f),
-                "F : 비상 출구 열기 (10초)");
+            InteractionPrompt.Draw(emergencyOpen ? "" : "F",
+                emergencyOpen ? "비상 통로 열림" : "비상 통로 열기 (10초)");
         if (player == null || Vector3.Distance(player.position, LeverPosition) > 2.8f) return;
-        GUI.Label(new Rect(Screen.width * 0.5f - 95f, Screen.height * 0.64f, 230f, 28f),
-            "F를 누르고 있으면 벽이 올라갑니다");
+        InteractionPrompt.Draw("F", "누르고 있으면 벽이 올라갑니다");
     }
 }
