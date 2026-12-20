@@ -7,7 +7,7 @@
 
 $ErrorActionPreference = 'Stop'
 $serverPort = 7777
-$protocolVersion = 8
+$protocolVersion = 9
 
 function Show-NetworkStatus {
     $addresses = @(foreach ($adapter in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {

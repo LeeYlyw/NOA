@@ -25,8 +25,9 @@ public class NetworkClient : MonoBehaviour
     public int serverPort = 7777;
     public string joinCode = "";
     // Increment whenever the deterministic map or its networked contents change.
-    public const int ProtocolVersion = 8;
+    public const int ProtocolVersion = 9;
     private static string rememberedJoinCode = "";
+    private bool headlessMapProbe;
     // 대기실 간이 로그인에 사용할 닉네임. 접속 후 서버에 C_NAME 으로 전달한다.
     public string nickname = "";
     // Assigned by the server after connecting; never configured per build.
@@ -136,6 +137,7 @@ public class NetworkClient : MonoBehaviour
                 i++;
             }
         }
+        headlessMapProbe = Application.isBatchMode && Array.IndexOf(args, "-mapProbe") >= 0 && serverIP == "127.0.0.1";
         playerId = offlineMode ? 1 : 0;
         if (offlineMode) Role1 = offlineRole;
         if (offlineMode && GetComponent<OfflineTestLighting>() == null)
@@ -173,7 +175,13 @@ public class NetworkClient : MonoBehaviour
             ConnectionStatus = "서버 연결 중: " + serverIP + ":" + serverPort;
             if (GetComponent<LobbyManager>() == null) gameObject.AddComponent<LobbyManager>();
             ConnectionStatus = "방을 만들거나 초대 코드로 접속하세요.";
-            if (!string.IsNullOrEmpty(ResumeToken))
+            if (headlessMapProbe)
+            {
+                AudioListener.volume = 0f;
+                AudioListener.pause = true;
+                ConnectToServer(serverIP);
+            }
+            else if (!string.IsNullOrEmpty(ResumeToken))
             {
                 resumeRetryDeadline = Time.realtimeSinceStartup + 65f;
                 connectionRoutine = StartCoroutine(ConnectAutomatically());
@@ -323,8 +331,11 @@ public class NetworkClient : MonoBehaviour
                         isConnected = true;
                         lastPacketAt = Time.realtimeSinceStartup;
                         ConnectionStatus = "서버에 연결됐습니다.";
-                        PlayerPrefs.SetString("NOA.ServerAddress", serverIP);
-                        PlayerPrefs.Save();
+                        if (!headlessMapProbe)
+                        {
+                            PlayerPrefs.SetString("NOA.ServerAddress", serverIP);
+                            PlayerPrefs.Save();
+                        }
                         yield break;
                     }
                 }
