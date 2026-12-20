@@ -15,6 +15,11 @@ public sealed class Room111LeverGate : MonoBehaviour
     public Vector3 EmergencyPosition => transform.TransformPoint(new Vector3(-15.4f, 0f, PassageZ));
 
     private Transform lever;
+    private Transform outerHandle;
+    private Quaternion outerHandleRestRotation;
+    private Quaternion outerHandleDownRotation;
+    private Mesh outerPlateMesh;
+    private Mesh outerMovingMesh;
     private Transform emergencyLever;
     private Transform emergencyHandle;
     private Quaternion emergencyHandleRestRotation;
@@ -47,11 +52,17 @@ public sealed class Room111LeverGate : MonoBehaviour
     private void Awake()
     {
         lever = transform.Find("Lever");
+        if (lever != null)
+            SetupLeverHandle(lever, "Exterior", out outerHandle,
+                out outerHandleRestRotation, out outerHandleDownRotation,
+                out outerPlateMesh, out outerMovingMesh);
         emergencyLever = transform.Find("Lever (1)");
         if (emergencyLever == null)
             Debug.LogWarning("[Room111LeverGate] Interior emergency lever is missing.", this);
         else
-            SetupEmergencyHandle();
+            SetupLeverHandle(emergencyLever, "Emergency", out emergencyHandle,
+                out emergencyHandleRestRotation, out emergencyHandleDownRotation,
+                out emergencyPlateMesh, out emergencyMovingMesh);
         wall = transform.Find("Lift wall 1");
         entrancePanel = wall.Find("Lift entrance panel");
         entranceClosedPosition = entrancePanel.localPosition;
@@ -187,6 +198,10 @@ public sealed class Room111LeverGate : MonoBehaviour
         else if (!holding && wasHolding)
             network.SendPropUse("Lever", NetworkId, false);
         wasHolding = holding;
+        if (outerHandle != null)
+            outerHandle.localRotation = Quaternion.RotateTowards(outerHandle.localRotation,
+                holding || (raised && !inRange) ? outerHandleDownRotation : outerHandleRestRotation,
+                Time.deltaTime * 240f);
 
         float lift = raised ? 5f : 0f;
         wall.localPosition = Vector3.MoveTowards(wall.localPosition,
@@ -207,14 +222,21 @@ public sealed class Room111LeverGate : MonoBehaviour
 
     // The imported lever is one mesh, but its plate, hinge, shaft and grip are
     // disconnected islands. Separate the last two so only the handle pivots.
-    private void SetupEmergencyHandle()
+    private void SetupLeverHandle(Transform targetLever, string label,
+        out Transform handle, out Quaternion restRotation, out Quaternion downRotation,
+        out Mesh plateMesh, out Mesh movingMesh)
     {
-        MeshFilter filter = emergencyLever.GetComponentInChildren<MeshFilter>();
+        handle = null;
+        restRotation = Quaternion.identity;
+        downRotation = Quaternion.identity;
+        plateMesh = null;
+        movingMesh = null;
+        MeshFilter filter = targetLever.GetComponentInChildren<MeshFilter>();
         MeshRenderer renderer = filter != null ? filter.GetComponent<MeshRenderer>() : null;
         Mesh source = filter != null ? filter.sharedMesh : null;
         if (source == null || renderer == null || !source.isReadable)
         {
-            Debug.LogWarning("[Room111LeverGate] Emergency lever mesh is missing or not readable.", this);
+            Debug.LogWarning("[Room111LeverGate] " + label + " lever mesh is missing or not readable.", this);
             return;
         }
 
@@ -263,22 +285,20 @@ public sealed class Room111LeverGate : MonoBehaviour
         groups.Sort((a, b) => counts[b].CompareTo(counts[a]));
         if (groups.Count != 4)
         {
-            Debug.LogWarning("[Room111LeverGate] Unexpected emergency lever mesh islands: " + groups.Count, this);
+            Debug.LogWarning("[Room111LeverGate] Unexpected " + label + " lever mesh islands: " + groups.Count, this);
             return;
         }
 
         // Source FBX islands by triangle count: grip, plate, hinge, shaft.
         int grip = groups[0], plate = groups[1], hinge = groups[2], shaft = groups[3];
         Vector3 pivot = bounds[hinge].center;
-        emergencyPlateMesh = Instantiate(source);
-        emergencyPlateMesh.name = "Emergency lever fixed plate";
-        emergencyMovingMesh = Instantiate(source);
-        emergencyMovingMesh.name = "Emergency lever moving handle";
-        Mesh plateMesh = emergencyPlateMesh;
-        Mesh handleMesh = emergencyMovingMesh;
-        Vector3[] movingVertices = handleMesh.vertices;
+        plateMesh = Instantiate(source);
+        plateMesh.name = label + " lever fixed plate";
+        movingMesh = Instantiate(source);
+        movingMesh.name = label + " lever moving handle";
+        Vector3[] movingVertices = movingMesh.vertices;
         for (int i = 0; i < movingVertices.Length; i++) movingVertices[i] -= pivot;
-        handleMesh.vertices = movingVertices;
+        movingMesh.vertices = movingVertices;
         for (int submesh = 0; submesh < triangles.Length; submesh++)
         {
             var fixedTriangles = new List<int>();
@@ -291,16 +311,16 @@ public sealed class Room111LeverGate : MonoBehaviour
                 target.Add(indices[i]); target.Add(indices[i + 1]); target.Add(indices[i + 2]);
             }
             plateMesh.SetTriangles(fixedTriangles, submesh, false);
-            handleMesh.SetTriangles(movingTriangles, submesh, false);
+            movingMesh.SetTriangles(movingTriangles, submesh, false);
         }
         plateMesh.bounds = source.bounds;
-        handleMesh.bounds = new Bounds(source.bounds.center - pivot, source.bounds.size);
+        movingMesh.bounds = new Bounds(source.bounds.center - pivot, source.bounds.size);
         filter.sharedMesh = plateMesh;
-        GameObject moving = new GameObject("Emergency lever handle");
-        emergencyHandle = moving.transform;
-        emergencyHandle.SetParent(filter.transform, false);
-        emergencyHandle.localPosition = pivot;
-        moving.AddComponent<MeshFilter>().sharedMesh = handleMesh;
+        GameObject moving = new GameObject(label + " lever handle");
+        handle = moving.transform;
+        handle.SetParent(filter.transform, false);
+        handle.localPosition = pivot;
+        moving.AddComponent<MeshFilter>().sharedMesh = movingMesh;
         moving.AddComponent<MeshRenderer>().sharedMaterials = renderer.sharedMaterials;
 
         Vector3 size = bounds[plate].size;
@@ -325,14 +345,16 @@ public sealed class Room111LeverGate : MonoBehaviour
         float angle = 55f;
         if (Vector3.Dot(Quaternion.AngleAxis(-angle, axisVector) * gripOffset, upright) <
             Vector3.Dot(Quaternion.AngleAxis(angle, axisVector) * gripOffset, upright)) angle = -angle;
-        emergencyHandleRestRotation = emergencyHandle.localRotation;
-        emergencyHandleDownRotation = emergencyHandleRestRotation * Quaternion.AngleAxis(angle, axisVector);
+        restRotation = handle.localRotation;
+        downRotation = restRotation * Quaternion.AngleAxis(angle, axisVector);
     }
 
     private void OnDestroy()
     {
         if (emergencyPlateMesh != null) Destroy(emergencyPlateMesh);
         if (emergencyMovingMesh != null) Destroy(emergencyMovingMesh);
+        if (outerPlateMesh != null) Destroy(outerPlateMesh);
+        if (outerMovingMesh != null) Destroy(outerMovingMesh);
     }
 
     private static int Root(int[] parents, int i)
