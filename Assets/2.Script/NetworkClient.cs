@@ -172,7 +172,7 @@ public class NetworkClient : MonoBehaviour
         {
             ConnectionStatus = "서버 연결 중: " + serverIP + ":" + serverPort;
             if (GetComponent<LobbyManager>() == null) gameObject.AddComponent<LobbyManager>();
-            ConnectionStatus = "서버 PC 주소를 입력하고 접속하세요.";
+            ConnectionStatus = "방을 만들거나 초대 코드로 접속하세요.";
             if (!string.IsNullOrEmpty(ResumeToken))
             {
                 resumeRetryDeadline = Time.realtimeSinceStartup + 65f;
@@ -230,12 +230,38 @@ public class NetworkClient : MonoBehaviour
         joinCode = joinCode.Trim();
         if (joinCode.Length == 0 || joinCode.Length > 64 ||
             System.Text.RegularExpressions.Regex.IsMatch(joinCode, "[^A-Za-z0-9]"))
-        { ConnectionStatus = "서버 콘솔의 접속 코드를 입력하세요."; return; }
+        { ConnectionStatus = "서버 접속 코드를 입력하세요."; return; }
         rememberedJoinCode = joinCode;
         resumeRetryDeadline = Time.realtimeSinceStartup + 65f;
         CloseConnection();
         if (LobbyManager.Instance != null) LobbyManager.Instance.ResetState();
         connectionRoutine = StartCoroutine(ConnectAutomatically());
+    }
+
+    public bool ConnectUsingInvite(string invite)
+    {
+        if (isConnected || IsConnecting || GameStarted || isReloading) return false;
+        if (!RoomInvite.TryDecode(invite, out string address, out int port, out string code))
+        {
+            ConnectionStatus = "초대 코드가 올바르지 않거나 게임 버전이 다릅니다.";
+            return false;
+        }
+        serverPort = port;
+        joinCode = code;
+        ConnectToServer(address);
+        return IsConnecting;
+    }
+
+    public void LeaveLobby()
+    {
+        if (GameStarted || isReloading) return;
+        if (connectionRoutine != null) StopCoroutine(connectionRoutine);
+        connectionRoutine = null;
+        resumeRetryDeadline = 0f;
+        ForgetSession();
+        CloseConnection();
+        if (LobbyManager.Instance != null) LobbyManager.Instance.ResetState();
+        ConnectionStatus = "대기실에서 나왔습니다. 방을 만들거나 초대 코드로 접속하세요.";
     }
 
     public void CancelConnection()

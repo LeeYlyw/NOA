@@ -2885,6 +2885,15 @@ int main()
     serverAddr.sin_port = htons(static_cast<u_short>(serverPort));
     serverAddr.sin_addr.s_addr = htonl(std::string(loopbackSetting) == "1" ? INADDR_LOOPBACK : INADDR_ANY);
 
+    BOOL exclusiveAddress = TRUE;
+    if (setsockopt(listenSocket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+        reinterpret_cast<const char*>(&exclusiveAddress), sizeof(exclusiveAddress)) == SOCKET_ERROR)
+    {
+        std::cout << "Exclusive socket configuration failed: " << WSAGetLastError() << std::endl;
+        ClosePeer(listenSocket);
+        WSACleanup();
+        return 1;
+    }
     result = bind(listenSocket, (sockaddr*)&serverAddr, sizeof(serverAddr));
     if (result == SOCKET_ERROR)
     {

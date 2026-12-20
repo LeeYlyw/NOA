@@ -15,12 +15,17 @@ public class LobbyManager : MonoBehaviour
     readonly string[] nicknames = new string[5];
     string nicknameInput;
     Vector2 hubScroll;
+    Vector2 loginScroll;
     Vector2 guideScroll;
     int activePage;
     public bool HasCompatibleServerState { get; private set; }
     int host;
     string serverAddress;
     string serverJoinCode;
+    string inviteInput = "";
+    bool directConnection;
+    bool roomAddressSettings;
+    string copiedNotice = "";
     Font uiFont;
     GUIStyle labelStyle;
     GUIStyle buttonStyle;
@@ -157,26 +162,60 @@ public class LobbyManager : MonoBehaviour
         // 1단계 — 로그인/접속: 닉네임을 입력하고 대기실에 입장한다.
         if (!net.IsConnected)
         {
+            loginScroll = GUILayout.BeginScrollView(loginScroll);
             if (serverAddress == null) serverAddress = net.serverIP;
             if (serverJoinCode == null) serverJoinCode = net.joinCode;
             if (nicknameInput == null) nicknameInput = net.nickname;
+            RoomHost room = RoomHost.Instance;
+            if (room != null && room.HasRoom)
+            {
+                DrawOwnedRoom(net, room);
+                if (room.IsReady && !net.IsConnecting && GUILayout.Button("내 방 접속", buttonStyle, GUILayout.Height(36)))
+                    room.ConnectOwner(net);
+                GUILayout.EndScrollView();
+                return;
+            }
+            if (room != null && !string.IsNullOrEmpty(room.Status))
+                GUILayout.Label(room.Status, labelStyle);
             GUILayout.Space(6);
             GUILayout.Label("닉네임", labelStyle);
             GUI.enabled = !net.IsConnecting;
             nicknameInput = GUILayout.TextField(nicknameInput, 16);
-            GUILayout.Label("서버 PC 주소 (같은 PC: 127.0.0.1)", labelStyle);
-            serverAddress = GUILayout.TextField(serverAddress);
-            GUILayout.Label("서버 접속 코드", labelStyle);
-            serverJoinCode = GUILayout.PasswordField(serverJoinCode, '*', 64);
-            if (GUILayout.Button(net.IsConnecting ? "접속 중..." : "대기실 입장", buttonStyle, GUILayout.Height(40)))
+            if (GUILayout.Button("방 만들기", buttonStyle, GUILayout.Height(42)))
             {
-                net.nickname = string.IsNullOrWhiteSpace(nicknameInput) ? "플레이어" : nicknameInput.Trim();
-                net.joinCode = serverJoinCode;
-                net.ConnectToServer(serverAddress);
+                ApplyNickname(net);
+                RoomHost.Ensure().StartRoom(net);
+            }
+            GUILayout.Space(12);
+            GUILayout.Label("초대 코드로 참가", sectionStyle);
+            inviteInput = GUILayout.TextField(inviteInput, 110);
+            GUI.enabled = !net.IsConnecting && !string.IsNullOrWhiteSpace(inviteInput);
+            if (GUILayout.Button(net.IsConnecting ? "접속 중..." : "방 참가", buttonStyle, GUILayout.Height(40)))
+            {
+                ApplyNickname(net);
+                net.ConnectUsingInvite(inviteInput);
+            }
+            GUI.enabled = !net.IsConnecting;
+            if (GUILayout.Button(directConnection ? "직접 접속 접기" : "직접 접속 (고급)", buttonStyle))
+                directConnection = !directConnection;
+            if (directConnection)
+            {
+                GUILayout.Label("서버 PC 주소", labelStyle);
+                serverAddress = GUILayout.TextField(serverAddress);
+                GUILayout.Label("서버 접속 코드", labelStyle);
+                serverJoinCode = GUILayout.PasswordField(serverJoinCode, '*', 64);
+                if (GUILayout.Button("직접 접속", buttonStyle, GUILayout.Height(34)))
+                {
+                    ApplyNickname(net);
+                    net.serverPort = 7777;
+                    net.joinCode = serverJoinCode;
+                    net.ConnectToServer(serverAddress);
+                }
             }
             GUI.enabled = true;
             if (net.IsConnecting && GUILayout.Button("접속 취소", buttonStyle, GUILayout.Height(36)))
                 net.CancelConnection();
+            GUILayout.EndScrollView();
             return;
         }
 
@@ -189,6 +228,21 @@ public class LobbyManager : MonoBehaviour
             Event.current.Use();
         }
         hubScroll = GUILayout.BeginScrollView(hubScroll);
+        RoomHost owned = RoomHost.Instance;
+        if (owned != null && owned.HasRoom)
+        {
+            if (DrawOwnedRoom(net, owned))
+            {
+                GUILayout.EndScrollView();
+                return;
+            }
+        }
+        else if (GUILayout.Button("방 나가기", buttonStyle, GUILayout.Height(30)))
+        {
+            net.LeaveLobby();
+            GUILayout.EndScrollView();
+            return;
+        }
         int participantCount = 0;
         for (int i = 1; i <= 4; i++) if (connected[i]) participantCount++;
         GUILayout.Label("대기실 · 참가자  " + participantCount + " / 4", labelStyle);
@@ -265,6 +319,56 @@ public class LobbyManager : MonoBehaviour
         }
         GUI.enabled = true;
         GUILayout.EndScrollView();
+    }
+
+    void ApplyNickname(NetworkClient network)
+    {
+        network.nickname = string.IsNullOrWhiteSpace(nicknameInput) ? "플레이어" : nicknameInput.Trim();
+    }
+
+    // Returns true when the room was closed during this GUI event.
+    bool DrawOwnedRoom(NetworkClient network, RoomHost room)
+    {
+        GUILayout.BeginVertical(GUI.skin.box);
+        GUILayout.Label(room.Status, sectionStyle);
+        if (room.IsReady)
+        {
+            GUILayout.Label("초대 코드", labelStyle);
+            string invite = room.InviteCode;
+            GUILayout.BeginHorizontal();
+            GUILayout.TextField(invite);
+            GUI.enabled = invite.Length > 0;
+            if (GUILayout.Button("복사", buttonStyle, GUILayout.Width(70)))
+            {
+                GUIUtility.systemCopyBuffer = invite;
+                copiedNotice = "초대 코드를 복사했습니다.";
+            }
+            GUI.enabled = true;
+            GUILayout.EndHorizontal();
+            if (!string.IsNullOrEmpty(copiedNotice)) GUILayout.Label(copiedNotice, labelStyle);
+            GUILayout.Label(RoomHost.IsPrivateAddress(room.AdvertisedAddress)
+                ? "이 주소는 같은 네트워크용입니다. 외부 접속은 공인 주소와 포트 연결이 필요합니다."
+                : "초대 코드를 팀원에게 전달하세요.", labelStyle);
+            if (GUILayout.Button(roomAddressSettings ? "주소 설정 접기" : "초대 주소 설정", buttonStyle))
+                roomAddressSettings = !roomAddressSettings;
+            if (roomAddressSettings)
+            {
+                GUILayout.Label("초대에 사용할 IPv4 (포트 " + room.Port + ")", labelStyle);
+                string address = GUILayout.TextField(room.AdvertisedAddress ?? "");
+                if (address != room.AdvertisedAddress) { room.AdvertisedAddress = address; copiedNotice = ""; }
+                foreach (string available in room.Addresses)
+                    if (GUILayout.Button(available, buttonStyle))
+                    { room.AdvertisedAddress = available; copiedNotice = ""; }
+            }
+        }
+        bool close = GUILayout.Button("방 닫기", buttonStyle, GUILayout.Height(34));
+        GUILayout.EndVertical();
+        if (close)
+        {
+            copiedNotice = "";
+            room.CloseRoom(network);
+        }
+        return close;
     }
 
     void DrawControls()

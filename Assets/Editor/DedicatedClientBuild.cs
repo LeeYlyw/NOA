@@ -22,6 +22,12 @@ public static class DedicatedClientBuild
         });
         if (report.summary.result != BuildResult.Succeeded)
             throw new InvalidOperationException("NOA client build failed: " + report.summary.result);
+        string sourceServer = Path.GetFullPath("Server/GameServer.exe");
+        if (!File.Exists(sourceServer))
+            throw new FileNotFoundException("Build the C++ dedicated server before distributing a host-capable client.", sourceServer);
+        string serverDirectory = Path.Combine(directory, "Server");
+        Directory.CreateDirectory(serverDirectory);
+        File.Copy(sourceServer, Path.Combine(serverDirectory, "GameServer.exe"), true);
         Debug.Log("[NOA] Windows client ready: " + directory);
     }
 }
