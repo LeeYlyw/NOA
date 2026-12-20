@@ -25,7 +25,7 @@ public class NetworkClient : MonoBehaviour
     public int serverPort = 7777;
     public string joinCode = "";
     // Increment whenever the deterministic map or its networked contents change.
-    public const int ProtocolVersion = 12;
+    public const int ProtocolVersion = 13;
     private static string rememberedJoinCode = "";
     private bool headlessMapProbe;
     // 대기실 간이 로그인에 사용할 닉네임. 접속 후 서버에 C_NAME 으로 전달한다.
@@ -1142,6 +1142,8 @@ public class NetworkClient : MonoBehaviour
                     ? "단서를 모두 찾은 뒤 탈출문을 여세요."
                     : parts.Length > 1 && parts[1] == "EXIT_WAIT"
                     ? "문이 완전히 움직일 때까지 기다려 주세요."
+                    : parts.Length > 1 && parts[1] == "POWER"
+                    ? "발전기를 먼저 수리하세요."
                     : "조작할 수 없습니다. 가까이 다가가 다시 시도하세요.";
                 connectionNoticeUntil = Time.unscaledTime + 3f;
                 break;

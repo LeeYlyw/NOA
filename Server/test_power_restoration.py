@@ -34,6 +34,7 @@ def upload_with_power(peer, player_id, seed):
             packet = f"C_NAV_DOOR|{player_id}|1|4|0|1|1"
         if packet.startswith("C_NAV_END|"):
             original_send(f"C_NAV_PROP|{player_id}|ExitDoor|1|0|1|0|1")
+            original_send(f"C_NAV_PROP|{player_id}|Lever|1|0|1|0|1")
             original_send(f"C_NAV_DOOR|{player_id}|2|5|0|1|2")
             original_send(f"C_NAV_DOOR|{player_id}|3|6|0|1|3")
             for index in range(6):
@@ -99,6 +100,8 @@ def run():
         peer.wait("S_NAV_READY")
     group[0].send("MOVE|1|1|0|1|0|0|0|0|1|0")
     group[1].send("MOVE|2|3|0|1|0|0|0|0|1|0")
+    group[0].send("C_PROP_USE|1|Lever|1|1")
+    group[0].wait("S_PROP_DENIED|POWER")
     group[0].send("C_ITEM_PICKUP|1|3|Clue")
     group[0].wait("S_ITEM_PICKUP_DENIED|3")
     group[0].send("C_DOOR_TOGGLE|1|1|1")
@@ -131,6 +134,12 @@ def run():
     finish_repair(group[0], exercise_failure=True)
     for peer in group:
         peer.wait("S_POWER|-1|0|0|1|0|0")
+    group[0].send("C_PROP_USE|1|Lever|1|1")
+    for peer in group:
+        peer.wait("S_PROP_STATE|Lever|1|1|1")
+    group[0].send("C_PROP_USE|1|Lever|1|0")
+    for peer in group:
+        peer.wait("S_PROP_STATE|Lever|1|0|0")
     group[0].send("C_DOOR_TOGGLE|1|1|1")
     for peer in group:
         peer.wait("S_DOOR_STATE|1|1")
