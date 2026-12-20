@@ -70,7 +70,7 @@ public class RemoteMonster : MonoBehaviour
             AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
             animator.speed = state.fullPathHash == AttackState ?
                 (isStealthMonster ? 1f : isSoundMonster || isMeleeMonster ? 1.75f : 2f) : 1f;
-            bool finishingSwing = !targetIsWalk && Time.time < attackVisualUntil &&
+            bool finishingSwing = isSoundMonster && !targetIsWalk && Time.time < attackVisualUntil &&
                 state.fullPathHash == AttackState && state.normalizedTime < 1f;
             animator.SetBool("isAttack", targetIsAttack || finishingSwing);
 

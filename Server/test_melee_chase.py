@@ -59,11 +59,10 @@ def run():
                                          (float(attack[4]), float(attack[6]))) > 0.05
                for s in states), (attack, states)
 
-    # Leave melee range after impact. Recovery is 0.55 s, and the monster
-    # must resume chasing before the old 1.35 s attack lock would expire.
+    # Leave melee range after impact and resume chasing without the old 0.55 s movement lock.
     first.send("MOVE|1|15|0|17.9|0|3|0|0|1|0")
     first.messages = [m for m in first.messages if not m.startswith("S_MONSTER_STATE|3|")]
-    first.wait("S_MONSTER_STATE|3|Vision|Chase", timeout=0.8)
+    first.wait("S_MONSTER_STATE|3|Vision|Chase", timeout=0.45)
     print("PASS rear proximity detection, 5.0 m/s chase, lunge from beyond melee range, shared damage, recovery", flush=True)
 
 

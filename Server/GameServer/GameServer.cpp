@@ -981,7 +981,9 @@ bool ResolvePendingMonsterAttack(MonsterState& monster, PlayerState players[],
 
     if (monster.attackImpactApplied)
     {
-        if (now < monster.attackRecoveryTime) return true;
+        // Melee can resume pursuit after impact. The separate attack cooldown
+        // still controls when it can swing again.
+        if (monster.type != MonsterType::Vision && now < monster.attackRecoveryTime) return true;
         monster.attackPending = false;
         return false;
     }
