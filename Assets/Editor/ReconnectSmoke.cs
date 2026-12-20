@@ -120,7 +120,7 @@ public static class ReconnectSmoke
                     "S_SNAPSHOT_BEGIN\nS_AUTHORITY|2|2\n" +
                     "S_SNAPSHOT_PLAYER|2|{0:R}|{1:R}|{2:R}|90|42|0|7|1\n" +
                     "S_CONNECTION|1|0\nS_SNAPSHOT_ITEM|{3}|2|Heal\n" +
-                    "S_CLUE_COUNT|2|3\nS_TIME_LEFT|450\nS_NAV_READY\nS_SNAPSHOT_END\n",
+                    "S_CLUE_COUNT|2|3\nS_TIME_LEFT|450\nS_TEAM_PING|1|3|{0:R}|{1:R}|{2:R}|10\nS_NAV_READY\nS_SNAPSHOT_END\n",
                     expectedPosition.x, expectedPosition.y, expectedPosition.z, expectedItem);
                 snapshotPrepared = true;
                 snapshotPreparedAt = EditorApplication.timeSinceStartup;
@@ -137,10 +137,13 @@ public static class ReconnectSmoke
             InventoryManager inventory = UnityEngine.Object.FindFirstObjectByType<InventoryManager>();
             if (!inventory.slots.Any(slot => slot != null && slot.ItemId == expectedItem))
                 throw new Exception("Inventory was not restored");
+            if (TeamPingUI.Instance == null || !TeamPingUI.Instance.TryGetActive(1, out int pingKind, out Vector3 pingPosition) ||
+                pingKind != 3 || Vector3.Distance(pingPosition, expectedPosition) > 0.1f)
+                throw new Exception("Active team ping was not restored");
             float snapshotElapsed = (float)(EditorApplication.timeSinceStartup - snapshotPreparedAt);
             if (snapshotElapsed > 5f || player.GetComponent<HealerSkill>().RemainingCooldown < 7f - snapshotElapsed - 0.3f)
                 throw new Exception("Healer cooldown was not restored");
-            Finish(0, "PASS protocol authentication, automatic reconnect, scene/map rebuild, token, position, HP, inventory, peer visibility, authority, timer, healer cooldown, RTT");
+            Finish(0, "PASS protocol authentication, automatic reconnect, scene/map rebuild, token, position, HP, inventory, peer visibility, authority, timer, healer cooldown, team ping, RTT");
         }
         catch (Exception error) { Finish(1, error.ToString()); }
     }

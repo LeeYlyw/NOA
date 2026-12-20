@@ -25,7 +25,7 @@ public class NetworkClient : MonoBehaviour
     public int serverPort = 7777;
     public string joinCode = "";
     // Increment whenever the deterministic map or its networked contents change.
-    public const int ProtocolVersion = 6;
+    public const int ProtocolVersion = 7;
     private static string rememberedJoinCode = "";
     // 대기실 간이 로그인에 사용할 닉네임. 접속 후 서버에 C_NAME 으로 전달한다.
     public string nickname = "";
@@ -349,6 +349,12 @@ public class NetworkClient : MonoBehaviour
     }
 
     public void SelectRole(int role) => SendMessageToServer("C_ROLE|" + role + "\n", "Role failed");
+    public void SendTeamPing(int kind, Vector3 position)
+    {
+        if (!GameStarted || restoringSession || kind < 0 || kind >= TeamPingUI.PingCount) return;
+        SendMessageToServer(string.Format(CultureInfo.InvariantCulture,
+            "C_TEAM_PING|{0}|{1:F2}|{2:F2}|{3:F2}\n", kind, position.x, position.y, position.z), "Team ping failed");
+    }
     public void SetReady(bool value) => SendMessageToServer("C_READY|" + (value ? 1 : 0) + "\n", "Ready failed");
     public void RequestStart() => SendMessageToServer("C_START\n", "Start failed");
     public void RequestRestart()
@@ -1129,6 +1135,19 @@ public class NetworkClient : MonoBehaviour
                 break;
             case "S_ITEM_USED": ProcessItemUsedPacket(parts); break;
             case "S_DECOY_ACTIVE": ProcessDecoyActivePacket(parts); break;
+            case "S_TEAM_PING":
+                if (parts.Length == 7 && int.TryParse(parts[1], out int pingSender) &&
+                    int.TryParse(parts[2], out int pingKind) &&
+                    float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float pingX) &&
+                    float.TryParse(parts[4], NumberStyles.Float, CultureInfo.InvariantCulture, out float pingY) &&
+                    float.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out float pingZ) &&
+                    float.TryParse(parts[6], NumberStyles.Float, CultureInfo.InvariantCulture, out float pingDuration))
+                    TeamPingUI.Ensure().Receive(pingSender, pingKind, new Vector3(pingX, pingY, pingZ),
+                        pingDuration, receivingSnapshot);
+                break;
+            case "S_TEAM_PING_DENIED":
+                TeamPingUI.Instance?.Feedback("근처에 확인할 퓨즈가 없습니다.");
+                break;
             case "S_ITEM_USE_DENIED": ProcessItemUseDeniedPacket(parts); break;
             case "S_DOOR_STATE": ProcessDoorStatePacket(parts); break;
             case "S_ITEM_PICKUP_DENIED": ProcessItemPickupDeniedPacket(parts); break;
@@ -1744,6 +1763,7 @@ public class NetworkClient : MonoBehaviour
 
     public void SetupNetworkEntities(GameObject[] players, GameObject[] spawnedMonsters, PotionItem[] spawnedItems)
     {
+        TeamPingUI.Ensure().ResetForMatch();
         for (int id = 1; id <= PlayerCount; id++) playerObjects[id] = players[id - 1];
         player1Object = playerObjects[1];
         player2Object = playerObjects[2];

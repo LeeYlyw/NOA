@@ -42,7 +42,7 @@ public class MouseLook : MonoBehaviour
         SetHiddenSpectateTarget(null);
         if (GamePresentation.Instance != null)
             GamePresentation.Instance.SetSpectatorMode(false);
-        if (Cursor.lockState != CursorLockMode.Locked) return;
+        if (Cursor.lockState != CursorLockMode.Locked || TeamPingUI.IsSelecting) return;
 
         // Mouse axes already report movement for this frame. Multiplying by the
         // frame time makes a pickup hitch turn the camera farther than intended.

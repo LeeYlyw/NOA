@@ -19,6 +19,7 @@ public class MapMinimap : MonoBehaviour
     Texture2D texture;
     RawImage image;
     RectTransform[] markers = new RectTransform[5];
+    RectTransform[] pingMarkers = new RectTransform[5];
 
     public void SetLayout(int[,] source, byte[,] edges, float worldTileSize)
     {
@@ -43,6 +44,7 @@ public class MapMinimap : MonoBehaviour
         texture = null;
         image = null;
         markers = new RectTransform[5];
+        pingMarkers = new RectTransform[5];
     }
 
     void OnDestroy() { ClearLayout(); }
@@ -85,6 +87,21 @@ public class MapMinimap : MonoBehaviour
             markers[id].anchoredPosition = Vector2.zero;
             markers[id].GetComponent<Image>().color = id == network.playerId ?
                 new Color(0.25f, 1f, 0.78f) : new Color(1f, 0.72f, 0.29f);
+        }
+        for (int id = 1; id < pingMarkers.Length; id++)
+        {
+            RectTransform marker = pingMarkers[id];
+            if (TeamPingUI.Instance == null ||
+                !TeamPingUI.Instance.TryGetActive(id, out int kind, out Vector3 pos))
+            { marker.gameObject.SetActive(false); continue; }
+            float x = (pos.x / worldSize + 0.5f - viewX) / viewFraction;
+            float z = (pos.z / worldSize + 0.5f - viewZ) / viewFraction;
+            marker.gameObject.SetActive(true);
+            // Pins outside the local map remain at its edge to indicate direction.
+            marker.anchorMin = marker.anchorMax = new Vector2(
+                Mathf.Clamp(x, .035f, .965f), Mathf.Clamp(z, .035f, .965f));
+            marker.anchoredPosition = Vector2.zero;
+            marker.GetComponent<Image>().color = TeamPingUI.ColorFor(kind);
         }
     }
 
@@ -167,6 +184,17 @@ public class MapMinimap : MonoBehaviour
             dot.color = Color.white;
             dot.raycastTarget = false;
             markers[id] = marker;
+            marker.gameObject.SetActive(false);
+        }
+        for (int id = 1; id < pingMarkers.Length; id++)
+        {
+            RectTransform marker = new GameObject("Team ping " + id, typeof(RectTransform), typeof(Image))
+                .GetComponent<RectTransform>();
+            marker.SetParent(mapRect, false);
+            marker.sizeDelta = new Vector2(12,12);
+            marker.localRotation = Quaternion.Euler(0,0,45);
+            marker.GetComponent<Image>().raycastTarget = false;
+            pingMarkers[id] = marker;
             marker.gameObject.SetActive(false);
         }
         canvas.enabled = false;

@@ -410,7 +410,7 @@ public class GamePresentation : MonoBehaviour
             kind == "repairSuccess" ? 0.5f : kind == "repairMiss" ? 0.42f :
             kind == "skillTaunt" ? 0.42f : kind == "skillHeal" ? 0.65f :
             kind == "skillVision" ? 0.58f :
-            kind == "pickup" ? 0.22f : 0.3f;
+            kind == "teamPing" ? 0.16f : kind == "pickup" ? 0.22f : 0.3f;
         float[] samples = new float[(int)(rate * duration)];
         uint noiseState = 1027;
         float filteredNoise = 0;
@@ -424,6 +424,7 @@ public class GamePresentation : MonoBehaviour
                 kind == "skillVision" ? 700f + 500f * p :
                 kind == "wrong" ? 140 : kind == "step" ? 65 : kind == "attack" ? 95 :
                 kind == "alert" ? 110 + 170 * p : kind == "search" ? 90 + 30 * Mathf.Sin(p * 6) :
+                kind == "teamPing" ? 720f + 220f * p :
                 kind == "pad" ? 440 : 520 + Mathf.Floor(p * 3) * 130;
             float envelope = Mathf.Min(t * 80, 1) * Mathf.Pow(1 - p, 2);
             if (kind == "repairSuccess" || kind == "repairMiss")

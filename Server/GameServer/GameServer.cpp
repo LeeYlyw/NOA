@@ -77,7 +77,7 @@ static ServerNavigation navigation;
 static int activeMonsterCount = 2;
 static constexpr int MaxPlayers = 4;
 // Must match the client, including deterministic map and item layout revisions.
-static constexpr int ProtocolVersion = 6;
+static constexpr int ProtocolVersion = 7;
 static constexpr double LobbyIdleSeconds = 15.0;
 static constexpr double HandshakeSeconds = 5.0;
 static std::string joinCode;
@@ -87,6 +87,10 @@ static constexpr double DecoyDurationSeconds = 10.0;
 static constexpr float DecoyRadius = 18.0f;
 struct DecoySignal { Vec3 position; double expiresAt; };
 static std::vector<DecoySignal> decoySignals;
+static constexpr double TeamPingCooldown = 2.0;
+struct TeamPingState { int kind = -1; Vec3 position{}; double expiresAt = 0.0; };
+static TeamPingState teamPings[MaxPlayers + 1];
+static double nextTeamPingAt[MaxPlayers + 1] = {};
 static SOCKET matchSockets[MaxPlayers + 1] = {};
 static int matchPlayerCount = 0;
 static std::string resumeTokens[MaxPlayers + 1];
@@ -215,6 +219,8 @@ void ResetSession()
     authorityEpoch = 1;
     navigation = ServerNavigation{};
     decoySignals.clear();
+    for (auto& ping : teamPings) ping = {};
+    std::fill(std::begin(nextTeamPingAt), std::end(nextTeamPingAt), 0.0);
     matchPlayerCount = 0;
     trustedItemSpawns.clear();
     trustedPropSpawns.clear();
@@ -1835,6 +1841,62 @@ void ProcessClientPacket(
         return;
     }
     if (matchResult != 0) return;
+    if (type == "C_TEAM_PING")
+    {
+        int kind = -1;
+        Vec3 requested{};
+        const double now = GetTimeSeconds();
+        if (parts.size() != 5 || !TryParseInt(parts[1], kind) || kind < 0 || kind > 5 ||
+            !TryParseFloat(parts[2], requested.x) || !TryParseFloat(parts[3], requested.y) ||
+            !TryParseFloat(parts[4], requested.z) || !std::isfinite(requested.x) ||
+            !std::isfinite(requested.y) || !std::isfinite(requested.z) ||
+            !navigation.ready || !players[senderPlayerId].hasState || restoring[senderPlayerId]) return;
+        const PlayerState& player = players[senderPlayerId];
+        if (player.isDead && (kind != 3 || now >= player.downedUntil)) return;
+        if (now < nextTeamPingAt[senderPlayerId]) return;
+        Vec3 target = player.position;
+        if (kind == 1 || kind == 4)
+        {
+            if (Distance2D(requested, player.position) <= 20.0f &&
+                std::fabs(requested.y - player.position.y) <= 3.0f &&
+                navigation.ClosestCell(requested) >= 0 &&
+                navigation.HasLineOfSight(player.position, requested))
+                target = requested;
+        }
+        else if (kind == 2)
+        {
+            float nearest = 12.0f;
+            bool found = false;
+            for (int i = 0; i < 3; ++i)
+            {
+                if (fuseOwner[i] == senderPlayerId) { found = true; target = player.position; break; }
+                auto fuse = trustedItemSpawns.find(240 + i);
+                if (fuseOwner[i] != 0 || fuse == trustedItemSpawns.end()) continue;
+                float distance = Distance2D(player.position, fuse->second.position);
+                if (distance < nearest && navigation.HasLineOfSight(player.position, fuse->second.position))
+                { target = fuse->second.position; nearest = distance; found = true; }
+            }
+            if (!found)
+            {
+                nextTeamPingAt[senderPlayerId] = now + TeamPingCooldown;
+                SendPacket(matchSockets[senderPlayerId], "S_TEAM_PING_DENIED|NO_FUSE");
+                return;
+            }
+        }
+        else if (kind == 5 && clueCount >= needClueCount)
+        {
+            auto exit = trustedPropSpawns.find("ExitDoor:1");
+            if (exit != trustedPropSpawns.end()) target = exit->second.position;
+        }
+        double duration = kind == 3 ? 10.0 : 5.0;
+        nextTeamPingAt[senderPlayerId] = now + TeamPingCooldown;
+        teamPings[senderPlayerId] = {kind, target, now + duration};
+        std::ostringstream message;
+        message << "S_TEAM_PING|" << senderPlayerId << "|" << kind << "|" <<
+            target.x << "|" << target.y << "|" << target.z << "|" << duration;
+        BroadcastPacket(clientSocket1, clientSocket2, message.str());
+        return;
+    }
     if (type == "C_FUSE_VISION")
     {
         int playerId = 0;
@@ -3249,6 +3311,16 @@ int main()
         if (matchResult==2) SendPacket(socket, "S_GAME_OVER|" + matchEndReason);
         if (navigation.ready) BroadcastAllMonsterStates(clientSocket1, clientSocket2, monsters);
         snapshotSent[recipient] = true;
+        for (int id = 1; id <= matchPlayerCount; ++id)
+        {
+            const auto& ping = teamPings[id];
+            double remaining = ping.expiresAt - GetTimeSeconds();
+            if (ping.kind < 0 || remaining <= 0.0) continue;
+            std::ostringstream message;
+            message << "S_TEAM_PING|" << id << "|" << ping.kind << "|" << ping.position.x <<
+                "|" << ping.position.y << "|" << ping.position.z << "|" << remaining;
+            SendPacket(socket, message.str());
+        }
         SendPacket(socket, "S_SNAPSHOT_END");
     };
     char buffer[1024];

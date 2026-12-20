@@ -91,6 +91,8 @@ public class LobbyManager : MonoBehaviour
         for (int i = 1; i <= 4; i++)
             nicknames[i] = (parts != null && parts.Length > i) ? parts[i] : "";
     }
+    public string DisplayName(int id) => id >= 1 && id < nicknames.Length &&
+        !string.IsNullOrEmpty(nicknames[id]) ? nicknames[id] : "플레이어 " + id;
     public bool ApplyState(string[] parts)
     {
         if (parts.Length != 14 || !int.TryParse(parts[1], out int h)) return false;
@@ -387,6 +389,7 @@ public class LobbyManager : MonoBehaviour
         ControlRow("E", "퓨즈 획득 / 차단기 수리 시작");
         ControlRow("Space", "수리 중 초록 구간에서 타이밍 입력");
         ControlRow("Q", "직업 능력 (탐색자·치유자·러너)");
+        ControlRow("G 길게", "마우스로 협동 핑 선택 · G를 놓아 전송 (2초 쿨타임)");
         ControlRow("Tab", "인벤토리 열기 / 닫기 · 아이템 클릭으로 사용");
         ControlRow("J", "확보한 단서와 탈출 코드 확인");
         ControlRow("1~4", "완전 사망 후 팀원 시점 전환");
