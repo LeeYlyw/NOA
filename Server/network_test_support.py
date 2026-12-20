@@ -5,7 +5,7 @@ from pathlib import Path
 PORT = int(os.environ.get("NOA_TEST_PORT", "7777"))
 TEST_SERVER = Path(os.environ.get("NOA_TEST_SERVER", Path(__file__).parent / "GameServer.exe"))
 JOIN_CODE = "NOATEST2"
-VERSION = 4
+VERSION = 5
 os.environ["NOA_SERVER_PORT"] = str(PORT)
 os.environ["NOA_BIND_LOOPBACK"] = "1"
 os.environ["NOA_JOIN_CODE"] = JOIN_CODE

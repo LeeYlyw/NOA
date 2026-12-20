@@ -144,9 +144,17 @@ public class MapGenerator : MonoBehaviour
         bool generated = false;
         int selectedSeed = seed;
         int roomFailures = 0, topologyFailures = 0, emptyFailures = 0;
-        int openingFailures = 0, spawnFailures = 0, navigationFailures = 0;
+        int openingFailures = 0, spawnFailures = 0, navigationFailures = 0, entityFailures = 0;
+        bool retryWithoutProps = false;
+        NetworkClient network = NetworkClient.Instance;
+        string navigationMask = null;
         for (int attempt = 0; attempt < maxGenerationAttempts; attempt++)
         {
+            bool omitProps = retryWithoutProps;
+            retryWithoutProps = false;
+            foreach (GameObject entity in spawnedEntities)
+                DisposeGeneratedObject(entity);
+            spawnedEntities.Clear();
             ClearMapChildren();
             roomsRoot = CreateGroup("Rooms", transform);
             wallsRoot = CreateGroup("Corridor Walls", transform);
@@ -194,19 +202,21 @@ public class MapGenerator : MonoBehaviour
             RebuildNavMesh();
             if (!ValidateNavMeshConnectivity() || !ValidatePuzzleRoomAccess() ||
                 !ValidatePowerBreakerAccess()) { navigationFailures++; continue; }
+            if (!HasRequiredMonsterSpawns()) { spawnFailures++; continue; }
             // First accept the unchanged layout. Decorative props must never
             // turn a valid map into a failed generation attempt.
-            Transform corridorProps = SpawnCorridorProps();
+            Random.State beforeDecoration = Random.state;
+            Transform corridorProps = omitProps ? null : SpawnCorridorProps();
             if (corridorProps != null && corridorProps.childCount > 0)
             {
-                RebuildNavMesh();
-                while (!ValidateDecoratedNavigation() && corridorProps.childCount > 0)
+                if (!ValidateCorridorDecoration(corridorProps))
                 {
-                    DisposeGeneratedObject(corridorProps.GetChild(corridorProps.childCount - 1).gameObject);
-                    RebuildNavMesh();
+                    navigationFailures++;
+                    continue;
                 }
-                ValidateDecoratedNavigation();
             }
+            if (corridorProps == null || corridorProps.childCount == 0)
+                Random.state = beforeDecoration;
             Dictionary<string, int> corridorModelCounts = new Dictionary<string, int>();
             if (corridorProps != null)
                 foreach (Transform prop in corridorProps)
@@ -217,23 +227,30 @@ public class MapGenerator : MonoBehaviour
             Debug.Log($"[MapGenerator] Corridor props: {corridorProps?.childCount ?? 0}/{corridorPropCount} active after navigation checks (seed {selectedSeed}), {corridorModelCounts.Count} distinct models.");
             foreach (KeyValuePair<string, int> entry in corridorModelCounts)
                 Debug.Log($"[MapGenerator] Corridor model {entry.Key}: {entry.Value}");
-            // Reserve two player locations and two genuinely clear monster
-            // locations before accepting a layout. Never fall back into a wall.
-            int clearMonster1Points = 0;
-            int clearMonster2Points = 0;
-            int clearMonster3Points = 0;
-            foreach (Vector3 point in corridorMonsterSpawns)
+            bool hasDecorations = corridorProps != null && corridorProps.childCount > 0;
+            if (network != null) network.RegisterDoors(spawnedDoors.ToArray());
+            bool online = network != null && !network.offlineMode && network.IsConnected;
+            navigationMask = online ? BuildServerNavigationMask() : null;
+            int navigationWidth = Mathf.CeilToInt(mapSize * tileSize);
+            if (online && (string.IsNullOrEmpty(navigationMask) ||
+                navigationMask.Length != navigationWidth * navigationWidth))
             {
-                if (IsMonsterSpawnClear(point, monsterPrefab)) clearMonster1Points++;
-                if (IsMonsterSpawnClear(point, monster2Prefab)) clearMonster2Points++;
-                if (monster3Prefab != null && IsMonsterSpawnClear(point, monster3Prefab)) clearMonster3Points++;
+                navigationFailures++;
+                if (hasDecorations) { retryWithoutProps = true; attempt--; }
+                continue;
             }
-            int requiredMonsterPoints = monster3Prefab != null ? 6 : 2;
-            if (clearMonster1Points < requiredMonsterPoints || clearMonster2Points < requiredMonsterPoints ||
-                (monster3Prefab != null && clearMonster3Points < requiredMonsterPoints))
+            // Entity creation can still fail after the geometry has passed.
+            // Retry the same seed without optional props before abandoning it.
+            Debug.Log($"[MapGenerator] Seed {selectedSeed}: {roomDoors.Count} rooms, {validSpawnPoints.Count} safe spawn points, {bedVisualBounds.Count} bed visual blockers.");
+            if (!SpawnEntities(selectedSeed))
             {
-                Debug.LogWarning($"[MapGenerator] Seed {selectedSeed}: monster spawn clearance 1={clearMonster1Points}, 2={clearMonster2Points}; retrying layout.");
-                spawnFailures++;
+                entityFailures++;
+                if (hasDecorations)
+                {
+                    retryWithoutProps = true;
+                    attempt--;
+                    Debug.LogWarning($"[MapGenerator] Seed {selectedSeed}: retrying without corridor props after entity spawn failure.");
+                }
                 continue;
             }
 
@@ -248,22 +265,11 @@ public class MapGenerator : MonoBehaviour
             Debug.LogError($"[MapGenerator] Seed {seed}: all {maxGenerationAttempts} layout attempts failed " +
                            $"(rooms {roomFailures}, topology {topologyFailures}, empty regions {emptyFailures}, " +
                            $"blocked openings {openingFailures}, spawn points {spawnFailures}, " +
-                           $"navigation {navigationFailures}).");
+                           $"navigation {navigationFailures}, entities {entityFailures}).");
             ReportGenerationFailure("All map layout attempts failed");
             return;
         }
 
-        Debug.Log($"[MapGenerator] Seed {selectedSeed}: {roomDoors.Count} rooms, {validSpawnPoints.Count} safe spawn points, {bedVisualBounds.Count} bed visual blockers.");
-        NetworkClient network = NetworkClient.Instance;
-        if (network != null) network.RegisterDoors(spawnedDoors.ToArray());
-        string navigationMask = network != null && !network.offlineMode && network.IsConnected
-            ? BuildServerNavigationMask() : null;
-        // 확정된 맵 시드로 의자와 숨겨진 아이템을 같은 방식으로 선택한다.
-        if (!SpawnEntities(selectedSeed))
-        {
-            ReportGenerationFailure("Required map entities could not be spawned");
-            return;
-        }
         AddInteractionMarkers();
         MapMinimap minimap = GetComponent<MapMinimap>();
         if (minimap == null) minimap = gameObject.AddComponent<MapMinimap>();
@@ -502,7 +508,40 @@ public class MapGenerator : MonoBehaviour
         corridorMonsterSpawns.Clear();
         return CollectReachableSpawnPoints() && validSpawnPoints.Count >= 12 &&
             ValidateNavMeshConnectivity() && ValidatePuzzleRoomAccess() &&
-            ValidatePowerBreakerAccess();
+            ValidatePowerBreakerAccess() && HasRequiredMonsterSpawns();
+    }
+
+    bool ValidateCorridorDecoration(Transform props)
+    {
+        // At most three additional bakes, even if dozens of props are present.
+        // A valid undecorated map takes priority over prop density.
+        RebuildNavMesh();
+        if (ValidateDecoratedNavigation()) return true;
+        int keep = props.childCount / 2;
+        while (props.childCount > keep)
+            DisposeGeneratedObject(props.GetChild(props.childCount - 1).gameObject);
+        Debug.LogWarning($"[MapGenerator] Corridor decoration reduced to {keep} to preserve passage and spawn clearance.");
+        RebuildNavMesh();
+        if (ValidateDecoratedNavigation()) return true;
+        while (props.childCount > 0)
+            DisposeGeneratedObject(props.GetChild(props.childCount - 1).gameObject);
+        Debug.LogWarning("[MapGenerator] Corridor decoration removed to preserve the valid base map.");
+        RebuildNavMesh();
+        return ValidateDecoratedNavigation();
+    }
+
+    bool HasRequiredMonsterSpawns()
+    {
+        int clear1 = 0, clear2 = 0, clear3 = 0;
+        foreach (Vector3 point in corridorMonsterSpawns)
+        {
+            if (IsMonsterSpawnClear(point, monsterPrefab)) clear1++;
+            if (IsMonsterSpawnClear(point, monster2Prefab)) clear2++;
+            if (monster3Prefab != null && IsMonsterSpawnClear(point, monster3Prefab)) clear3++;
+        }
+        int required = monster3Prefab != null ? 6 : 2;
+        return clear1 >= required && clear2 >= required &&
+            (monster3Prefab == null || clear3 >= required);
     }
 
     bool ValidateNavMeshConnectivity()
@@ -620,6 +659,11 @@ public class MapGenerator : MonoBehaviour
     {
         if (corridorPropCount <= 0 || corridorPropPrefabs == null || corridorPropPrefabs.Length == 0) return null;
         Transform root = CreateGroup("Corridor Props", transform);
+        if (corridorPropWallClearance >= tileSize * 0.5f - 0.2f)
+        {
+            Debug.LogWarning("[MapGenerator] Corridor decoration skipped: wall clearance leaves no room for props.");
+            return root;
+        }
         float offset = -(mapSize * tileSize) / 2f + tileSize / 2f;
         List<Vector2Int> cells = new List<Vector2Int>();
         Vector2Int[] directions = { Vector2Int.right, Vector2Int.up, Vector2Int.left, Vector2Int.down };
@@ -633,14 +677,16 @@ public class MapGenerator : MonoBehaviour
         }
 
         int placed = 0;
+        int placementBudget = Mathf.Min(cells.Count * 12, Mathf.Max(300, corridorPropCount * 8));
+        int attemptsMade = 0;
         Dictionary<GameObject, int> modelCounts = new Dictionary<GameObject, int>();
         Dictionary<Vector2Int, GameObject> firstByCell = new Dictionary<Vector2Int, GameObject>();
         // Spread furniture throughout the corridor network before allowing a second
         // prop in a cell. Intersections remain open unless they have a solid wall.
-        for (int pass = 0; pass < 2 && placed < corridorPropCount; pass++)
+        for (int pass = 0; pass < 2 && placed < corridorPropCount && attemptsMade < placementBudget; pass++)
         foreach (Vector2Int cell in cells)
         {
-            if (placed >= corridorPropCount) break;
+            if (placed >= corridorPropCount || attemptsMade >= placementBudget) break;
             Vector3 center = new Vector3(offset + cell.x * tileSize, 0f, offset + cell.y * tileSize);
             List<Vector2Int> walls = new List<Vector2Int>();
             foreach (Vector2Int direction in directions)
@@ -657,7 +703,7 @@ public class MapGenerator : MonoBehaviour
             int wallStart = Random.Range(0, walls.Count);
             int modelStart = Random.Range(0, corridorPropPrefabs.Length);
             HashSet<GameObject> attemptedModels = new HashSet<GameObject>();
-            for (int attempt = 0; attempt < 18; attempt++)
+            for (int attempt = 0; attempt < 18 && attemptsMade < placementBudget; attempt++)
             {
                 Vector2Int wall = walls[(wallStart + attempt) % walls.Count];
                 Vector3 outward = new Vector3(wall.x, 0f, wall.y);
@@ -685,6 +731,7 @@ public class MapGenerator : MonoBehaviour
                 // across a doorway. First try the center of that wall; later try
                 // its two ends, where a second object can share the same area.
                 int slot = pass == 0 ? attempt % 3 : (attempt % 2 == 0 ? 1 : 2);
+                attemptsMade++;
                 if (!TryPlaceCorridorProp(prefab, cell, center, outward, slot, root)) continue;
                 placed++;
                 modelCounts.TryGetValue(prefab, out int previousCount);
@@ -693,7 +740,7 @@ public class MapGenerator : MonoBehaviour
                 break;
             }
         }
-        Debug.Log($"[MapGenerator] Corridor props placed against walls: {placed}/{corridorPropCount}, models={modelCounts.Count}.");
+        Debug.Log($"[MapGenerator] Corridor props placed against walls: {placed}/{corridorPropCount}, models={modelCounts.Count}, attempts={attemptsMade}/{placementBudget}.");
         return root;
     }
 

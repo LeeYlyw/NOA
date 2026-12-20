@@ -77,7 +77,7 @@ static ServerNavigation navigation;
 static int activeMonsterCount = 2;
 static constexpr int MaxPlayers = 4;
 // Must match the client, including deterministic map and item layout revisions.
-static constexpr int ProtocolVersion = 4;
+static constexpr int ProtocolVersion = 5;
 static constexpr double LobbyIdleSeconds = 15.0;
 static constexpr double HandshakeSeconds = 5.0;
 static std::string joinCode;
@@ -3126,7 +3126,8 @@ int main()
     double lastUpdateTime = GetTimeSeconds();
     int lastTimeLeftBroadcast = 600;
     double lastMonsterBroadcastTime = GetTimeSeconds();
-    double navigationDeadline = GetTimeSeconds() + 30.0;
+    // Match the preparation heartbeat allowance so a slower map rebuild can complete.
+    double navigationDeadline = GetTimeSeconds() + 60.0;
     double nextReinforcementAttempt = 0.0;
     bool navigationTimeoutReported = false;
 
