@@ -60,6 +60,15 @@ public class MapGenerator : MonoBehaviour
     // 맵 상태: 0 = 벽/빈공간, 1 = 복도, 2 = 방 내부, 3 = 방 문
     private int[,] map;
     private List<Vector2Int> roomDoors = new List<Vector2Int>();
+    private readonly HashSet<long> roomEntranceEdges = new HashSet<long>();
+    private readonly List<RoomEntrance> roomEntrances = new List<RoomEntrance>();
+    private struct RoomEntrance
+    {
+        public DoorInteraction Door;
+        public Vector3 Center;
+        public Vector3 Normal;
+        public float Width;
+    }
     private List<Vector3> validSpawnPoints = new List<Vector3>();
     private readonly List<Vector3> walkableCenters = new List<Vector3>();
     private readonly List<Vector3> corridorMonsterSpawns = new List<Vector3>();
@@ -162,6 +171,8 @@ public class MapGenerator : MonoBehaviour
             Random.InitState(selectedSeed);
             map = new int[mapSize, mapSize];
             roomDoors.Clear();
+            roomEntranceEdges.Clear();
+            roomEntrances.Clear();
             oneByOneRoomCells.Clear();
             validSpawnPoints.Clear();
             walkableCenters.Clear();
@@ -201,7 +212,7 @@ public class MapGenerator : MonoBehaviour
             { spawnFailures++; continue; }
             RebuildNavMesh();
             if (!ValidateNavMeshConnectivity() || !ValidatePuzzleRoomAccess() ||
-                !ValidatePowerBreakerAccess()) { navigationFailures++; continue; }
+                !ValidatePowerBreakerAccess() || !ValidateRoomDoorAccess()) { navigationFailures++; continue; }
             if (!HasRequiredMonsterSpawns()) { spawnFailures++; continue; }
             // First accept the unchanged layout. Decorative props must never
             // turn a valid map into a failed generation attempt.
@@ -508,7 +519,7 @@ public class MapGenerator : MonoBehaviour
         corridorMonsterSpawns.Clear();
         return CollectReachableSpawnPoints() && validSpawnPoints.Count >= 12 &&
             ValidateNavMeshConnectivity() && ValidatePuzzleRoomAccess() &&
-            ValidatePowerBreakerAccess() && HasRequiredMonsterSpawns();
+            ValidatePowerBreakerAccess() && ValidateRoomDoorAccess() && HasRequiredMonsterSpawns();
     }
 
     bool ValidateCorridorDecoration(Transform props)
@@ -887,18 +898,6 @@ public class MapGenerator : MonoBehaviour
 
                     bool isRoom212 = room.prefab.name == "Room212 1" || room.prefab.name == "Room212 2";
                     bool isLeverRoom = room.prefab.name == "Room111 1";
-                    int doorX = rx + (isLeverRoom ? room.sizeX - 1 : room.sizeX / 2);
-                    int doorZ = rz - 1;
-                    map[doorX, doorZ] = 3;
-                    roomDoors.Add(new Vector2Int(doorX, doorZ));
-                    // Both 212 prefabs have their entrance at local +X. After a
-                    // 90-degree turn it faces south, centered between the two
-                    // southern cells of their 2x2 footprint.
-                    if (isRoom212 && room.sizeX == 2)
-                    {
-                        map[rx, doorZ] = 3;
-                        roomDoors.Add(new Vector2Int(rx, doorZ));
-                    }
                     if (room.sizeX == 1 && room.sizeZ == 1)
                         oneByOneRoomCells.Add(new Vector2Int(rx, rz));
 
@@ -917,6 +916,18 @@ public class MapGenerator : MonoBehaviour
                     GameObject roomInstance = Instantiate(room.prefab, new Vector3(posX + (isLeverRoom ? 5f : 0f), 0, posZ),
                                                           isRoom212 ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity,
                                                           roomsRoot);
+                    if (isLeverRoom)
+                    {
+                        // The special lever room uses the south approach to its
+                        // eastern landing, rather than an ordinary hinged door.
+                        RegisterEntranceEdge(new Vector2Int(rx + room.sizeX - 1, rz - 1),
+                                             new Vector2Int(rx + room.sizeX - 1, rz));
+                    }
+                    else if (!RegisterPhysicalRoomEntrances(roomInstance, rx, rz, room.sizeX, room.sizeZ, startOffset))
+                    {
+                        Debug.LogWarning($"[MapGenerator] {room.prefab.name} has no usable boundary entrance.");
+                        return false;
+                    }
                     if (isLeverRoom)
                     {
                         Room111LeverGate gate = roomInstance.GetComponent<Room111LeverGate>();
@@ -1006,6 +1017,114 @@ public class MapGenerator : MonoBehaviour
             }
         }
         return roomDoors.Count > 0;
+    }
+
+    void RegisterEntranceEdge(Vector2Int outside, Vector2Int inside)
+    {
+        map[outside.x, outside.y] = 3;
+        if (!roomDoors.Contains(outside)) roomDoors.Add(outside);
+        roomEntranceEdges.Add(EmptyEdgeKey(outside.x, outside.y, inside.x, inside.y));
+    }
+
+    bool RegisterPhysicalRoomEntrances(GameObject room, int rx, int rz, int sizeX, int sizeZ, float offset)
+    {
+        float minX = offset + rx * tileSize - tileSize * 0.5f;
+        float maxX = minX + sizeX * tileSize;
+        float minZ = offset + rz * tileSize - tileSize * 0.5f;
+        float maxZ = minZ + sizeZ * tileSize;
+        bool registered = false;
+        foreach (DoorInteraction door in room.GetComponentsInChildren<DoorInteraction>(true))
+        {
+            if (!door.gameObject.activeInHierarchy || door.doorHinge == null) continue;
+            Vector3 anchor = door.GetNetworkAnchor();
+            Collider[] leaves = door.GetLeafColliders();
+            Bounds leafBounds = new Bounds(anchor, Vector3.zero);
+            bool hasBounds = false;
+            foreach (Collider leaf in leaves)
+                if (leaf.enabled && !leaf.isTrigger)
+                {
+                    if (!hasBounds) leafBounds = leaf.bounds;
+                    else leafBounds.Encapsulate(leaf.bounds);
+                    hasBounds = true;
+                }
+            // Sliding doors can have a hinge/pivot outside the room footprint.
+            // The closed leaf center is the actual physical aperture.
+            Vector3 aperture = hasBounds ? leafBounds.center : anchor;
+            float[] distances = { Mathf.Abs(aperture.x - minX), Mathf.Abs(aperture.x - maxX),
+                                  Mathf.Abs(aperture.z - minZ), Mathf.Abs(aperture.z - maxZ) };
+            int side = 0;
+            for (int i = 1; i < distances.Length; i++)
+                if (distances[i] < distances[side]) side = i;
+            if (distances[side] > tileSize * 0.3f) continue;
+            bool xSide = side < 2;
+            Vector3 normal = side == 0 ? Vector3.left : side == 1 ? Vector3.right :
+                side == 2 ? Vector3.back : Vector3.forward;
+            float tangentCenter = xSide ? aperture.z : aperture.x;
+            // Reserve every adjacent cell that overlaps the actual aperture,
+            // including centered double doors that straddle two grid cells.
+            float width = Mathf.Clamp(xSide ? leafBounds.size.z : leafBounds.size.x, 2f, tileSize);
+            int first = xSide ? rz : rx;
+            int count = xSide ? sizeZ : sizeX;
+            bool doorRegistered = false;
+            for (int t = first; t < first + count; t++)
+            {
+                float cellCenter = offset + t * tileSize;
+                if (Mathf.Abs(cellCenter - tangentCenter) > tileSize * 0.5f + width * 0.5f - 0.2f) continue;
+                Vector2Int inside = xSide ? new Vector2Int(side == 0 ? rx : rx + sizeX - 1, t) :
+                    new Vector2Int(t, side == 2 ? rz : rz + sizeZ - 1);
+                Vector2Int outside = inside + new Vector2Int((int)normal.x, (int)normal.z);
+                if (map[outside.x, outside.y] != 0 && map[outside.x, outside.y] != 3) return false;
+                RegisterEntranceEdge(outside, inside);
+                doorRegistered = true;
+            }
+            if (!doorRegistered) return false;
+            Vector3 center = aperture;
+            center.y = 0.06f;
+            if (xSide) center.x = side == 0 ? minX : maxX;
+            else center.z = side == 2 ? minZ : maxZ;
+            roomEntrances.Add(new RoomEntrance { Door = door, Center = center, Normal = normal, Width = width });
+            registered = true;
+        }
+        return registered;
+    }
+
+    bool ValidateRoomDoorAccess()
+    {
+        // The door leaf itself is allowed to be closed during generation.
+        // Check the physical aperture with only that door's leaves removed.
+        foreach (RoomEntrance entrance in roomEntrances)
+        {
+            List<Collider> disabled = new List<Collider>();
+            foreach (Collider leaf in entrance.Door.GetLeafColliders())
+                if (leaf.enabled && !leaf.isTrigger)
+                {
+                    leaf.enabled = false;
+                    disabled.Add(leaf);
+                }
+            Physics.SyncTransforms();
+            bool clear = false;
+            Vector3 tangent = Vector3.Cross(Vector3.up, entrance.Normal);
+            float radius = Mathf.Max(0.35f, spawnRadius);
+            foreach (float offset in new[] { 0f, -entrance.Width * 0.2f, entrance.Width * 0.2f })
+            {
+                Vector3 from = entrance.Center + tangent * offset - entrance.Normal * 2.5f;
+                Vector3 bottom = from + Vector3.up * radius;
+                Vector3 top = from + Vector3.up * Mathf.Max(radius, spawnHeight - radius);
+                Vector3 distance = entrance.Normal * 5f;
+                if (!Physics.CheckCapsule(bottom, top, radius, ~0, QueryTriggerInteraction.Ignore) &&
+                    !Physics.CapsuleCast(bottom, top, radius, entrance.Normal, 5f, ~0, QueryTriggerInteraction.Ignore) &&
+                    !Physics.CheckCapsule(bottom + distance, top + distance, radius, ~0, QueryTriggerInteraction.Ignore))
+                { clear = true; break; }
+            }
+            foreach (Collider leaf in disabled) leaf.enabled = true;
+            Physics.SyncTransforms();
+            if (!clear)
+            {
+                Debug.LogWarning($"[MapGenerator] Door {entrance.Door.name} at {entrance.Center} is physically blocked.");
+                return false;
+            }
+        }
+        return true;
     }
 
     static Vector3 BreakerBesideRoom111Door(DoorInteraction door, float wallFaceX)
@@ -1120,7 +1239,7 @@ public class MapGenerator : MonoBehaviour
     }
 
     // [개선] 1자 도로 없이 최소 거리로만 자연스럽게 섬 연결
-    // Rooms connect to corridors only through their south door cell.
+    // Rooms connect only through their actual registered entrance cells.
     bool IsConnectedEdge(Vector2Int from, Vector2Int to)
     {
         if (to.x < 0 || to.x >= mapSize || to.y < 0 || to.y >= mapSize)
@@ -1132,8 +1251,8 @@ public class MapGenerator : MonoBehaviour
         if (current == 2 || neighbor == 2)
         {
             if (current == 2 && neighbor == 2) return true;
-            return (current == 3 && neighbor == 2 && to == from + Vector2Int.up) ||
-                   (current == 2 && neighbor == 3 && to == from + Vector2Int.down);
+            return current == 3 && neighbor == 2 && roomEntranceEdges.Contains(EmptyEdgeKey(from.x, from.y, to.x, to.y)) ||
+                   current == 2 && neighbor == 3 && roomEntranceEdges.Contains(EmptyEdgeKey(to.x, to.y, from.x, from.y));
         }
         return true;
     }
