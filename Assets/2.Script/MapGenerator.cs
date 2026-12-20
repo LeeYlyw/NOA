@@ -49,7 +49,7 @@ public class MapGenerator : MonoBehaviour
     [Range(1, 50)] public int maxGenerationAttempts = 12;
 
     [Header("복도 랜덤 소품")]
-    [Min(0)] public int corridorPropCount = 36;
+    [Min(0)] public int corridorPropCount = 88;
     public GameObject[] corridorPropPrefabs;
     [Min(0.5f)] public float corridorPropMinSize = 1.6f;
     [Min(0f)] public float corridorPropWallClearance = 0.5f;
@@ -207,7 +207,16 @@ public class MapGenerator : MonoBehaviour
                 }
                 ValidateDecoratedNavigation();
             }
-            Debug.Log($"[MapGenerator] Corridor props: {corridorProps?.childCount ?? 0}/{corridorPropCount} active after navigation checks (seed {selectedSeed}).");
+            Dictionary<string, int> corridorModelCounts = new Dictionary<string, int>();
+            if (corridorProps != null)
+                foreach (Transform prop in corridorProps)
+                {
+                    corridorModelCounts.TryGetValue(prop.name, out int count);
+                    corridorModelCounts[prop.name] = count + 1;
+                }
+            Debug.Log($"[MapGenerator] Corridor props: {corridorProps?.childCount ?? 0}/{corridorPropCount} active after navigation checks (seed {selectedSeed}), {corridorModelCounts.Count} distinct models.");
+            foreach (KeyValuePair<string, int> entry in corridorModelCounts)
+                Debug.Log($"[MapGenerator] Corridor model {entry.Key}: {entry.Value}");
             // Reserve two player locations and two genuinely clear monster
             // locations before accepting a layout. Never fall back into a wall.
             int clearMonster1Points = 0;
@@ -613,97 +622,157 @@ public class MapGenerator : MonoBehaviour
         Transform root = CreateGroup("Corridor Props", transform);
         float offset = -(mapSize * tileSize) / 2f + tileSize / 2f;
         List<Vector2Int> cells = new List<Vector2Int>();
+        Vector2Int[] directions = { Vector2Int.right, Vector2Int.up, Vector2Int.left, Vector2Int.down };
         for (int x = 0; x < mapSize; x++)
             for (int z = 0; z < mapSize; z++)
                 if (map[x, z] == 1) cells.Add(new Vector2Int(x, z));
-        // Fisher-Yates: the map seed already initialized Unity's random state.
         for (int i = cells.Count - 1; i > 0; i--)
         {
             int j = Random.Range(0, i + 1);
             Vector2Int temp = cells[i]; cells[i] = cells[j]; cells[j] = temp;
         }
-        int placed = 0, sizeRejected = 0, collisionRejected = 0;
-        string firstBlockingCollider = null;
+
+        int placed = 0;
+        Dictionary<GameObject, int> modelCounts = new Dictionary<GameObject, int>();
+        Dictionary<Vector2Int, GameObject> firstByCell = new Dictionary<Vector2Int, GameObject>();
+        // Spread furniture throughout the corridor network before allowing a second
+        // prop in a cell. Intersections remain open unless they have a solid wall.
+        for (int pass = 0; pass < 2 && placed < corridorPropCount; pass++)
         foreach (Vector2Int cell in cells)
         {
             if (placed >= corridorPropCount) break;
-            // Try all four corners while keeping both centerline passages clear.
-            for (int attempt = 0; attempt < 12 && placed < corridorPropCount; attempt++)
-            {
-                GameObject prefab = corridorPropPrefabs[Random.Range(0, corridorPropPrefabs.Length)];
-                if (prefab == null) continue;
-                Vector3 center = new Vector3(offset + cell.x * tileSize, 0f,
-                                             offset + cell.y * tileSize);
-                int corner = attempt % 4;
-                float rotation = 90f * Random.Range(0, 4);
-                GameObject prop = Instantiate(prefab, center, Quaternion.Euler(0f, rotation, 0f), root);
-                Renderer[] renderers = prop.GetComponentsInChildren<Renderer>();
-                if (renderers.Length == 0) { DisposeGeneratedObject(prop); continue; }
-                Bounds bounds = renderers[0].bounds;
-                for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
-                float largestSize = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
-                if (largestSize < 0.01f) { DisposeGeneratedObject(prop); continue; }
-                if (largestSize < corridorPropMinSize)
-                {
-                    prop.transform.localScale *= corridorPropMinSize / largestSize;
-                    Physics.SyncTransforms();
-                    bounds = renderers[0].bounds;
-                    for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
-                }
-                float margin = corridorPropWallClearance;
-                Vector3 half = bounds.extents + new Vector3(margin, 0f, margin);
-                float minX = half.x + spawnRadius + 0.35f;
-                float minZ = half.z + spawnRadius + 0.35f;
-                float maxX = tileSize * 0.5f - half.x - 0.15f;
-                float maxZ = tileSize * 0.5f - half.z - 0.15f;
-                if (minX > maxX || minZ > maxZ)
-                {
-                    sizeRejected++;
-                    DisposeGeneratedObject(prop);
-                    continue;
-                }
+            Vector3 center = new Vector3(offset + cell.x * tileSize, 0f, offset + cell.y * tileSize);
+            List<Vector2Int> walls = new List<Vector2Int>();
+            foreach (Vector2Int direction in directions)
+                if (NeedsCorridorWall(cell.x, cell.y, cell.x + direction.x, cell.y + direction.y))
+                    walls.Add(direction);
+            if (walls.Count == 0) continue;
 
-                // The imported mesh pivot is not necessarily at the center of
-                // the furniture. Place its measured bounds, not its pivot.
-                float offsetX = Random.Range(minX, maxX) * (corner % 2 == 0 ? 1f : -1f);
-                float offsetZ = Random.Range(minZ, maxZ) * (corner < 2 ? 1f : -1f);
-                Vector3 target = center + new Vector3(offsetX, 0f, offsetZ);
-                Vector3 shift = new Vector3(target.x - bounds.center.x, -bounds.min.y,
-                    target.z - bounds.center.z);
-                prop.transform.position += shift;
-                Physics.SyncTransforms();
-                bounds.center += shift;
-                bool clear = true;
-                // Ignore the floor contact beneath the furniture, but test the
-                // full horizontal footprint and all space above floor level.
-                float bottom = Mathf.Max(0.22f, bounds.min.y + 0.05f);
-                float top = Mathf.Max(bottom + 0.05f, bounds.max.y);
-                Vector3 checkCenter = new Vector3(bounds.center.x, (bottom + top) * 0.5f, bounds.center.z);
-                Vector3 checkHalf = new Vector3(half.x, (top - bottom) * 0.5f, half.z);
-                foreach (Collider hit in Physics.OverlapBox(checkCenter, checkHalf, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore))
+            bool nearPower = false, nearRoom = false;
+            for (int i = 0; i < powerRoomCount; i++)
+                if (PlanarDistance(center, powerRoomBreakerPositions[i]) < 16f) nearPower = true;
+            foreach (DoorInteraction door in spawnedDoors)
+                if (door != null && PlanarDistance(center, door.GetNetworkAnchor()) < 12f) nearRoom = true;
+
+            int wallStart = Random.Range(0, walls.Count);
+            int modelStart = Random.Range(0, corridorPropPrefabs.Length);
+            HashSet<GameObject> attemptedModels = new HashSet<GameObject>();
+            for (int attempt = 0; attempt < 18; attempt++)
+            {
+                Vector2Int wall = walls[(wallStart + attempt) % walls.Count];
+                Vector3 outward = new Vector3(wall.x, 0f, wall.y);
+                GameObject prefab = null;
+                int bestScore = int.MaxValue;
+                // Prefer the equipment expected in this area, with a diversity
+                // penalty so one small model cannot dominate every corridor.
+                for (int i = 0; i < corridorPropPrefabs.Length; i++)
                 {
-                    if (hit.transform.IsChildOf(prop.transform) || hit.bounds.max.y <= 0.22f) continue;
-                    firstBlockingCollider ??= hit.name;
-                    clear = false;
-                    break;
+                    GameObject candidate = corridorPropPrefabs[(modelStart + attempt + i) % corridorPropPrefabs.Length];
+                    if (candidate == null || attemptedModels.Contains(candidate) || (firstByCell.TryGetValue(cell, out GameObject first) && candidate == first)) continue;
+                    string name = candidate.name;
+                    bool utility = name.Contains("Electrical") || name.Contains("Barrel");
+                    bool waiting = name.Contains("Bench") || name.Contains("Cart");
+                    bool preferred = nearPower ? utility : nearRoom ? waiting : !utility && !waiting;
+                    modelCounts.TryGetValue(candidate, out int count);
+                    int score = count * 2 + (preferred ? 0 : 4) + Random.Range(0, 4);
+                    if (score >= bestScore) continue;
+                    bestScore = score;
+                    prefab = candidate;
                 }
-                if (!clear)
-                {
-                    collisionRejected++;
-                    // Destroy is deferred during play; prevent a rejected prop from
-                    // blocking the next candidate in this same generation pass.
-                    prop.SetActive(false);
-                    DisposeGeneratedObject(prop);
-                    continue;
-                }
+                if (prefab == null) { attemptedModels.Clear(); continue; }
+                attemptedModels.Add(prefab);
+                // A long wall can hold adjacent equipment without putting it
+                // across a doorway. First try the center of that wall; later try
+                // its two ends, where a second object can share the same area.
+                int slot = pass == 0 ? attempt % 3 : (attempt % 2 == 0 ? 1 : 2);
+                if (!TryPlaceCorridorProp(prefab, cell, center, outward, slot, root)) continue;
                 placed++;
+                modelCounts.TryGetValue(prefab, out int previousCount);
+                modelCounts[prefab] = previousCount + 1;
+                if (!firstByCell.ContainsKey(cell)) firstByCell.Add(cell, prefab);
                 break;
             }
         }
-        if (placed < corridorPropCount)
-            Debug.LogWarning($"[MapGenerator] Corridor props: placed {placed}/{corridorPropCount}; " +
-                $"size rejected {sizeRejected}, collision rejected {collisionRejected}, first blocker {firstBlockingCollider ?? "none"}.");
+        Debug.Log($"[MapGenerator] Corridor props placed against walls: {placed}/{corridorPropCount}, models={modelCounts.Count}.");
         return root;
+    }
+
+    bool TryPlaceCorridorProp(GameObject prefab, Vector2Int cell, Vector3 center, Vector3 outward, int slot, Transform root)
+    {
+        GameObject prop = Instantiate(prefab, center, Quaternion.LookRotation(-outward), root);
+        Renderer[] renderers = prop.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0) { DisposeGeneratedObject(prop); return false; }
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+        float largestSize = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+        if (largestSize < 0.01f) { DisposeGeneratedObject(prop); return false; }
+        if (largestSize < corridorPropMinSize)
+        {
+            prop.transform.localScale *= corridorPropMinSize / largestSize;
+            Physics.SyncTransforms();
+            bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+        }
+        // Measure both graphics and solid collision bounds, which may differ.
+        Physics.SyncTransforms();
+        foreach (Collider collider in prop.GetComponentsInChildren<Collider>())
+            if (collider.enabled && !collider.isTrigger) bounds.Encapsulate(collider.bounds);
+        Vector3 tangent = new Vector3(outward.z, 0f, -outward.x);
+        float depth = Mathf.Abs(outward.x) * bounds.extents.x + Mathf.Abs(outward.z) * bounds.extents.z;
+        float width = Mathf.Abs(tangent.x) * bounds.extents.x + Mathf.Abs(tangent.z) * bounds.extents.z;
+        float maxAlong = tileSize * 0.5f - width - corridorPropWallClearance - 0.2f;
+        if (maxAlong < 0f) { DisposeGeneratedObject(prop); return false; }
+        float along = slot == 0 ? 0f : Mathf.Min(2.8f, maxAlong) * (slot == 1 ? -1f : 1f);
+        float wallDistance = float.PositiveInfinity;
+        Vector3 rayStart = center + tangent * along + Vector3.up * 1.2f;
+        foreach (RaycastHit hit in Physics.RaycastAll(rayStart, outward, tileSize * 0.6f, ~0, QueryTriggerInteraction.Ignore))
+            if (hit.collider.transform.IsChildOf(wallsRoot) && hit.distance >= tileSize * 0.3f)
+                wallDistance = Mathf.Min(wallDistance, hit.distance);
+        if (float.IsPositiveInfinity(wallDistance)) { DisposeGeneratedObject(prop); return false; }
+        float radial = Mathf.Min(wallDistance, tileSize * 0.5f) - depth - corridorPropWallClearance;
+        if (radial - depth < spawnRadius + 0.8f) { DisposeGeneratedObject(prop); return false; }
+        Vector3 target = center + outward * radial + tangent * along;
+        Vector3 shift = new Vector3(target.x - bounds.center.x, -bounds.min.y, target.z - bounds.center.z);
+        prop.transform.position += shift;
+        bounds.center += shift;
+        Physics.SyncTransforms();
+
+        // Keep mission entrances, breakers and the middle of open passages clear.
+        foreach (DoorInteraction door in spawnedDoors)
+            if (door != null && PlanarDistance(bounds.ClosestPoint(door.GetNetworkAnchor()), door.GetNetworkAnchor()) < 2.25f)
+            { DisposeGeneratedObject(prop); return false; }
+        for (int i = 0; i < powerRoomCount; i++)
+            if (PlanarDistance(bounds.ClosestPoint(powerRoomBreakerPositions[i]), powerRoomBreakerPositions[i]) < 2.5f)
+            { DisposeGeneratedObject(prop); return false; }
+        float bottom = Mathf.Max(0.22f, bounds.min.y + 0.05f);
+        float top = Mathf.Max(bottom + 0.05f, bounds.max.y);
+        Vector3 checkCenter = new Vector3(bounds.center.x, (bottom + top) * 0.5f, bounds.center.z);
+        // The wall is intentionally close behind the furniture; keep a smaller
+        // tolerance there while reserving room between neighboring props.
+        Vector3 checkHalf = new Vector3(bounds.extents.x + 0.25f, (top - bottom) * 0.5f, bounds.extents.z + 0.25f);
+        foreach (Collider hit in Physics.OverlapBox(checkCenter, checkHalf, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.transform.IsChildOf(prop.transform) || hit.bounds.max.y <= 0.22f) continue;
+            DisposeGeneratedObject(prop);
+            return false;
+        }
+        // The same capsule checks used by map generation prevent a prop from
+        // breaking a center-to-center corridor edge even before NavMesh baking.
+        foreach (Vector3 direction in new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back })
+        {
+            if (Vector3.Dot(direction, outward) > 0.5f) continue;
+            Vector3 neighbor = center + direction * tileSize;
+            Vector2Int next = cell + new Vector2Int(Mathf.RoundToInt(direction.x), Mathf.RoundToInt(direction.z));
+            if (next.x < 0 || next.y < 0 || next.x >= mapSize || next.y >= mapSize) continue;
+            if (IsWalkableEdge(cell, next) && !IsPassageClear(center + Vector3.up * 0.06f, neighbor + Vector3.up * 0.06f))
+            { DisposeGeneratedObject(prop); return false; }
+        }
+        return true;
+    }
+
+    static float PlanarDistance(Vector3 a, Vector3 b)
+    {
+        return Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
     }
 
     void CreateGameplayGroups()
