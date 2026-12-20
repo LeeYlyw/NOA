@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using Unity.AI.Navigation;
@@ -15,6 +16,11 @@ public sealed class Room111LeverGate : MonoBehaviour
 
     private Transform lever;
     private Transform emergencyLever;
+    private Transform emergencyHandle;
+    private Quaternion emergencyHandleRestRotation;
+    private Quaternion emergencyHandleDownRotation;
+    private Mesh emergencyPlateMesh;
+    private Mesh emergencyMovingMesh;
     private Transform wall;
     private Vector3 closedPosition;
     private bool raised;
@@ -44,6 +50,8 @@ public sealed class Room111LeverGate : MonoBehaviour
         emergencyLever = transform.Find("Lever (1)");
         if (emergencyLever == null)
             Debug.LogWarning("[Room111LeverGate] Interior emergency lever is missing.", this);
+        else
+            SetupEmergencyHandle();
         wall = transform.Find("Lift wall 1");
         entrancePanel = wall.Find("Lift entrance panel");
         entranceClosedPosition = entrancePanel.localPosition;
@@ -143,6 +151,10 @@ public sealed class Room111LeverGate : MonoBehaviour
                 emergencyUntil = Time.unscaledTime + 1f;
             else emergencyOpen = false;
         }
+        if (emergencyHandle != null)
+            emergencyHandle.localRotation = Quaternion.RotateTowards(emergencyHandle.localRotation,
+                emergencyOpen ? emergencyHandleDownRotation : emergencyHandleRestRotation,
+                Time.deltaTime * 240f);
         if (emergencyDoor != null)
             emergencyDoor.localPosition = Vector3.MoveTowards(emergencyDoor.localPosition,
                 new Vector3(-15.1f, PassageClearHeight * 0.5f +
@@ -191,6 +203,147 @@ public sealed class Room111LeverGate : MonoBehaviour
             wallAudio.Stop();
             wallAudio.PlayOneShot(clip, 1f);
         }
+    }
+
+    // The imported lever is one mesh, but its plate, hinge, shaft and grip are
+    // disconnected islands. Separate the last two so only the handle pivots.
+    private void SetupEmergencyHandle()
+    {
+        MeshFilter filter = emergencyLever.GetComponentInChildren<MeshFilter>();
+        MeshRenderer renderer = filter != null ? filter.GetComponent<MeshRenderer>() : null;
+        Mesh source = filter != null ? filter.sharedMesh : null;
+        if (source == null || renderer == null || !source.isReadable)
+        {
+            Debug.LogWarning("[Room111LeverGate] Emergency lever mesh is missing or not readable.", this);
+            return;
+        }
+
+        Vector3[] vertices = source.vertices;
+        int[] parents = new int[vertices.Length];
+        var positions = new Dictionary<Vector3Int, int>();
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            parents[i] = i;
+            Vector3 p = vertices[i] * 10000f;
+            var key = new Vector3Int(Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.y), Mathf.RoundToInt(p.z));
+            if (positions.TryGetValue(key, out int previous)) Join(parents, i, previous);
+            else positions.Add(key, i);
+        }
+
+        int[][] triangles = new int[source.subMeshCount][];
+        for (int submesh = 0; submesh < triangles.Length; submesh++)
+        {
+            triangles[submesh] = source.GetTriangles(submesh);
+            int[] indices = triangles[submesh];
+            for (int i = 0; i < indices.Length; i += 3)
+            {
+                Join(parents, indices[i], indices[i + 1]);
+                Join(parents, indices[i], indices[i + 2]);
+            }
+        }
+
+        var counts = new Dictionary<int, int>();
+        var bounds = new Dictionary<int, Bounds>();
+        for (int submesh = 0; submesh < triangles.Length; submesh++)
+        {
+            int[] indices = triangles[submesh];
+            for (int i = 0; i < indices.Length; i += 3)
+            {
+                int group = Root(parents, indices[i]);
+                counts[group] = counts.TryGetValue(group, out int count) ? count + 1 : 1;
+                for (int corner = 0; corner < 3; corner++)
+                {
+                    Vector3 point = vertices[indices[i + corner]];
+                    if (bounds.TryGetValue(group, out Bounds box)) { box.Encapsulate(point); bounds[group] = box; }
+                    else bounds.Add(group, new Bounds(point, Vector3.zero));
+                }
+            }
+        }
+        var groups = new List<int>(counts.Keys);
+        groups.Sort((a, b) => counts[b].CompareTo(counts[a]));
+        if (groups.Count != 4)
+        {
+            Debug.LogWarning("[Room111LeverGate] Unexpected emergency lever mesh islands: " + groups.Count, this);
+            return;
+        }
+
+        // Source FBX islands by triangle count: grip, plate, hinge, shaft.
+        int grip = groups[0], plate = groups[1], hinge = groups[2], shaft = groups[3];
+        Vector3 pivot = bounds[hinge].center;
+        emergencyPlateMesh = Instantiate(source);
+        emergencyPlateMesh.name = "Emergency lever fixed plate";
+        emergencyMovingMesh = Instantiate(source);
+        emergencyMovingMesh.name = "Emergency lever moving handle";
+        Mesh plateMesh = emergencyPlateMesh;
+        Mesh handleMesh = emergencyMovingMesh;
+        Vector3[] movingVertices = handleMesh.vertices;
+        for (int i = 0; i < movingVertices.Length; i++) movingVertices[i] -= pivot;
+        handleMesh.vertices = movingVertices;
+        for (int submesh = 0; submesh < triangles.Length; submesh++)
+        {
+            var fixedTriangles = new List<int>();
+            var movingTriangles = new List<int>();
+            int[] indices = triangles[submesh];
+            for (int i = 0; i < indices.Length; i += 3)
+            {
+                var target = Root(parents, indices[i]) == grip || Root(parents, indices[i]) == shaft
+                    ? movingTriangles : fixedTriangles;
+                target.Add(indices[i]); target.Add(indices[i + 1]); target.Add(indices[i + 2]);
+            }
+            plateMesh.SetTriangles(fixedTriangles, submesh, false);
+            handleMesh.SetTriangles(movingTriangles, submesh, false);
+        }
+        plateMesh.bounds = source.bounds;
+        handleMesh.bounds = new Bounds(source.bounds.center - pivot, source.bounds.size);
+        filter.sharedMesh = plateMesh;
+        GameObject moving = new GameObject("Emergency lever handle");
+        emergencyHandle = moving.transform;
+        emergencyHandle.SetParent(filter.transform, false);
+        emergencyHandle.localPosition = pivot;
+        moving.AddComponent<MeshFilter>().sharedMesh = handleMesh;
+        moving.AddComponent<MeshRenderer>().sharedMaterials = renderer.sharedMaterials;
+
+        Vector3 size = bounds[plate].size;
+        int normal = size.x < size.y && size.x < size.z ? 0 : size.y < size.z ? 1 : 2;
+        int hingeAxis = -1, verticalAxis = -1;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            if (axis == normal) continue;
+            if (hingeAxis < 0) hingeAxis = axis;
+            else verticalAxis = axis;
+        }
+        if (size[hingeAxis] > size[verticalAxis])
+        {
+            int other = hingeAxis;
+            hingeAxis = verticalAxis;
+            verticalAxis = other;
+        }
+        Vector3 axisVector = hingeAxis == 0 ? Vector3.right : hingeAxis == 1 ? Vector3.up : Vector3.forward;
+        Vector3 upright = verticalAxis == 0 ? Vector3.right : verticalAxis == 1 ? Vector3.up : Vector3.forward;
+        Vector3 gripOffset = bounds[grip].center - pivot;
+        if (Vector3.Dot(gripOffset, upright) < 0f) upright = -upright;
+        float angle = 55f;
+        if (Vector3.Dot(Quaternion.AngleAxis(-angle, axisVector) * gripOffset, upright) <
+            Vector3.Dot(Quaternion.AngleAxis(angle, axisVector) * gripOffset, upright)) angle = -angle;
+        emergencyHandleRestRotation = emergencyHandle.localRotation;
+        emergencyHandleDownRotation = emergencyHandleRestRotation * Quaternion.AngleAxis(angle, axisVector);
+    }
+
+    private void OnDestroy()
+    {
+        if (emergencyPlateMesh != null) Destroy(emergencyPlateMesh);
+        if (emergencyMovingMesh != null) Destroy(emergencyMovingMesh);
+    }
+
+    private static int Root(int[] parents, int i)
+    {
+        while (parents[i] != i) { parents[i] = parents[parents[i]]; i = parents[i]; }
+        return i;
+    }
+
+    private static void Join(int[] parents, int a, int b)
+    {
+        parents[Root(parents, a)] = Root(parents, b);
     }
 
     private bool IsNearEmergencyLever(Transform player)
