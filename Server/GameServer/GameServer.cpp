@@ -411,6 +411,25 @@ float Distance2D(const Vec3& a, const Vec3& b)
     return std::sqrt(dx * dx + dz * dz);
 }
 
+static bool LeverRoomPowerReady()
+{
+    if (!powerQuestEnabled) return true;
+    auto lever = trustedPropSpawns.find("Lever:1");
+    if (lever == trustedPropSpawns.end()) return false;
+    int nearest = -1;
+    float nearestDistance = 8.0f;
+    for (int index = 0; index < 3; ++index)
+    {
+        auto breaker = trustedItemSpawns.find(243 + index);
+        if (breaker == trustedItemSpawns.end()) continue;
+        float distance = Distance2D(lever->second.position, breaker->second.position);
+        if (distance >= nearestDistance) continue;
+        nearest = index;
+        nearestDistance = distance;
+    }
+    return nearest >= 0 && breakerRepaired[nearest];
+}
+
 float Clamp(float value, float minValue, float maxValue)
 {
     if (value < minValue)
@@ -2197,6 +2216,12 @@ void ProcessClientPacket(
             return;
         }
         PropState& state = propStates[key];
+        if ((found->second.kind == "Lever" || found->second.kind == "EmergencyExit") &&
+            !LeverRoomPowerReady())
+        {
+            SendPacket(matchSockets[playerId], "S_PROP_DENIED|POWER");
+            return;
+        }
         if (found->second.kind == "EmergencyExit")
         {
             // The room is west of its escape passage; exterior requests cannot open it.

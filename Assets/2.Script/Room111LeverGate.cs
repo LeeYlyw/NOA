@@ -8,6 +8,7 @@ using Unity.AI.Navigation;
 public sealed class Room111LeverGate : MonoBehaviour
 {
     public int NetworkId { get; private set; } = 1;
+    public int RequiredBreakerIndex { get; private set; } = -1;
     public Vector3 LeverPosition => lever.position;
     // Align the passage with the original moving entrance on the south side.
     private const float PassageZ = -2.9f;
@@ -45,9 +46,14 @@ public sealed class Room111LeverGate : MonoBehaviour
 
     public void ApplyEmergencyState(bool open) { emergencyOpen = open; }
 
-    public void Initialize(int id)
+    private bool IsPowerReady => RequiredBreakerIndex >= 0 &&
+        PowerRestoration.Instance != null &&
+        PowerRestoration.Instance.IsBreakerRepaired(RequiredBreakerIndex);
+
+    public void Initialize(int id, int breakerIndex)
     {
         NetworkId = id;
+        RequiredBreakerIndex = breakerIndex;
     }
 
     private void Awake()
@@ -151,7 +157,7 @@ public sealed class Room111LeverGate : MonoBehaviour
         PlayerController controller = player != null ? player.GetComponent<PlayerController>() : null;
         bool alive = controller != null && !controller.IsDeadState;
         Vector3 local = player != null ? transform.InverseTransformPoint(player.position) : Vector3.zero;
-        bool insideExit = alive && IsNearEmergencyLever(player);
+        bool insideExit = alive && IsPowerReady && IsNearEmergencyLever(player);
         if (insideExit && Cursor.lockState == CursorLockMode.Locked && Input.GetKeyDown(KeyCode.F))
         {
             if (network.offlineMode) { emergencyOpen = true; emergencyUntil = Time.unscaledTime + 10f; }
@@ -183,7 +189,8 @@ public sealed class Room111LeverGate : MonoBehaviour
         bool inRange = player != null &&
             Vector2.Distance(new Vector2(player.position.x, player.position.z),
                 new Vector2(LeverPosition.x, LeverPosition.z)) <= 2.7f;
-        bool holding = alive && inRange && Cursor.lockState == CursorLockMode.Locked && Input.GetKey(KeyCode.F);
+        bool holding = alive && IsPowerReady && inRange &&
+            Cursor.lockState == CursorLockMode.Locked && Input.GetKey(KeyCode.F);
         if (network == null || network.offlineMode)
         {
             bool insideX = local.x < 5f || (local.x < 5.55f && Mathf.Abs(local.z - PassageZ) < 2.4f);
@@ -387,9 +394,11 @@ public sealed class Room111LeverGate : MonoBehaviour
         NetworkClient network = NetworkClient.Instance;
         Transform player = network != null ? network.localPlayerTransform : null;
         if (IsNearEmergencyLever(player))
-            InteractionPrompt.Draw(emergencyOpen ? "" : "F",
+            InteractionPrompt.Draw(!IsPowerReady || emergencyOpen ? "" : "F",
+                !IsPowerReady ? "발전기를 먼저 수리하세요" :
                 emergencyOpen ? "비상 통로 열림" : "비상 통로 열기 (10초)");
         if (player == null || Vector3.Distance(player.position, LeverPosition) > 2.8f) return;
-        InteractionPrompt.Draw("F", "누르고 있으면 벽이 올라갑니다");
+        InteractionPrompt.Draw(IsPowerReady ? "F" : "",
+            IsPowerReady ? "누르고 있으면 벽이 올라갑니다" : "발전기를 먼저 수리하세요");
     }
 }

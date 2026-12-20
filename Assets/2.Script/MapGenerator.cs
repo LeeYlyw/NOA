@@ -934,7 +934,7 @@ public class MapGenerator : MonoBehaviour
                     {
                         Room111LeverGate gate = roomInstance.GetComponent<Room111LeverGate>();
                         if (gate == null) gate = roomInstance.AddComponent<Room111LeverGate>();
-                        gate.Initialize(1);
+                        gate.Initialize(1, assignedPowerIndex);
                     }
                     Transform room212ItemSpawn = roomInstance.transform.Find("Random Item Spawn - Broken Grower");
                     if (room212ItemSpawn != null)
