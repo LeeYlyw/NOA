@@ -1968,7 +1968,8 @@ public class MapGenerator : MonoBehaviour
             spawnedPlayers.Add(player);
         }
 
-        Vector3 monsterPos = GetFarthestSpawnPoint(p1Pos, minMonsterDistance);
+        Vector3 monsterPos = GetEarlyMonsterSpawnPoint(monsterPrefab, p1Pos, 30f, spawnedPlayers.ConvertAll(player => player.transform.position).ToArray());
+        if (float.IsInfinity(monsterPos.x)) monsterPos = GetFarthestSpawnPoint(p1Pos, minMonsterDistance);
         if (float.IsInfinity(monsterPos.x)) return false;
         if (NavMesh.SamplePosition(monsterPos, out NavMeshHit monsterHit, 2f, NavMesh.AllAreas) &&
             Vector2.Distance(new Vector2(monsterPos.x, monsterPos.z),
@@ -2009,7 +2010,8 @@ public class MapGenerator : MonoBehaviour
         if (monster3Prefab != null)
         {
             occupiedPositions.Add(monster2Pos);
-            Vector3 monster3Pos = GetFarthestSpawnPointForPrefab(monster3Prefab, occupiedPositions.ToArray());
+            Vector3 monster3Pos = GetEarlyMonsterSpawnPoint(monster3Prefab, p1Pos, 42f, occupiedPositions.ToArray());
+            if (float.IsInfinity(monster3Pos.x)) monster3Pos = GetFarthestSpawnPointForPrefab(monster3Prefab, occupiedPositions.ToArray());
             if (float.IsInfinity(monster3Pos.x)) return false;
             if (!NavMesh.SamplePosition(monster3Pos, out NavMeshHit monster3Hit, 2f, NavMesh.AllAreas) ||
                 Vector2.Distance(new Vector2(monster3Pos.x, monster3Pos.z),
@@ -2885,6 +2887,37 @@ public class MapGenerator : MonoBehaviour
         if (bestIndex < 0) return GetRandomSpawnPoint(removePoint: true);
         Vector3 result = validSpawnPoints[bestIndex];
         validSpawnPoints.RemoveAt(bestIndex);
+        return result;
+    }
+
+    Vector3 GetEarlyMonsterSpawnPoint(GameObject prefab, Vector3 playerPosition, float desiredPathLength, Vector3[] occupied)
+    {
+        if (!NavMesh.SamplePosition(playerPosition, out NavMeshHit playerFloor, 3f, NavMesh.AllAreas))
+            return Vector3.positiveInfinity;
+        int bestIndex = -1;
+        float bestScore = float.PositiveInfinity;
+        NavMeshPath path = new NavMeshPath();
+        for (int i = 0; i < corridorMonsterSpawns.Count; i++)
+        {
+            Vector3 candidate = corridorMonsterSpawns[i];
+            if (Vector3.Distance(candidate, playerPosition) > desiredPathLength + 8f) continue;
+            bool tooClose = false;
+            foreach (Vector3 position in occupied)
+                if (Vector3.Distance(candidate, position) < 18f) { tooClose = true; break; }
+            if (tooClose || !IsMonsterSpawnClear(candidate, prefab)) continue;
+            if (!NavMesh.CalculatePath(playerFloor.position, candidate, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
+            float length = 0f;
+            Vector3[] corners = path.corners;
+            for (int c = 1; c < corners.Length; c++) length += Vector3.Distance(corners[c - 1], corners[c]);
+            if (length < 22f || length > desiredPathLength + 15f) continue;
+            // Prefer a nearby connected corridor around a corner rather than an immediate sightline.
+            float score = Mathf.Abs(length - desiredPathLength) + (NavMesh.Raycast(playerFloor.position, candidate, out _, NavMesh.AllAreas) ? 0f : 8f);
+            if (score < bestScore) { bestScore = score; bestIndex = i; }
+        }
+        if (bestIndex < 0) return Vector3.positiveInfinity;
+        Vector3 result = corridorMonsterSpawns[bestIndex];
+        corridorMonsterSpawns.RemoveAt(bestIndex);
+        Debug.Log($"[MapGenerator] Early monster spawn {Vector3.Distance(playerPosition, result):F1}m from player, preferred route {desiredPathLength:F0}m.");
         return result;
     }
 

@@ -42,7 +42,7 @@ def run():
     first.send("MOVE|1|15|0|15.9|0|0|0|0|1|0")
     second.send("MOVE|2|24|0|24|0|0|0|0|1|0")
     chase = first.wait("S_MONSTER_STATE|3|Vision|Chase", timeout=1).split("|")
-    assert float(chase[8]) == 4.5, chase
+    assert float(chase[8]) == 5.0, chase
     attack = first.wait("S_MONSTER_STATE|3|Vision|Attack", timeout=2).split("|")
     other = second.wait("S_MONSTER_STATE|3|Vision|Attack", timeout=2).split("|")
     assert attack == other, (attack, other)
@@ -55,7 +55,7 @@ def run():
     second.wait("S_PLAYER_DAMAGE|1|10|3", timeout=1)
     states = [packet.split("|") for packet in first.messages
               if packet.startswith("S_MONSTER_STATE|3|Vision|Attack|")]
-    assert any(s[9] == "1" and float(s[8]) > 4.5 and math.dist((float(s[4]), float(s[6])),
+    assert any(s[9] == "1" and float(s[8]) > 5.0 and math.dist((float(s[4]), float(s[6])),
                                          (float(attack[4]), float(attack[6]))) > 0.05
                for s in states), (attack, states)
 
@@ -64,21 +64,21 @@ def run():
     first.send("MOVE|1|15|0|17.9|0|3|0|0|1|0")
     first.messages = [m for m in first.messages if not m.startswith("S_MONSTER_STATE|3|")]
     first.wait("S_MONSTER_STATE|3|Vision|Chase", timeout=0.8)
-    print("PASS rear proximity detection, 4.5 m/s chase, lunge from beyond melee range, shared damage, recovery", flush=True)
+    print("PASS rear proximity detection, 5.0 m/s chase, lunge from beyond melee range, shared damage, recovery", flush=True)
 
 
 def run_target_priority():
     first, runner = start_open_match("15|0|12|2|0|22|2|0|2", roles=(0, 3))
     first.send("MOVE|1|15|0|7.5|0|0|0|0|1|0")
     chase = first.wait("S_MONSTER_STATE|1|Vision|Chase", timeout=1).split("|")
-    assert float(chase[8]) == 4.2, chase
+    assert float(chase[8]) == 4.8, chase
     # A slightly closer runner must not steal the current target by proximity alone.
     runner.send("MOVE|2|16|0|9|0|0|0|0|1|0")
     attack = first.wait("S_MONSTER_STATE|1|Vision|Attack", timeout=2).split("|")
     assert math.dist((float(attack[4]), float(attack[6])), (15, 7.5)) <= 2.05, attack
     assert (float(attack[12]), float(attack[14])) == (15, 7.5), attack
     first.wait("S_PLAYER_DAMAGE|1|10|1", timeout=2)
-    assert any(m.startswith("S_MONSTER_STATE|1|Vision|Attack|") and float(m.split("|")[8]) == 2.8
+    assert any(m.startswith("S_MONSTER_STATE|1|Vision|Attack|") and float(m.split("|")[8]) == 3.6
                for m in first.messages)
     assert not any(m.startswith("S_PLAYER_DAMAGE|2|10|1") for m in first.messages)
     runner.send("C_RUNNER_TAUNT|2")
@@ -87,7 +87,7 @@ def run_target_priority():
     runner.close()
     first.wait("S_CONNECTION|2|0")
     first.wait("S_PLAYER_DAMAGE|1|10|1", timeout=3)
-    print("PASS 4.2 m/s persistent chase, closer player does not steal target, taunt overrides, disconnect releases", flush=True)
+    print("PASS 4.8 m/s persistent chase, closer player does not steal target, taunt overrides, disconnect releases", flush=True)
 
 
 def run_lunge_dodge():
@@ -149,6 +149,21 @@ def run_locked_route():
     print("PASS locked route abandoned, alternative target acquired, locked door respected", flush=True)
 
 
+def run_crowd_limit():
+    first, second = start_open_match("15|0|16|19|0|12|13|0|16|17|0|16|19|0|13|15|0|15")
+    first.send("MOVE|1|15|0|12|0|0|0|0|1|0")
+    second.send("MOVE|2|15|0|11|0|0|0|0|1|0")
+    pump(0.6)
+    latest = {}
+    for message in first.messages:
+        if message.startswith("S_MONSTER_STATE|"):
+            parts = message.split("|")
+            latest[parts[1]] = parts[3]
+    chasing = [mid for mid, state in latest.items() if state in ("Chase", "Attack")]
+    assert len(latest) == 6 and 1 <= len(chasing) <= 3, (latest, chasing)
+    print("PASS six monsters near two adjacent players limited to three simultaneous pursuers", flush=True)
+
+
 def check(scenario):
     with tempfile.TemporaryFile() as log:
         server = subprocess.Popen([str(TEST_SERVER)], stdout=log, stderr=log,
@@ -169,3 +184,4 @@ if __name__ == "__main__":
     check(run_target_priority)
     check(run_lunge_dodge)
     check(run_locked_route)
+    check(run_crowd_limit)
