@@ -1,11 +1,12 @@
 param(
     [string[]]$RemoteAddress = @('LocalSubnet'),
-    [string]$RuleName = 'NOA-DedicatedServer-TCP-7777'
+    [string]$RuleName = 'NOA-DedicatedServer-TCP-7777',
+    [switch]$AllowInternet
 )
 
 $ErrorActionPreference = 'Stop'
 foreach ($address in $RemoteAddress) {
-    if ($address -eq 'LocalSubnet') { continue }
+    if ($address -eq 'LocalSubnet' -or ($address -eq 'Any' -and $AllowInternet)) { continue }
     $parsedAddress = $null
     if (-not [Net.IPAddress]::TryParse($address, [ref]$parsedAddress) -or
         $parsedAddress.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork -or

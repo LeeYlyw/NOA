@@ -106,9 +106,12 @@ $exitCode = 0
 try {
     if ($Mode -eq 'Prepare') {
         $serverPath = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'GameServer.exe')).Path
+        $homeHint = Join-Path $PSScriptRoot 'NOA_HomeAddress.json'
+        if (Test-Path -LiteralPath $homeHint) { Remove-Item -LiteralPath $homeHint -Force }
         $sha = [Security.Cryptography.SHA256]::Create()
         try { $id = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($serverPath.ToLowerInvariant()))).Replace('-', '').Substring(0, 16) }
         finally { $sha.Dispose() }
+        Get-NetFirewallRule -Name "NOA-Home-$id" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
         # Use a separate, path-specific LAN rule so existing home rules are preserved.
         & (Join-Path $PSScriptRoot 'ConfigureServerFirewall.ps1') -RuleName "NOA-Classroom-$id" -RemoteAddress LocalSubnet
         Write-Host 'PASS: 이 서버의 로컬 네트워크 TCP 7777 방화벽 설정 완료.' -ForegroundColor Green

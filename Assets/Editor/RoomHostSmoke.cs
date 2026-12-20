@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Threading.Tasks;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -28,6 +30,7 @@ public static class RoomHostSmoke
     {
         AudioListener.volume = 0f;
         AudioListener.pause = true;
+        CheckHomeAddress();
         SavePreference("NOA.ServerAddress");
         SavePreference(ResumeKey);
         PlayerPrefs.SetString("NOA.ServerAddress", "127.0.0.1");
@@ -39,6 +42,39 @@ public static class RoomHostSmoke
         network.serverPort = Port;
         SessionState.SetBool(Pending, true);
         EditorApplication.isPlaying = true;
+    }
+
+    private static void CheckHomeAddress()
+    {
+        foreach (NetworkInterface adapter in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (adapter.OperationalStatus != OperationalStatus.Up) continue;
+            IPInterfaceProperties properties = adapter.GetIPProperties();
+            string local = null, gateway = null;
+            foreach (UnicastIPAddressInformation item in properties.UnicastAddresses)
+                if (item.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(item.Address)) local = item.Address.ToString();
+            foreach (GatewayIPAddressInformation item in properties.GatewayAddresses)
+                if (item.Address.AddressFamily == AddressFamily.InterNetwork && !item.Address.Equals(IPAddress.Any)) gateway = item.Address.ToString();
+            if (local == null || gateway == null) continue;
+            string directory = Path.Combine("Library", "HomeAddressSmoke-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            string hint = Path.Combine(directory, "NOA_HomeAddress.json");
+            try
+            {
+                string json = "{\"publicAddress\":\"8.8.8.8\",\"localAddress\":\"" + local + "\",\"gatewayAddress\":\"" + gateway +
+                    "\",\"adapterId\":\"" + adapter.Id + "\",\"expiresUtc\":";
+                MethodInfo reader = typeof(RoomHost).GetMethod("TryReadHomeAddress", BindingFlags.NonPublic | BindingFlags.Static);
+                object[] args = { Path.Combine(directory, "GameServer.exe"), null };
+                File.WriteAllText(hint, json + DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds() + "}");
+                if (!(bool)reader.Invoke(null, args) || (string)args[1] != "8.8.8.8") throw new Exception("Home WAN address not applied");
+                File.WriteAllText(hint, json + DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds() + "}");
+                if ((bool)reader.Invoke(null, args)) throw new Exception("Expired home address was accepted");
+                Debug.Log("[ROOM_SMOKE] PASS home WAN hint applied on matching network and ignored after expiration");
+                return;
+            }
+            finally { File.Delete(hint); Directory.Delete(directory); }
+        }
+        Debug.Log("[ROOM_SMOKE] Home WAN hint check skipped: no active IPv4 gateway");
     }
 
     private static TcpClient ConnectGuest(string invite)
