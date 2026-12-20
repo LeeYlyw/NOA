@@ -1,5 +1,6 @@
 param(
-    [string[]]$RemoteAddress = @('LocalSubnet')
+    [string[]]$RemoteAddress = @('LocalSubnet'),
+    [string]$RuleName = 'NOA-DedicatedServer-TCP-7777'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,7 +23,6 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     throw 'Run this script in an administrator PowerShell.'
 }
 
-$ruleName = 'NOA-DedicatedServer-TCP-7777'
 $server = (Resolve-Path -LiteralPath $server).Path
 $existing = Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue
 if ($existing) {
