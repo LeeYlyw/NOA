@@ -15,6 +15,8 @@ public class LobbyManager : MonoBehaviour
     readonly string[] nicknames = new string[5];
     string nicknameInput;
     Vector2 hubScroll;
+    Vector2 guideScroll;
+    int activePage;
     public bool HasCompatibleServerState { get; private set; }
     int host;
     string serverAddress;
@@ -23,20 +25,16 @@ public class LobbyManager : MonoBehaviour
     GUIStyle labelStyle;
     GUIStyle buttonStyle;
     GUIStyle windowStyle;
+    GUIStyle sectionStyle;
+    GUIStyle keyStyle;
     AudioSource lobbyAmbience;
     static readonly string[] names = { "감지자", "탐색자", "치유자", "러너" };
+    static readonly string[] tabs = { "대기실", "조작키", "게임 설명" };
     static readonly string[] descriptions = {
-        "감지자: 단서에 가까워질수록 신호음이 강해집니다. 누구나 획득할 수 있습니다.",
-        "탐색자: 단서를 눈으로 확인할 수 있습니다. 누구나 단서를 획득할 수 있습니다.",
-        "치유자: E로 가까운 동료를 회복합니다. 단서 탐지는 할 수 없습니다.",
-        "러너: 더 빠르고 지구력이 높습니다. 단서 탐지는 할 수 없습니다."
-    };
-    static readonly string gameIntro =
-        "버려진 연구소에 갇힌 2~4명이 서로 다른 능력으로 협동해 단서를 모으고 탈출하는 공포 협동 게임입니다.";
-    static readonly string[] gameInfoLines = {
-        "목표: 2~4명이 협동해 맵의 단서를 모으고 탈출합니다.",
-        "협동: 발판 도형 퍼즐(한 명 설명·한 명 선택), 직업별 단서 탐지, 전원 복구를 함께 수행합니다.",
-        "진행: 대기실에서 닉네임·직업을 정하고 준비하면, 방장이 게임을 생성해 함께 입장합니다."
+        "감지자 · 단서 탐지 신호음을 이용해 동료에게 방향을 알려주세요.",
+        "탐색자 · Q로 퓨즈 위치를 탐지하고 팀의 수색을 돕습니다.",
+        "치유자 · Q로 주변 동료의 체력을 회복해 생존을 돕습니다.",
+        "러너 · 빠른 이동과 높은 지구력으로 몬스터를 유인합니다. Q로 도발할 수 있습니다."
     };
     void Awake() { Instance = this; }
     void Start()
@@ -114,6 +112,9 @@ public class LobbyManager : MonoBehaviour
             labelStyle = new GUIStyle(GUI.skin.label) { font = uiFont, wordWrap = true };
             buttonStyle = new GUIStyle(GUI.skin.button) { font = uiFont };
             windowStyle = new GUIStyle(GUI.skin.window) { font = uiFont };
+            sectionStyle = new GUIStyle(labelStyle) { fontStyle = FontStyle.Bold, fontSize = 17 };
+            sectionStyle.normal.textColor = new Color(0.65f, 0.95f, 0.89f);
+            keyStyle = new GUIStyle(labelStyle) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
         }
         float scale = Mathf.Clamp(Mathf.Min(Screen.width / 800f, Screen.height / 600f), 0.7f, 1.5f);
         Matrix4x4 previousMatrix = GUI.matrix;
@@ -130,6 +131,28 @@ public class LobbyManager : MonoBehaviour
         var net = NetworkClient.Instance;
         GUILayout.Space(16);
         GUILayout.Label(net.ConnectionStatus, labelStyle);
+        GUILayout.Space(6);
+        GUILayout.BeginHorizontal();
+        for (int page = 0; page < tabs.Length; page++)
+        {
+            Color previous = GUI.backgroundColor;
+            if (activePage == page) GUI.backgroundColor = new Color(0.45f, 0.85f, 0.78f);
+            if (GUILayout.Button(tabs[page], buttonStyle, GUILayout.Height(32)) && activePage != page)
+            {
+                activePage = page;
+                guideScroll = Vector2.zero;
+            }
+            GUI.backgroundColor = previous;
+        }
+        GUILayout.EndHorizontal();
+        if (activePage != 0)
+        {
+            guideScroll = GUILayout.BeginScrollView(guideScroll);
+            if (activePage == 1) DrawControls();
+            else DrawGameGuide();
+            GUILayout.EndScrollView();
+            return;
+        }
 
         // 1단계 — 로그인/접속: 닉네임을 입력하고 대기실에 입장한다.
         if (!net.IsConnected)
@@ -177,7 +200,7 @@ public class LobbyManager : MonoBehaviour
             for (int column = 0; column < 2; column++)
             {
                 int slot = row * 2 + column + 1;
-                GUILayout.BeginVertical(GUI.skin.box, GUILayout.Width(255f), GUILayout.Height(72f));
+                GUILayout.BeginVertical(GUI.skin.box, GUILayout.ExpandWidth(true), GUILayout.Height(72f));
                 string who = (connected[slot] && !string.IsNullOrEmpty(nicknames[slot]))
                     ? nicknames[slot] : "플레이어 " + slot;
                 GUILayout.Label(who + (host == slot ? "  [방장]" : "") +
@@ -189,22 +212,6 @@ public class LobbyManager : MonoBehaviour
             }
             GUILayout.EndHorizontal();
         }
-        GUILayout.Space(8);
-        GUILayout.BeginVertical(GUI.skin.box);
-        GUILayout.Label("게임 소개", labelStyle);
-        GUILayout.Label(gameIntro, labelStyle);
-        for (int i = 0; i < gameInfoLines.Length; i++) GUILayout.Label("· " + gameInfoLines[i], labelStyle);
-        GUILayout.EndVertical();
-        GUILayout.Space(8);
-        GUILayout.BeginVertical(GUI.skin.box);
-        GUILayout.Label("직업 소개", labelStyle);
-        for (int i = 0; i < names.Length; i++)
-        {
-            GUILayout.BeginVertical(GUI.skin.box);
-            GUILayout.Label(descriptions[i], labelStyle);
-            GUILayout.EndVertical();
-        }
-        GUILayout.EndVertical();
         GUILayout.Space(12);
         bool localReady = ready[Mathf.Clamp(net.playerId, 1, 4)];
         GUI.enabled = net.IsConnected && net.HasAssignedPlayerId && HasCompatibleServerState && !net.GameStarted;
@@ -258,5 +265,67 @@ public class LobbyManager : MonoBehaviour
         }
         GUI.enabled = true;
         GUILayout.EndScrollView();
+    }
+
+    void DrawControls()
+    {
+        GUILayout.Label("이동 · 시야", sectionStyle);
+        ControlRow("W A S D", "이동");
+        ControlRow("마우스", "시점 이동");
+        ControlRow("왼쪽 Shift", "달리기 (스태미나 소모)");
+        ControlRow("C", "앉기 / 일어서기");
+        ControlRow("Space", "점프");
+        ControlRow("U", "손전등 켜기 / 끄기");
+        GUILayout.Space(8);
+        GUILayout.Label("상호작용 · 협동", sectionStyle);
+        ControlRow("F", "문 열기, 가구 조사, 비상 통로 조작");
+        ControlRow("F 길게", "아이템·단서 획득, 협동 레버 유지");
+        ControlRow("E", "퓨즈 획득 / 차단기 수리 시작");
+        ControlRow("Space", "수리 중 초록 구간에서 타이밍 입력");
+        ControlRow("Q", "직업 능력 (탐색자·치유자·러너)");
+        ControlRow("Tab", "인벤토리 열기 / 닫기 · 아이템 클릭으로 사용");
+        ControlRow("J", "확보한 단서와 탈출 코드 확인");
+        ControlRow("1~4", "완전 사망 후 팀원 시점 전환");
+        ControlRow("F8", "네트워크 상태 보기");
+    }
+
+    void ControlRow(string key, string action)
+    {
+        GUILayout.BeginHorizontal(GUI.skin.box);
+        GUILayout.Label(key, keyStyle, GUILayout.Width(106f));
+        GUILayout.Label(action, labelStyle, GUILayout.ExpandWidth(true));
+        GUILayout.EndHorizontal();
+    }
+
+    void DrawGameGuide()
+    {
+        GUILayout.Label("연구소 탈출", sectionStyle);
+        GUILayout.Label("버려진 연구소에 갇힌 플레이어가 서로 다른 능력으로 협동해 제한 시간 10분 안에 탈출하는 게임입니다.", labelStyle);
+        GuideStep("1. 퓨즈 수색", "복도와 방을 조사해 퓨즈 및 생존 아이템을 확보하세요. 퓨즈는 인벤토리 6번째 칸에 따로 표시됩니다.");
+        GuideStep("2. 전원 복구", "퓨즈를 가지고 111호 전력실의 차단기 앞에서 E를 누르세요. 초록 구간에 Space를 맞혀 3회 성공하면 방의 단서를 획득할 수 있습니다.");
+        GuideStep("3. 협동 레버", "특수 전력실에서는 한 명이 F를 누른 채 레버를 유지하고, 다른 한 명이 내부로 들어갑니다. 안쪽에는 비상 통로 레버가 있습니다.");
+        GuideStep("4. 단서와 탈출", "전력실 3곳에서 단서를 확보하고 J로 기록을 확인하세요. 빨강·초록·파랑 숫자를 순서대로 입력해 탈출문을 열고 전원이 안으로 들어간 뒤 문을 닫으면 승리합니다.");
+        GuideStep("5. 생존", "몬스터를 피해 스태미나를 관리하고, 회복·은신·텔레포트·부활·소리 유인탄을 활용하세요. 시간이 끝나거나 팀 전체가 쓰러지면 실패합니다.");
+        GUILayout.Space(8);
+        GUILayout.Label("직업별 역할", sectionStyle);
+        foreach (string description in descriptions)
+            GUILayout.Label(description, labelStyle);
+        GUILayout.Space(8);
+        GUILayout.Label("생존 아이템", sectionStyle);
+        ControlRow("회복", "자신의 체력을 회복합니다.");
+        ControlRow("은신", "잠시 몬스터의 감지를 피할 수 있습니다.");
+        ControlRow("텔레포트", "살아 있는 동료 근처로 이동합니다.");
+        ControlRow("부활", "가까이 쓰러진 동료를 살립니다.");
+        ControlRow("소리 유인탄", "시선 방향으로 던져 주변 몬스터를 10초 동안 유인합니다.");
+        GUILayout.Space(8);
+        GUILayout.Label("팀원과 미니맵·상태창을 확인하고, 한 명이 몬스터를 유인하는 동안 다른 한 명이 임무를 진행하세요.", labelStyle);
+    }
+
+    void GuideStep(string heading, string description)
+    {
+        GUILayout.BeginVertical(GUI.skin.box);
+        GUILayout.Label(heading, sectionStyle);
+        GUILayout.Label(description, labelStyle);
+        GUILayout.EndVertical();
     }
 }
