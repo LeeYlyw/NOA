@@ -2318,9 +2318,12 @@ void ProcessClientPacket(
                 state.startedAt = nextActive ? GetTimeSeconds() : 0.0;
             state.active = nextActive;
         }
+        const bool personalFeedback = found->second.kind == "Barrel" ||
+            found->second.kind == "Bed" || found->second.kind == "Cabinet";
         BroadcastPacket(clientSocket1, clientSocket2,
             "S_PROP_STATE|" + found->second.kind + "|" + std::to_string(propId) + "|" +
-            std::to_string(state.active) + "|" + std::to_string(state.revealed));
+            std::to_string(state.active) + "|" + std::to_string(state.revealed) +
+            (personalFeedback ? "|" + std::to_string(playerId) : ""));
         return;
     }
     if (type == "C_REPAIR_CANCEL")

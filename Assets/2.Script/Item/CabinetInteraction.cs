@@ -170,7 +170,7 @@ public class CabinetInteraction : MonoBehaviour
         ApplyServerState(!isOpen);
     }
 
-    public void ApplyServerState(bool opening, bool restoring = false)
+    public void ApplyServerState(bool opening, bool restoring = false, bool showFeedback = true)
     {
         bool changed = isOpen != opening;
         isOpen = opening;
@@ -181,10 +181,10 @@ public class CabinetInteraction : MonoBehaviour
         bool playSound = IsWardrobe && changed && !restoring;
         if (playSound && opening && wardrobeOpenSound != null)
             wardrobeAudio.PlayOneShot(wardrobeOpenSound, 0.75f);
-        doorMotion = StartCoroutine(AnimateDoors(isOpen, playSound));
+        doorMotion = StartCoroutine(AnimateDoors(isOpen, playSound, showFeedback));
     }
 
-    private IEnumerator AnimateDoors(bool opening, bool playSound)
+    private IEnumerator AnimateDoors(bool opening, bool playSound, bool showFeedback)
     {
         Quaternion leftStart = leftHinge != null ? leftHinge.localRotation : Quaternion.identity;
         Quaternion rightStart = rightHinge != null ? rightHinge.localRotation : Quaternion.identity;
@@ -227,7 +227,7 @@ public class CabinetInteraction : MonoBehaviour
         {
             openedOnce = true;
             feedback = reward != null ? "아이템 발견" : "비어 있음";
-            feedbackUntil = Time.time + 1.5f;
+            if (showFeedback) feedbackUntil = Time.time + 1.5f;
         }
     }
 
