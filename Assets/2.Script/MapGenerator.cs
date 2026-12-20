@@ -88,6 +88,7 @@ public class MapGenerator : MonoBehaviour
     // 방별 캐비닛을 묶어 두고, 보상은 각 방에서 하나에만 넣는다.
     private readonly List<CabinetInteraction[]> cabinetRooms = new List<CabinetInteraction[]>();
     private readonly List<Vector3> room212ItemSpawns = new List<Vector3>();
+    private readonly List<Vector3> room212CornerInteractionSpawns = new List<Vector3>();
     private readonly HashSet<int> room212BoxSpawnIndices = new HashSet<int>();
     private readonly List<Transform> room312LowerShelves = new List<Transform>();
     private readonly List<MeshCollider> room312Capsules = new List<MeshCollider>();
@@ -190,6 +191,7 @@ public class MapGenerator : MonoBehaviour
             // 맵 생성에 실패해 재시도할 때 이전 방의 캐비닛 참조가 남지 않게 한다.
             cabinetRooms.Clear();
             room212ItemSpawns.Clear();
+            room212CornerInteractionSpawns.Clear();
             room212BoxSpawnIndices.Clear();
             room312LowerShelves.Clear();
             room312Capsules.Clear();
@@ -938,11 +940,15 @@ public class MapGenerator : MonoBehaviour
                     if (room212ItemSpawn != null)
                     {
                         room212ItemSpawns.Add(room212ItemSpawn.position);
+                        Vector3 inward = roomInstance.transform.position - room212ItemSpawn.position;
+                        inward.y = 0f;
+                        room212CornerInteractionSpawns.Add(room212ItemSpawn.position + inward.normalized * 1.6f);
                         Transform openBox = roomInstance.transform.Find("SM_Box_2_Open (1)");
                         if (openBox != null)
                         {
                             room212BoxSpawnIndices.Add(room212ItemSpawns.Count);
                             room212ItemSpawns.Add(openBox.TransformPoint(new Vector3(0f, 0.003f, 0f)));
+                            room212CornerInteractionSpawns.Add(Vector3.zero);
                         }
                     }
                     if (room.prefab.name == "Room312 1")
@@ -2112,6 +2118,14 @@ public class MapGenerator : MonoBehaviour
                         Vector3 scale = itemObject.transform.lossyScale;
                         float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
                         reach.radius = 1.45f / Mathf.Max(0.01f, maxScale);
+                    }
+                    else
+                    {
+                        Vector3 approach = room212CornerInteractionSpawns[i];
+                        if (NavMesh.SamplePosition(approach, out NavMeshHit reachable, 1.5f, NavMesh.AllAreas))
+                            approach = reachable.position;
+                        pickup.SetInteractionPosition(approach);
+                        pickup.SetProximityInteraction(1.1f);
                     }
                     spawnedEntities.Add(itemObject);
                     spawnedPotions.Add(pickup);
