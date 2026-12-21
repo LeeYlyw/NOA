@@ -42,6 +42,14 @@ public class CabinetInteraction : MonoBehaviour
     public Vector3 RewardPosition => rewardPoint != null ? rewardPoint.position :
         transform.TransformPoint(new Vector3(0f, 1.05f, 0.12f));
 
+    public void ResetRespawnReward(GameObject item)
+    {
+        openedOnce = false;
+        feedbackUntil = 0f;
+        ApplyServerState(false, true);
+        SetReward(item);
+    }
+
     private void OnEnable()
     {
         Cabinets.Add(this);

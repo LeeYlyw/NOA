@@ -21,6 +21,14 @@ public class BarrelInteraction : MonoBehaviour
     private string feedback;
     private float feedbackUntil;
 
+    public void ResetRespawnReward(GameObject item)
+    {
+        inspected = false;
+        feedbackUntil = 0f;
+        closestFrame = -1;
+        SetReward(item);
+    }
+
     private void OnEnable()
     {
         Barrels.Add(this);

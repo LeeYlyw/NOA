@@ -233,6 +233,9 @@ public class PotionItem : MonoBehaviour
         }
 
         gameObject.SetActive(false);
+        if (isLocal && itemData != null && itemData.type != ItemData.ItemType.Clue &&
+            NetworkClient.Instance.offlineMode)
+            NetworkClient.Instance.ScheduleOfflineRespawn(this);
     }
 
 

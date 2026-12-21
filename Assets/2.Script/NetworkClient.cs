@@ -25,7 +25,7 @@ public class NetworkClient : MonoBehaviour
     public int serverPort = 7777;
     public string joinCode = "";
     // Increment whenever the deterministic map or its networked contents change.
-    public const int ProtocolVersion = 14;
+    public const int ProtocolVersion = 15;
     private static string rememberedJoinCode = "";
     private bool headlessMapProbe;
     // 대기실 간이 로그인에 사용할 닉네임. 접속 후 서버에 C_NAME 으로 전달한다.
@@ -1124,6 +1124,7 @@ public class NetworkClient : MonoBehaviour
                     GetPlayerObject(playerId)?.GetComponent<ExplorerFuseVision>()?.ApplyResult(
                         visionResult, visionCount, visionWait, new Vector3(visionX, visionY, visionZ));
                 break;
+            case "S_ITEM_RESPAWN": ProcessItemRespawnPacket(parts); break;
             case "S_ITEM_PICKUP": ProcessItemPickupPacket(parts); break;
             case "S_PROP_STATE": ProcessPropStatePacket(parts); break;
             case "S_PROP_DENIED":
@@ -1456,6 +1457,68 @@ public class NetworkClient : MonoBehaviour
         if (playerController == null) return;
 
         playerController.TakeDamage(damage, source);
+    }
+
+    public void ScheduleOfflineRespawn(PotionItem source)
+    {
+        StartCoroutine(OfflineRespawn(source));
+    }
+
+    System.Collections.IEnumerator OfflineRespawn(PotionItem source)
+    {
+        yield return new WaitForSecondsRealtime(180f);
+        if (!offlineMode || source == null ||
+            (ClueManager.instance != null && ClueManager.instance.IsEnding)) yield break;
+        MapGenerator generator = FindObjectOfType<MapGenerator>();
+        if (generator == null || potionItems == null) yield break;
+        var types = new List<ItemData.ItemType>();
+        foreach (GameObject prefab in generator.itemPrefabs)
+        {
+            PotionItem candidate = prefab != null ? prefab.GetComponent<PotionItem>() : null;
+            if (candidate != null && candidate.itemData != null &&
+                candidate.itemData.type != ItemData.ItemType.Clue && !types.Contains(candidate.itemData.type))
+                types.Add(candidate.itemData.type);
+        }
+        if (!types.Contains(ItemData.ItemType.Decoy)) types.Add(ItemData.ItemType.Decoy);
+        int id = 6000;
+        foreach (PotionItem item in potionItems)
+            if (item != null) id = Mathf.Max(id, item.itemId + 1);
+        ProcessItemRespawnPacket(new[] { "S_ITEM_RESPAWN", source.itemId.ToString(), id.ToString(),
+            types[UnityEngine.Random.Range(0, types.Count)].ToString() });
+    }
+
+    void ProcessItemRespawnPacket(string[] parts)
+    {
+        if (parts.Length != 4 || !int.TryParse(parts[1], out int previousId) ||
+            !int.TryParse(parts[2], out int newId) || newId < 6000 ||
+            !Enum.TryParse(parts[3], out ItemData.ItemType type) || type == ItemData.ItemType.Clue) return;
+        if (potionItems == null) return;
+        PotionItem previous = null;
+        foreach (PotionItem item in potionItems)
+        {
+            if (item != null && item.itemId == newId) return; // Idempotent snapshot replay.
+            if (item != null && item.itemId == previousId) previous = item;
+        }
+        MapGenerator generator = FindObjectOfType<MapGenerator>();
+        if (previous == null || generator == null) return;
+        PotionItem fresh = generator.CreateRespawnPickup(type, previous.transform.position);
+        if (fresh == null) { Debug.LogError("[Item] Respawn prefab missing: " + type); return; }
+        fresh.itemId = newId;
+        fresh.SetInteractionPosition(previous.ServerPickupPosition);
+        fresh.SetProximityInteraction(1.6f);
+        previous.gameObject.SetActive(false);
+        foreach (ChairInteraction prop in FindObjectsOfType<ChairInteraction>(true))
+            if (prop.RewardId == previousId) prop.ResetRespawnReward(fresh.gameObject);
+        foreach (BarrelInteraction prop in FindObjectsOfType<BarrelInteraction>(true))
+            if (prop.RewardId == previousId) prop.ResetRespawnReward(fresh.gameObject);
+        foreach (BedInteraction prop in FindObjectsOfType<BedInteraction>(true))
+            if (prop.RewardId == previousId) prop.ResetRespawnReward(fresh.gameObject);
+        foreach (CabinetInteraction prop in FindObjectsOfType<CabinetInteraction>(true))
+            if (prop.RewardId == previousId) prop.ResetRespawnReward(fresh.gameObject);
+        foreach (CassetteInteraction prop in FindObjectsOfType<CassetteInteraction>(true))
+            if (prop.RewardId == previousId) prop.ResetRespawnReward(fresh.gameObject);
+        Array.Resize(ref potionItems, potionItems.Length + 1);
+        potionItems[potionItems.Length - 1] = fresh;
     }
 
     void ProcessItemPickupPacket(string[] parts)

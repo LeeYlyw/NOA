@@ -77,7 +77,7 @@ static ServerNavigation navigation;
 static int activeMonsterCount = 2;
 static constexpr int MaxPlayers = 4;
 // Must match the client, including deterministic map and item layout revisions.
-static constexpr int ProtocolVersion = 14;
+static constexpr int ProtocolVersion = 15;
 static constexpr double LobbyIdleSeconds = 15.0;
 static constexpr double HandshakeSeconds = 5.0;
 static std::string joinCode;
@@ -210,11 +210,19 @@ struct MimicShot
     double expiresAt = 0.0;
 };
 
+struct ItemRespawn { int previousId; int newId; std::string type; };
+static std::vector<ItemRespawn> itemRespawns;
+static std::map<int, double> itemRespawnAt;
+static int nextRespawnItemId = 6000;
+static constexpr double ItemRespawnSeconds = 180.0;
 static std::map<int, MimicShot> mimicShots;
 static std::map<int, int> mimicStates;
 
 void ResetSession()
 {
+    itemRespawns.clear();
+    itemRespawnAt.clear();
+    nextRespawnItemId = 6000;
     authorityPlayer = 1;
     authorityEpoch = 1;
     navigation = ServerNavigation{};
@@ -1579,16 +1587,11 @@ void ProcessItemPickupPacket(
 
     auto trusted = trustedItemSpawns.find(itemId);
     bool hiddenRewardReady = true;
-    if (itemId >= 1000 && itemId < 6000)
-    {
-        hiddenRewardReady = false;
-        for (const auto& prop : trustedPropSpawns)
-            if (prop.second.rewardId == itemId && propStates[prop.first].revealed)
-            {
-                hiddenRewardReady = true;
-                break;
-            }
-    }
+    for (const auto& prop : trustedPropSpawns)
+        if (prop.second.rewardId == itemId) {
+            hiddenRewardReady = propStates[prop.first].revealed;
+            break;
+        }
     if (parts[0] == "ITEM_PICKUP" && trusted != trustedItemSpawns.end())
         itemType = StringToItemType(trusted->second.type);
     if (!navigation.ready || !hiddenRewardReady || trusted == trustedItemSpawns.end() ||
@@ -1634,6 +1637,8 @@ void ProcessItemPickupPacket(
 
     item.isPicked = true;
     item.pickedByPlayerId = playerId;
+    if (item.type != ItemType::Clue && item.type != ItemType::Unknown)
+        itemRespawnAt[itemId] = GetTimeSeconds() + ItemRespawnSeconds;
 
     if (item.type == ItemType::Clue && itemId <= 3)
         clueCount++;
@@ -3560,6 +3565,9 @@ int main()
             SendPacket(socket, "S_CONNECTION|" + std::to_string(id) + "|" +
                 std::to_string(matchSockets[id]!=INVALID_SOCKET && (!restoring[id] || id==recipient)));
         }
+        for (const auto& respawn : itemRespawns)
+            SendPacket(socket, "S_ITEM_RESPAWN|" + std::to_string(respawn.previousId) + "|" +
+                std::to_string(respawn.newId) + "|" + respawn.type);
         for (const auto& entry : trustedPropSpawns) {
             const PropState& state = propStates.at(entry.first);
             if (state.active || state.revealed)
@@ -3711,6 +3719,29 @@ int main()
         // Check the deadline before reading pickups, so a late third clue cannot win.
         if (matchResult == 0 && navigation.ready && matchStartedAt > 0.0)
         {
+            for (auto it = itemRespawnAt.begin(); it != itemRespawnAt.end(); )
+            {
+                if (GetTimeSeconds() < it->second) { ++it; continue; }
+                int previousId = it->first;
+                it = itemRespawnAt.erase(it);
+                auto old = trustedItemSpawns.find(previousId);
+                if (old == trustedItemSpawns.end()) continue;
+                // Use the ordinary prefab catalogue, even if a type was absent in the initial random drops.
+                const std::vector<std::string> types = {"Teleport", "Stealth", "Heal", "Resurrection", "Decoy"};
+                static std::mt19937 respawnRandom(std::random_device{}());
+                std::string type = types[std::uniform_int_distribution<size_t>(0, types.size()-1)(respawnRandom)];
+                int newId = nextRespawnItemId++;
+                trustedItemSpawns[newId] = {type, old->second.position};
+                for (auto& prop : trustedPropSpawns)
+                    if (prop.second.rewardId == previousId) {
+                        prop.second.rewardId = newId;
+                        propStates[prop.first] = PropState{};
+                    }
+                itemRespawns.push_back({previousId, newId, type});
+                BroadcastPacket(clientSocket1, clientSocket2, "S_ITEM_RESPAWN|" +
+                    std::to_string(previousId) + "|" + std::to_string(newId) + "|" + type);
+            }
+
             for (const auto& entry : trustedPropSpawns)
             {
                 PropState& state = propStates[entry.first];

@@ -31,6 +31,13 @@ public class ChairInteraction : MonoBehaviour
     private AudioClip pullClip;
     private AudioClip pushClip;
 
+    public void ResetRespawnReward(GameObject item)
+    {
+        revealPending = false;
+        SetHiddenItem(item);
+        ApplyServerState(false, false, true);
+    }
+
     private void Awake()
     {
         // 배치된 원래 위치를 저장해 두 번째 F 입력 때 정확히 돌아오게 한다.

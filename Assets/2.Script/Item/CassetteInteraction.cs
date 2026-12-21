@@ -25,6 +25,13 @@ public class CassetteInteraction : MonoBehaviour
     private bool playing;
     private bool rewardRevealed;
 
+    public void ResetRespawnReward(GameObject item)
+    {
+        ApplyServerState(false, false);
+        playedSeconds = 0f;
+        SetReward(item);
+    }
+
     private void Awake()
     {
         speaker = GetComponent<AudioSource>();

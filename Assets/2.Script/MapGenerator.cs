@@ -2659,6 +2659,19 @@ public class MapGenerator : MonoBehaviour
         return decoyItemData;
     }
 
+    public PotionItem CreateRespawnPickup(ItemData.ItemType type, Vector3 position)
+    {
+        if (type == ItemData.ItemType.Clue) return null;
+        if (type == ItemData.ItemType.Decoy) return CreateDecoyPickup(position);
+        foreach (GameObject prefab in itemPrefabs)
+        {
+            PotionItem item = prefab != null ? prefab.GetComponent<PotionItem>() : null;
+            if (item != null && item.itemData != null && item.itemData.type == type)
+                return SpawnRandomItem(prefab, position).GetComponent<PotionItem>();
+        }
+        return null;
+    }
+
     GameObject SpawnRandomItem(GameObject candidate, Vector3 position)
     {
         PotionItem pickup = candidate != null ? candidate.GetComponent<PotionItem>() : null;

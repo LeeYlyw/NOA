@@ -31,6 +31,14 @@ public class BedInteraction : MonoBehaviour
         interactionRange = Mathf.Min(interactionRange, 1.5f);
     }
 
+    public void ResetRespawnReward(GameObject item)
+    {
+        inspected = false;
+        feedbackUntil = 0f;
+        closestFrame = -1;
+        SetReward(item);
+    }
+
     private void OnEnable()
     {
         Beds.Add(this);
