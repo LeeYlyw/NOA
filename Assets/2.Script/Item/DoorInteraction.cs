@@ -16,6 +16,7 @@ public class DoorInteraction : MonoBehaviour
     public bool useSlidingDoor;
     [Min(0.1f)] public float slideDistance = 1.5f;
     public bool swingHingeAtLeafEdge;
+    public bool swingHingeAtOppositeEdge;
 
     [Header("Door Sounds")]
     public AudioClip openSound;
@@ -113,7 +114,7 @@ public class DoorInteraction : MonoBehaviour
         float width = Mathf.Max(bounds.size.x, bounds.size.z);
         if (width < 0.2f) return;
         Vector3 pivot = new Vector3(bounds.center.x, doorHinge.position.y, bounds.center.z) -
-            widthAxis * (width * 0.5f - 0.04f);
+            widthAxis * (width * 0.5f - 0.04f) * (swingHingeAtOppositeEdge ? -1f : 1f);
         Transform[] children = new Transform[doorHinge.childCount];
         Vector3[] positions = new Vector3[children.Length];
         for (int i = 0; i < children.Length; i++)
