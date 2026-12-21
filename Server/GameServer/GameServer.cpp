@@ -77,7 +77,7 @@ static ServerNavigation navigation;
 static int activeMonsterCount = 2;
 static constexpr int MaxPlayers = 4;
 // Must match the client, including deterministic map and item layout revisions.
-static constexpr int ProtocolVersion = 13;
+static constexpr int ProtocolVersion = 14;
 static constexpr double LobbyIdleSeconds = 15.0;
 static constexpr double HandshakeSeconds = 5.0;
 static std::string joinCode;
@@ -390,6 +390,7 @@ struct MonsterState
     double decoyExpiresAt = 0.0;
     double nextDecoyCheck = 0.0;
     double nextPatrolCheck = 0.0;
+    double crowdedPursuitSince = 0.0;
 };
 
 static const float PI = 3.1415926535f;
@@ -820,6 +821,13 @@ bool PursuitCrowded(const MonsterState& monster, const MonsterState monsters[],
     return false;
 }
 
+bool CanKeepCrowdedPursuit(const MonsterState& monster, double now)
+{
+    // Stagger excess disengagement when previously separate groups meet.
+    return monster.crowdedPursuitSince > 0.0 &&
+        now - monster.crowdedPursuitSince < 1.0 + 0.25 * (monster.monsterId - 1);
+}
+
 PlayerState* FindVisiblePlayer(MonsterState& monster, PlayerState players[], const MonsterState monsters[] = nullptr)
 {
     PlayerState* bestPlayer = nullptr;
@@ -841,7 +849,8 @@ PlayerState* FindVisiblePlayer(MonsterState& monster, PlayerState players[], con
         bool taunting = matchRoles[i] == 3 && now < tauntUntil[i] && distance <= 12.0f &&
             navigation.HasLineOfSight(monster.position, players[i].position);
         if (!taunting && !IsPlayerVisible(monster, players[i])) continue;
-        if (PursuitCrowded(monster, monsters, players, i)) continue;
+        if (PursuitCrowded(monster, monsters, players, i) &&
+            !(i == monster.targetPlayerId && CanKeepCrowdedPursuit(monster, now))) continue;
         if (monster.type == MonsterType::Vision && i == monster.targetPlayerId &&
             (monster.state == MonsterAIState::Chase || monster.state == MonsterAIState::Attack))
         {
@@ -981,7 +990,9 @@ bool ResolvePendingMonsterAttack(MonsterState& monster, PlayerState players[],
 
     if (monster.attackImpactApplied)
     {
-        if (now < monster.attackRecoveryTime) return true;
+        // Melee can resume pursuit after impact. The separate attack cooldown
+        // still controls when it can swing again.
+        if (monster.type != MonsterType::Vision && now < monster.attackRecoveryTime) return true;
         monster.attackPending = false;
         return false;
     }
@@ -1275,7 +1286,7 @@ void UpdateVisionMonster(
     }
     if (monster.state == MonsterAIState::Chase || monster.state == MonsterAIState::Attack)
     {
-        if (PursuitCrowded(monster, monsters, players, monster.targetPlayerId))
+        if (PursuitCrowded(monster, monsters, players, monster.targetPlayerId) && !CanKeepCrowdedPursuit(monster, now))
         {
             monster.targetPlayerId = 0;
             monster.pathGoal = -1;
@@ -1336,7 +1347,7 @@ void UpdateSoundMonster(
     }
     if (monster.state == MonsterAIState::Chase || monster.state == MonsterAIState::Attack)
     {
-        if (PursuitCrowded(monster, monsters, players, monster.targetPlayerId))
+        if (PursuitCrowded(monster, monsters, players, monster.targetPlayerId) && !CanKeepCrowdedPursuit(monster, now))
         {
             monster.targetPlayerId = 0;
             monster.pathGoal = -1;
@@ -3095,6 +3106,10 @@ void UpdateMonsters(
     {
         MonsterState& monster = monsters[i];
         monster.pendingDoorId = 0;
+        const bool crowdedChase = (monster.state == MonsterAIState::Chase || monster.state == MonsterAIState::Attack) &&
+            PursuitCrowded(monster, monsters, players, monster.targetPlayerId);
+        if (!crowdedChase) monster.crowdedPursuitSince = 0.0;
+        else if (monster.crowdedPursuitSince == 0.0) monster.crowdedPursuitSince = now;
         if (!decoySignals.empty() && now >= monster.nextDecoyCheck)
         {
             // Recheck periodically as mission doors and the monster's cell change.
