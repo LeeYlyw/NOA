@@ -20,7 +20,7 @@ function Wait-Packet($peer, $pattern, $seconds = 8) {
             $end = $peer.Buffer.IndexOf("`n")
             $line = $peer.Buffer.Substring(0, $end).Trim()
             $peer.Buffer = $peer.Buffer.Substring($end + 1)
-            if ($line -eq 'S_HELLO_REQUIRED|14') { Send-Packet $peer 'C_HELLO|14|NOATEST2' }
+            if ($line -eq 'S_HELLO_REQUIRED|15') { Send-Packet $peer 'C_HELLO|15|NOATEST2' }
             if ($line -match $pattern) { return $line }
         }
         $stream = $peer.Client.GetStream()
@@ -143,7 +143,7 @@ try {
     $client.Connect('127.0.0.1', $testPort)
     $peers[1] = [pscustomobject]@{ Client = $client; Buffer = '' }
     $null = Wait-Packet $peers[1] '^S_RESUME_REQUIRED\|14$'
-    Send-Packet $peers[1] "C_RESUME|$($tokens[1])|14"
+    Send-Packet $peers[1] "C_RESUME|$($tokens[1])|15"
     $null = Wait-Packet $peers[1] '^S_RESUME_ACCEPTED$'
     $null = Wait-Packet $peers[1] '^START\|'
     Send-Packet $peers[1] 'C_RESUME_READY'
